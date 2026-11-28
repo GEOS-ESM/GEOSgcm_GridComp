@@ -966,7 +966,7 @@ class GFDL1MState(State):
                 "dtype": Float,
             }
         )
-        reflectivity_simulated: Quantity | None = dataclasses.field(
+        reflectivity_simulated: Quantity = dataclasses.field(
             metadata={
                 "name": "reflectivity",
                 "dims": [I_DIM, J_DIM, K_DIM],
