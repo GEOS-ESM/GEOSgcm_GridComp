@@ -1,20 +1,14 @@
 import copy
-import time
 
 from f90nml import Namelist
-from ndsl import StencilFactory, ndsl_log
+from ndsl import StencilFactory
+from ndsl.dsl.typing import Int
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-from ndsl.dsl.typing import Int
 
 from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
-from pyMoist.saturation_tables.tables.main import SaturationVaporPressureTable
-
-# ⚠️ Careful those are _hot caches_ bench - do are NOT
-# expect the same timings online in the model.
-MICRO_BENCH = False
 
 
 class TranslateGFDL1M(TranslateFortranData2Py):
@@ -27,12 +21,6 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         super().__init__(grid, stencil_factory)
         self.quantity_factory = grid.quantity_factory
 
-        if MICRO_BENCH:
-            self._ts = 10
-            stencil_factory.config.dace_config.set_timer(stencil_factory.comm)
-        else:
-            self._ts = 0
-
         self.in_vars["data_vars"] = {
             "AN_PRCP": {},
             "AN_SNR": {},
@@ -44,6 +32,10 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             "CNV_FRC": {},
             "CN_PRCP": {},
             "CN_SNR": {},
+            "DBZ_1KM": {},
+            "DBZ_M10C": {},
+            "DBZ_MAX": {},
+            "DBZ_TOP": {},
             "DQADT_macro": {},
             "DQADT_micro": {},
             "DQGDT_macro": {},
@@ -152,6 +144,8 @@ class TranslateGFDL1M(TranslateFortranData2Py):
 
     def extra_data_load(self, data_loader: DataLoader):
         self.constants = data_loader.load("GFDL1M-Config")
+        # REF_DBZ is currently disabled for the pyMoist translation path.
+        self.constants["DO_GFDL_REFLECTIVITY"] = False
         if "TURNRHCRIT" in self.constants:
             self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
             self.constants["TURNRHCRIT_TOP"] = 3250.0
@@ -177,6 +171,10 @@ class TranslateGFDL1M(TranslateFortranData2Py):
 
         # initialize state
         state = GFDL1MState.zeros(self.quantity_factory)
+        # Rain number concentration and 10cm reflectivity are not yet implemented in RadarDiagnostics.
+        # Ensure these are None so that the system sees them as unassociated optional fields.
+        state.radar.rain_number_concentration = None
+        state.radar.reflectivity_maximum_composite_10cm = None
 
         # fill state with input data
         # Top-level state fields
@@ -323,6 +321,12 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         safe_assign_array(state.fall_speed.rain.field[:], inputs["VFALL_RAIN"])
         safe_assign_array(state.fall_speed.snow.field[:], inputs["VFALL_SNOW"])
 
+        # state.radar
+        safe_assign_array(state.radar.reflectivity_1km_agl.field[:], inputs["DBZ_1KM"])
+        safe_assign_array(state.radar.reflectivity_minus_10_c.field[:], inputs["DBZ_M10C"])
+        safe_assign_array(state.radar.reflectivity_max.field[:], inputs["DBZ_MAX"])
+        safe_assign_array(state.radar.height_echo_top.field[:], inputs["DBZ_TOP"])
+
         # initialize test class
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
@@ -447,16 +451,12 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             "VFALL_ICE": state.fall_speed.ice.field[:],
             "VFALL_RAIN": state.fall_speed.rain.field[:],
             "VFALL_SNOW": state.fall_speed.snow.field[:],
+            "DBZ_1KM": state.radar.reflectivity_1km_agl.field[:],
+            "DBZ_M10C": state.radar.reflectivity_minus_10_c.field[:],
+            "DBZ_MAX": state.radar.reflectivity_max.field[:],
+            "DBZ_TOP": state.radar.height_echo_top.field[:],
         }
 
         validation_outputs = copy.deepcopy(outputs)
-
-        if self._ts > 0:
-            s = time.perf_counter()
-            for _ in range(self._ts):
-                code()
-            e = time.perf_counter()
-            ndsl_log.info(f"GFDL1M Driver micro bench: {(e - s) / self._ts:.4f}s")
-            self.stencil_factory.config.dace_config.performance_collector.write_out_rank_0(self.stencil_factory.backend, float(config.DT_MOIST), "done")
 
         return validation_outputs

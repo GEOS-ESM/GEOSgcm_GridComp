@@ -11,7 +11,7 @@ from pyMoist.fortran.cuda_profiler import TimedCUDAProfiler
 from pyMoist.fortran.managed_state import MAPLManagedState
 from pyMoist.fortran.memory_factory import MAPLMemoryRepository
 from pyMoist.microphysics.gfdl_1m import GFDL1M, GFDL1MConfig, GFDL1MState
-from pyMoist.shared.constants import V12_ICE_POLYNOMIAL, USE_AEROSOL_NN
+from pyMoist.shared.constants import USE_AEROSOL_NN, V12_ICE_POLYNOMIAL
 
 
 class GFDL1MInterface(UserCode):
@@ -228,11 +228,18 @@ class GFDL1MInterface(UserCode):
         self._managed_state.register("tendencies.dt_dt_micro", "DTDT_micro", export_repository, alloc=True)
         self._managed_state.register("tendencies.dt_dt_friction_pressure_weighted", "DTDTFRIC", export_repository)
 
-        self._managed_state.register("radar.simulated_reflectivity", "REF_DBZ", export_repository)
-        self._managed_state.register_2D("radar.maximum_composite_reflectivity", "REF_DBZ_MAX", export_repository)
-        self._managed_state.register_2D("radar.base_1km_agl_reflectivity", "REF_DBZ_1KM", export_repository)
-        self._managed_state.register_2D("radar.echo_top_reflectivity", "REF_DBZ_TOP", export_repository)
-        self._managed_state.register_2D("radar.minus_10c_reflectivity", "REF_DBZ_M10C", export_repository)
+        self._managed_state.register("radar.gfdl.ref_dbz", "REF_DBZ", export_repository)
+        self._managed_state.register_2D("radar.gfdl.ref_dbz_max", "REF_DBZ_MAX", export_repository)
+        self._managed_state.register_2D("radar.gfdl.ref_dbz_1km", "REF_DBZ_1KM", export_repository)
+        self._managed_state.register_2D("radar.gfdl.ref_dbz_top", "REF_DBZ_TOP", export_repository)
+        self._managed_state.register_2D("radar.gfdl.ref_dbz_m10c", "REF_DBZ_M10C", export_repository)
+        self._managed_state.register("radar.rain_number_concentration", "NACTR", export_repository)
+        self._managed_state.register_2D("radar.maximum_composite_10cm_reflectivity", "REFL10CM_MAX", export_repository)
+        self._managed_state.register("radar.dbz", "DBZ", export_repository)
+        self._managed_state.register_2D("radar.dbz_max", "DBZ_MAX", export_repository)
+        self._managed_state.register_2D("radar.dbz_1km", "DBZ_1KM", export_repository)
+        self._managed_state.register_2D("radar.dbz_top", "DBZ_TOP", export_repository)
+        self._managed_state.register_2D("radar.dbz_m10c", "DBZ_M10C", export_repository)
 
         self._managed_state.register("mass_fraction.suspended_graupel", "QGTOT", export_repository)
         self._managed_state.register("mass_fraction.suspended_rain", "QRTOT", export_repository)

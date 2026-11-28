@@ -269,6 +269,18 @@ class GFDL1MMicrophysics(NDSLRuntime):
         self._state = state
         self._locals = locals
 
+        if config.DO_GFDL_REFLECTIVITY and any(
+            output is not None
+            for output in (
+                state.radar.gfdl.ref_dbz,
+                state.radar.gfdl.ref_dbz_max,
+                state.radar.gfdl.ref_dbz_1km,
+                state.radar.gfdl.ref_dbz_top,
+                state.radar.gfdl.ref_dbz_m10c,
+            )
+        ):
+            raise NotImplementedError("The GFDL REF_DBZ section is not implemented in GFDL1MMicrophysics.")
+
         self._add = stencil_factory.from_dims_halo(func=add, compute_dims=[I_DIM, J_DIM, K_DIM])
         self._post_microphysics_calculations = stencil_factory.from_dims_halo(
             func=post_microphysics_calculations,
@@ -349,6 +361,7 @@ class GFDL1MMicrophysics(NDSLRuntime):
 
     def __call__(self):
         """Run the complete cloud microphysics section, including the GFDLMPV3 driver."""
+
         self._copy(input=self._state.mixing_ratio.vapor, output=self._state.tendencies.dvapor_dt_micro)
         self._add(summand_1=self._state.mixing_ratio.convective_ice, summand_2=self._state.mixing_ratio.large_scale_ice, sum=self._locals.temporary_3d)
         self._copy(input=self._locals.temporary_3d, output=self._state.tendencies.dice_dt_micro)
@@ -391,9 +404,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.rain_precip_flux)
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.snow_precip_flux)
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.graupel_precip_flux)
-            if self._config.DO_GFDL_REFLECTIVITY:
-                option_not_implemented = True
-
         if self._config.REPORT_GFDL_1M_NEGATIVES:
             ndsl_log.warning(
                 "[GFDL_1M] negative_adjustment requested with debug output, but NDSL does not support in-stencil prints. "

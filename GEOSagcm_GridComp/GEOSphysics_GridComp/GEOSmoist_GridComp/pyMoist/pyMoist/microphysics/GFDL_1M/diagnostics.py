@@ -1,13 +1,14 @@
-from ndsl import NDSLRuntime, StencilFactory
+from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, computation, interval
 from ndsl.dsl.typing import FloatField, FloatFieldIJ
 from ndsl.stencils.basic_operations import add, copy
 
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
+from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
+from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.atmos_recipes import dissipative_kinetic_energy_heating
+from pyMoist.shared.radar import RadarDiagnostics
 
 
 def compute_ice_water_path(
@@ -44,12 +45,20 @@ def compute_liquid_water_path(
 class GFDL1MDiagnostics(NDSLRuntime):
     """Compute GFDL 1M tendencies and state diagnostics."""
 
-    def __init__(self, stencil_factory: StencilFactory, state: GFDL1MState, locals: GFDL1MLocals):
+    def __init__(
+        self,
+        stencil_factory: StencilFactory,
+        quantity_factory: QuantityFactory,
+        config: GFDL1MConfig,
+        state: GFDL1MState,
+        locals: GFDL1MLocals,
+    ):
         super().__init__(stencil_factory)
 
-        # make fields visible at runtime
+        # make config and fields visible at runtime
         self._state = state
         self._locals = locals
+        self._config = config
 
         self._add = stencil_factory.from_dims_halo(func=add, compute_dims=[I_DIM, J_DIM, K_DIM])
         self._compute_ice_water_path = stencil_factory.from_dims_halo(
@@ -65,6 +74,7 @@ class GFDL1MDiagnostics(NDSLRuntime):
             func=dissipative_kinetic_energy_heating,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
+        self._radar_diagnostics = RadarDiagnostics(stencil_factory, quantity_factory, state, locals)
 
     def __call__(self):
         """Compute various diagnostic terms outputs."""
@@ -76,6 +86,7 @@ class GFDL1MDiagnostics(NDSLRuntime):
             )
 
         if self._state.tendencies.dt_dt_friction_pressure_weighted is not None:
+            # Dissipative heating tendency from kinetic energy across the macro/micro physics
             self._add(
                 summand_1=self._state.tendencies.du_dt_macro,
                 summand_2=self._state.tendencies.du_dt_micro,
@@ -95,8 +106,8 @@ class GFDL1MDiagnostics(NDSLRuntime):
                 dt=self._state.tendencies.dt_dt_friction_pressure_weighted,
             )
 
-        # Radar diagnostics are not implemented in the NDSL port yet.
-        option_not_implemented = True
+        # call the shared radar diagnostics
+        self._radar_diagnostics()
 
         if self._state.mass_fraction.suspended_graupel is not None:
             self._copy(input=self._state.mixing_ratio.graupel, output=self._state.mass_fraction.suspended_graupel)

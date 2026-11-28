@@ -918,46 +918,109 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class Radar:
-        simulated_reflectivity: Quantity | None = dataclasses.field(
+        height_echo_top: Quantity | None = dataclasses.field(
             metadata={
-                "name": "simulated_reflectivity",
+                "name": "height_echo_top",
+                "dims": [I_DIM, J_DIM],
+                "units": "m",
+                "dtype": Float,
+            }
+        )
+        rain_number_concentration: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "rain_number_concentration",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "m-3",
+                "dtype": Float,
+            }
+        )
+        reflectivity_1km_agl: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "reflectivity_1km_agl",
+                "dims": [I_DIM, J_DIM],
+                "units": "dBZ",
+                "dtype": Float,
+            }
+        )
+        reflectivity_max: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "reflectivity_max",
+                "dims": [I_DIM, J_DIM],
+                "units": "dBZ",
+                "dtype": Float,
+            }
+        )
+        reflectivity_maximum_composite_10cm: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "reflectivity_maximum_composite_10cm",
+                "dims": [I_DIM, J_DIM],
+                "units": "dBZ",
+                "dtype": Float,
+            }
+        )
+        reflectivity_minus_10_c: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "reflectivity_minus_10_c",
+                "dims": [I_DIM, J_DIM],
+                "units": "dBZ",
+                "dtype": Float,
+            }
+        )
+        reflectivity_simulated: Quantity | None = dataclasses.field(
+            metadata={
+                "name": "reflectivity",
                 "dims": [I_DIM, J_DIM, K_DIM],
                 "units": "dBZ",
                 "dtype": Float,
             }
         )
-        maximum_composite_reflectivity: Quantity | None = dataclasses.field(
-            metadata={
-                "name": "maximum_composite_reflectivity",
-                "dims": [I_DIM, J_DIM],
-                "units": "dBZ",
-                "dtype": Float,
-            }
-        )
-        base_1km_agl_reflectivity: Quantity | None = dataclasses.field(
-            metadata={
-                "name": "base_1km_agl_reflectivity",
-                "dims": [I_DIM, J_DIM],
-                "units": "dBZ",
-                "dtype": Float,
-            }
-        )
-        echo_top_reflectivity: Quantity | None = dataclasses.field(
-            metadata={
-                "name": "echo_top_reflectivity",
-                "dims": [I_DIM, J_DIM],
-                "units": "dBZ",
-                "dtype": Float,
-            }
-        )
-        minus_10c_reflectivity: Quantity | None = dataclasses.field(
-            metadata={
-                "name": "minus_10c_reflectivity",
-                "dims": [I_DIM, J_DIM],
-                "units": "dBZ",
-                "dtype": Float,
-            }
-        )
+
+        @dataclasses.dataclass
+        class GFDL:
+            """GFDL-specific radar exports."""
+
+            ref_dbz: Quantity | None = dataclasses.field(
+                metadata={
+                    "name": "ref_dbz",
+                    "dims": [I_DIM, J_DIM, K_DIM],
+                    "units": "dBZ",
+                    "dtype": Float,
+                }
+            )
+            ref_dbz_max: Quantity | None = dataclasses.field(
+                metadata={
+                    "name": "ref_dbz_max",
+                    "dims": [I_DIM, J_DIM],
+                    "units": "dBZ",
+                    "dtype": Float,
+                }
+            )
+            ref_dbz_1km: Quantity | None = dataclasses.field(
+                metadata={
+                    "name": "ref_dbz_1km",
+                    "dims": [I_DIM, J_DIM],
+                    "units": "dBZ",
+                    "dtype": Float,
+                }
+            )
+            ref_dbz_top: Quantity | None = dataclasses.field(
+                metadata={
+                    "name": "ref_dbz_top",
+                    "dims": [I_DIM, J_DIM],
+                    "units": "m",
+                    "dtype": Float,
+                }
+            )
+            ref_dbz_m10c: Quantity | None = dataclasses.field(
+                metadata={
+                    "name": "ref_dbz_m10c",
+                    "dims": [I_DIM, J_DIM],
+                    "units": "dBZ",
+                    "dtype": Float,
+                }
+            )
+
+        gfdl: GFDL
 
     @dataclasses.dataclass
     class MassFraction:

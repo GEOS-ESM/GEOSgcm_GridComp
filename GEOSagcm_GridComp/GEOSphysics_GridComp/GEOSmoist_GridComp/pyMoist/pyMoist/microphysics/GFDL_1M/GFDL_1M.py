@@ -54,6 +54,8 @@ class GFDL1M(NDSLRuntime):
         )
         self._diagnostics = GFDL1MDiagnostics(
             stencil_factory=stencil_factory,
+            quantity_factory=quantity_factory,
+            config=config,
             state=state,
             locals=self._locals,
         )
