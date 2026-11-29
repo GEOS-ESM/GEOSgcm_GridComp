@@ -1,3 +1,8 @@
+import dataclasses
+from typing import get_args
+
+import numpy as np
+
 from f90nml import Namelist
 from ndsl import StencilFactory
 from ndsl.stencils.testing.grid import Grid
@@ -11,10 +16,12 @@ from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 
 
 class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
-    """Translate the combined GFDL1M-Macrophysics In/Out savepoints.
+    """Test the GFDL1M macrophysics parameterization against serialized savepoints.
 
-    Derived fields are loaded at the phase boundary, not recomputed by the
-    full-driver setup. Output-only diagnostics and tendencies are not inputs.
+    The macrophysics savepoint supplies the prognostic atmospheric state and
+    thermodynamic fields at the phase boundary. The test reconstructs those
+    fields, initializes the macrophysics tendency and diagnostic outputs, and
+    compares the isolated macrophysics result with the Fortran reference.
     """
 
     def __init__(self, grid: Grid, namelist: Namelist, stencil_factory: StencilFactory):
@@ -90,6 +97,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
         }
 
     def extra_data_load(self, data_loader: DataLoader):
+        # Load the savepoint-matched MP3 resources and vertical resolution.
         self.constants = data_loader.load("GFDL1M-Config")
         if "TURNRHCRIT" in self.constants:
             self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
@@ -107,33 +115,24 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             self.maxshape = self.grid.domain_shape_full(add=(1, 1, 1))
 
     def compute(self, inputs):
-        # Serialized Fortran levels are one-based; Python configuration is zero-based.
+        # Convert the saved Fortran lid index to Python indexing before building
+        # the runtime configuration.
         constants = self.constants.copy()
-        # shift GFDL_MP_KLID to be zero-based for Python
         lid = constants["GFDL_MP_KLID"]
         constants["GFDL_MP_KLID"] = lid - Int(1) if lid > 0 else Int(0)
         config = GFDL1MConfig(
             CWD=self.cwd,
             **constants,
         )
-        state = GFDL1MState.zeros(self.quantity_factory)
+        # NaNs mark State fields not supplied by this phase's savepoint. Locals
+        # are allocated separately because the test loads their saved values.
+        state = GFDL1MState.full(self.quantity_factory, np.nan)
         locals = GFDL1MLocals.empty(self.quantity_factory)
-        # Initialize the full runtime, but execute only the macrophysics phase.
-        code = GFDL1M(
-            stencil_factory=self.stencil_factory,
-            quantity_factory=self.quantity_factory,
-            config=config,
-            state=state,
-        )
-        # update locals post init
-        code._locals = locals
-        # need to replace in all subclasses as well, since locals are passed down at init
-        code._setup._gfdl_1m_locals = locals
-        code._macrophysics._gfdl_1m_locals = locals
-        code._microphysics._locals = locals
-        code._diagnostics._locals = locals
 
+        # Map saved phase-boundary values to model State and local-workspace
+        # quantities; this is the input/output contract for macrophysics.
         fields = {
+            # Prognostic hydrometeors, cloud fractions, and winds.
             "Q": state.mixing_ratio.vapor,
             "QRAIN": state.mixing_ratio.rain,
             "QSNOW": state.mixing_ratio.snow,
@@ -149,6 +148,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             "V": state.v,
             "NACTL": state.concentration.liquid,
             "NACTI": state.concentration.ice,
+            # Derived geometry, mass, and saturation values supplied at boundary.
             "AREA": state.area,
             "PLmb": locals.p_mb,
             "PLEmb": locals.p_interface_mb,
@@ -174,6 +174,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             "WQL": state.liquid_water_flux,
             "SHLW_PRC3": state.shallow_convection_rain,
             "SHLW_SNO3": state.shallow_convection_snow,
+            # Macro-phase outputs and diagnostics compared with the savepoint.
             "EVAPC": state.cloud_liquid_evaporation,
             "SUBLC": state.cloud_ice_sublimation,
             "PDFITERS": state.hydrostatic_pdf_iterations,
@@ -190,12 +191,49 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             "DVDT_macro": state.tendencies.dv_dt_macro,
             "DTDT_macro": state.tendencies.dt_dt_macro,
         }
+
+        # Optional State fields omitted from this phase map were unallocated
+        # Fortran pointers. Keep mapped fields, including output-only ones.
+        mapped_quantity_ids = {id(quantity) for quantity in fields.values()}
+        state_groups_to_check = [state]
+        while state_groups_to_check:
+            current_state_group = state_groups_to_check.pop()
+            for state_field in dataclasses.fields(current_state_group):
+                quantity = getattr(current_state_group, state_field.name)
+                if dataclasses.is_dataclass(quantity):
+                    state_groups_to_check.append(quantity)
+                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
+                    setattr(current_state_group, state_field.name, None)
+
+        # Construct only after setting optional-field presence: runtime init
+        # checks whether some diagnostic pointers are associated.
+        code = GFDL1M(
+            stencil_factory=self.stencil_factory,
+            quantity_factory=self.quantity_factory,
+            config=config,
+            state=state,
+        )
+        code._locals = locals
+        code._setup._gfdl_1m_locals = locals
+        code._macrophysics._gfdl_1m_locals = locals
+        code._microphysics._locals = locals
+        code._diagnostics._locals = locals
+
+        # Load the saved boundary values; KPBLSC is converted from Fortran's
+        # one-based indexing before it is stored in State.
         for name in self.in_vars["data_vars"]:
             values = inputs[name] - 1 if name == "KPBLSC" else inputs[name]
             safe_assign_array(fields[name].field[:], values)
 
-        # The savepoint precedes the tendency snapshots and shallow-precip
-        # additions. Reproduce only that setup, preserving serialized locals.
+        # Initialize output-only diagnostics that the phase may not write at
+        # every grid point; this preserves their historical zero baseline.
+        for name in self.out_vars:
+            if name not in self.in_vars["data_vars"]:
+                fields[name].field[:] = 0.0
+
+        # The Fortran savepoint precedes tendency snapshots and shallow-precip
+        # additions. Recreate those preparation steps, but preserve serialized
+        # derived locals such as pressure, height, saturation, and mass.
         snapshots = {
             "DUDT_macro": state.u.field[:],
             "DVDT_macro": state.v.field[:],
@@ -213,10 +251,12 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
         state.mixing_ratio.rain.field[:] += state.shallow_convection_rain.field[:] * config.DT
         state.mixing_ratio.snow.field[:] += state.shallow_convection_snow.field[:] * config.DT
 
-        # Skip full-driver setup, microphysics and diagnostics so the loaded
-        # phase-boundary fields and tendency snapshots are preserved.
+        # Run only macrophysics. The full driver would repeat setup and other
+        # stages, overwriting the exact phase-boundary values loaded above.
         code._macrophysics()
 
+        # Return the requested phase fields and convert KPBLSC back to the
+        # one-based convention expected by the Fortran savepoint.
         outputs = {name: fields[name].field[:] for name in self.out_vars}
         outputs["KPBLSC"] = state.boundary_layer_level_for_uw_shallow_conv.field[:] + 1
         return outputs

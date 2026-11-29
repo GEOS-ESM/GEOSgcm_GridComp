@@ -1,6 +1,8 @@
 import argparse
+import dataclasses
 import os
 from pathlib import Path
+from typing import get_args
 
 # Match the precision used by the numerical and translation tests before importing NDSL.
 os.environ.setdefault("NDSL_LITERAL_PRECISION", "32")
@@ -11,6 +13,7 @@ from f90nml import Namelist
 from ndsl import CompilationConfig, Quantity, StencilConfig, StencilFactory
 from ndsl.config import Backend
 from ndsl.dsl.dace.dace_config import DaceConfig
+from ndsl.optional_imports import cupy
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
@@ -21,13 +24,12 @@ from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
 
 
 class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
-    """Test initialization of both GFDL MP V3 configurations.
+    """Test the initialized GFDLMPV3 configuration parameters.
 
-    Loads the serialized Fortran constants, initializes GFDL1M, and compares its
-    namelist and cloud microphysics configurations with the saved values.
-    The configuration snapshots have no -In/-Out pair, so comparisons are made
-    directly in compute. Run this file directly with --data_path pointing to the
-    reference directory to bypass the paired-savepoint test harness.
+    The test loads serialized namelist constants and cloud-microphysics
+    parameters, initializes GFDL1M, and compares the resulting configuration
+    with the Fortran reference. This configuration savepoint has no paired
+    input-output atmospheric state.
     """
 
     def __init__(self, grid: Grid, namelist: Namelist, stencil_factory: StencilFactory):
@@ -343,6 +345,7 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
         }
 
     def extra_data_load(self, data_loader: DataLoader):
+        # Load the saved namelist and expected configuration values.
         self.data_path = data_loader._data_path
         self.constants = data_loader.load("GFDL1M-Config")
         if "TURNRHCRIT" in self.constants:
@@ -359,7 +362,8 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
         return output
 
     def compute(self, inputs):
-        # Serialized Fortran levels are one-based; Python configuration is zero-based.
+        # Convert the Fortran lid to Python indexing and build the runtime
+        # configuration used to materialize the MPV3 settings.
         constants = self.constants.copy()
         # shift GFDL_MP_KLID to be zero-based for Python
         lid = constants["GFDL_MP_KLID"]
@@ -368,23 +372,41 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
             CWD=str(self.data_path),
             **constants,
         )
-
-        # Ensure HYDROSTATIC and DT from the input data are equivalent to the ones in GFDL1MConfig
+        # These scalars appear both in the shared config and the saved input;
+        # fail early if the two savepoint sources disagree.
         if inputs["HYDROSTATIC"] != config.PHYS_HYDROSTATIC:
             raise ValueError("HYDROSTATIC mismatch")
         if inputs["DT"] != config.DT:
             raise ValueError("DT mismatch")
 
-        # Initialize the runtime, but do not execute any microphysics processes.
+        # Construct the runtime only to materialize its MPV3 config objects;
+        # this config test deliberately executes no microphysics process.
+        state = GFDL1MState.full(self.quantity_factory, np.nan)
+
+        # The config savepoint has no State fields, so clear all optional
+        # quantities marked by the NaN initializer before runtime construction.
+        state_groups_to_check = [state]
+        while state_groups_to_check:
+            current_state_group = state_groups_to_check.pop()
+            for state_field in dataclasses.fields(current_state_group):
+                quantity = getattr(current_state_group, state_field.name)
+                if dataclasses.is_dataclass(quantity):
+                    state_groups_to_check.append(quantity)
+                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field"):
+                    field = quantity.field[:]
+                    array_module = cupy if cupy is not None and isinstance(field, cupy.ndarray) else np
+                    if array_module.isnan(field).all().item():
+                        setattr(current_state_group, state_field.name, None)
+
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=GFDL1MState.zeros(self.quantity_factory),
+            state=state,
         )
 
-        # map Fortran savepoints to Python configurations
-        # map fortran serialbox names to python state names
+        # Map saved names to initialized runtime values. Entries are grouped
+        # below by namelist configuration and derived cloud-microphysics config.
         parameters = {
             # GFDLMPV3NamelistConfig parameters
             "NTIMES": code._microphysics._gfdl_microphysics_v3._mp_namelist.NTIMES,
@@ -683,6 +705,8 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
             "CSSUB": code._microphysics._gfdl_microphysics_v3._mp_config.CSSUB,
         }
 
+        # A few parameters are arrays, while booleans are serialized as ints.
+        # Convert only those special cases; preserve scalar numeric dtypes.
         array_outputs = {"ACCO", "CGFR", "CGMLT", "CGSUB", "CREVP", "CSMLT", "CSSUB"}
         outputs = {
             name: (
@@ -691,4 +715,6 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
             for name in self.out_vars
         }
 
+        # Return the initialized values in the same schema as the Fortran
+        # configuration savepoint; no numerical process has been run here.
         return outputs

@@ -1,4 +1,6 @@
 import numpy as np
+import dataclasses
+from typing import get_args
 
 from f90nml import Namelist
 from ndsl import StencilFactory
@@ -14,11 +16,12 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFul
 
 
 class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
-    """Check the complete MPFull loop against GFDLMPV3_MPFull-In/Out.
+    """Test the complete GFDLMPV3 microphysics loop against serialized savepoints.
 
-    These savepoints contain one column batch per rank/call, without the
-    additional time-buffer axis used by the individual phase savepoints.
-    MPFull itself executes all configured microphysics substeps.
+    The test reconstructs a column batch and executes all configured
+    GFDLMPV3 microphysical substeps, including cloud, precipitation, and
+    sedimentation processes. It compares the resulting hydrometeor and
+    thermodynamic states with the Fortran reference.
     """
 
     def __init__(self, grid: Grid, namelist: Namelist, stencil_factory: StencilFactory):
@@ -96,6 +99,7 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
         self.out_vars = self.in_vars["data_vars"]
 
     def extra_data_load(self, data_loader: DataLoader):
+        # Load the MPV3 config and compute the lid offset for cropped buffers.
         self.constants = data_loader.load("GFDL1M-Config")
         if "TURNRHCRIT" in self.constants:
             self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
@@ -106,47 +110,44 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
         self.level_start = int(lid - Int(1)) if lid > 0 else 0
 
     def compute(self, inputs):
+        # Convert the Fortran lid for Python configuration and keep its offset
+        # separately for reading cropped vertical buffers.
         constants = self.constants.copy()
-        # Convert the Fortran lid once; retain the full physical grid.
         lid = constants["GFDL_MP_KLID"]
         constants["GFDL_MP_KLID"] = lid - Int(1) if lid > 0 else Int(0)
         config = GFDL1MConfig(CWD=self.cwd, **constants)
         if not config.GFDL_MP3:
             raise NotImplementedError("The Python GFDL1M microphysics translator requires GFDL_MP3.")
 
-        state = GFDL1MState.zeros(self.quantity_factory)
-        code = GFDL1M(
-            stencil_factory=self.stencil_factory,
-            quantity_factory=self.quantity_factory,
-            config=config,
-            state=state,
-        )
-        driver = code._microphysics._gfdl_microphysics_v3._driver
-        # Externally accessible test storage, rather than runtime-only locals.
-        local = GFDLMPV3Locals.empty(self.quantity_factory)
-        driver._gfdl_mp_v3_locals = local
-        driver._mp_full._mp_full_locals = MPFullLocals.empty(self.quantity_factory)
+        state = GFDL1MState.full(self.quantity_factory, np.nan)
+        # Allocate model State and accessible MPV3 locals so the test can load
+        # phase-boundary fields instead of using runtime-only LocalState buffers.
+        gfdl_mp_v3_locals = GFDLMPV3Locals.empty(self.quantity_factory)
+        mp_full_locals = MPFullLocals.empty(self.quantity_factory)
 
+        # Map saved MPFull variables to their MPV3-local or model-State storage.
         fields = {
-            "T": local.t,
-            "QA": local.cloud_fraction,
-            "QV": local.mixing_ratio.vapor,
-            "QL": local.mixing_ratio.liquid,
-            "QR": local.mixing_ratio.rain,
-            "QI": local.mixing_ratio.ice,
-            "QS": local.mixing_ratio.snow,
-            "QG": local.mixing_ratio.graupel,
-            "DP": local.dry_dp,
-            "DZ": local.dz,
-            "U": local.u,
-            "V": local.v,
-            "W": local.w,
-            "DEN": local.density,
-            "DENFAC": local.density_factor,
-            "CCN": local.ccn,
-            "CIN": local.cin,
-            "H_VAR": local.h_var,
-            "DTE": local.total_energy.delta,
+            # MPV3 thermodynamic and hydrometeor state held in loop locals.
+            "T": gfdl_mp_v3_locals.t,
+            "QA": gfdl_mp_v3_locals.cloud_fraction,
+            "QV": gfdl_mp_v3_locals.mixing_ratio.vapor,
+            "QL": gfdl_mp_v3_locals.mixing_ratio.liquid,
+            "QR": gfdl_mp_v3_locals.mixing_ratio.rain,
+            "QI": gfdl_mp_v3_locals.mixing_ratio.ice,
+            "QS": gfdl_mp_v3_locals.mixing_ratio.snow,
+            "QG": gfdl_mp_v3_locals.mixing_ratio.graupel,
+            "DP": gfdl_mp_v3_locals.dry_dp,
+            "DZ": gfdl_mp_v3_locals.dz,
+            "U": gfdl_mp_v3_locals.u,
+            "V": gfdl_mp_v3_locals.v,
+            "W": gfdl_mp_v3_locals.w,
+            "DEN": gfdl_mp_v3_locals.density,
+            "DENFAC": gfdl_mp_v3_locals.density_factor,
+            "CCN": gfdl_mp_v3_locals.ccn,
+            "CIN": gfdl_mp_v3_locals.cin,
+            "H_VAR": gfdl_mp_v3_locals.h_var,
+            "DTE": gfdl_mp_v3_locals.total_energy.delta,
+            # Precipitation state and fluxes stored on GFDL1M State.
             "WATER": state.precipitation_at_surface.water,
             "RAIN": state.precipitation_at_surface.rain,
             "ICE": state.precipitation_at_surface.ice,
@@ -159,19 +160,44 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
             "PREFLUXI": state.non_anvil_large_scale.ice_precip_flux,
             "PREFLUXS": state.non_anvil_large_scale.snow_precip_flux,
             "PREFLUXG": state.non_anvil_large_scale.graupel_precip_flux,
-            "CPAUT": local.cpaut,
-            "FAC_RC": local.factor_rc,
-            "SRF_TYPE": local.surface_type,
-            "CNV_FRACTION": local.convection_fraction,
-            "ONEMSIG": local.one_minus_sigma,
+            # Process-control quantities and subgrid parameters.
+            "CPAUT": gfdl_mp_v3_locals.cpaut,
+            "FAC_RC": gfdl_mp_v3_locals.factor_rc,
+            "SRF_TYPE": gfdl_mp_v3_locals.surface_type,
+            "CNV_FRACTION": gfdl_mp_v3_locals.convection_fraction,
+            "ONEMSIG": gfdl_mp_v3_locals.one_minus_sigma,
         }
         for name in self.in_vars["data_vars"]:
             short_name = name.removesuffix("_data_buffered")
             if short_name.startswith("MPP"):
-                fields[short_name] = getattr(local, short_name.lower())
+                fields[short_name] = getattr(gfdl_mp_v3_locals, short_name.lower())
         fields = {f"{name}_data_buffered": field for name, field in fields.items()}
 
-        # Check every field before loading. Horizontal columns are Fortran-ordered.
+        # Optional State fields omitted from the MPFull map correspond to
+        # Fortran pointers unallocated for this phase.
+        mapped_quantity_ids = {id(quantity) for quantity in fields.values()}
+        state_groups_to_check = [state]
+        while state_groups_to_check:
+            current_state_group = state_groups_to_check.pop()
+            for state_field in dataclasses.fields(current_state_group):
+                quantity = getattr(current_state_group, state_field.name)
+                if dataclasses.is_dataclass(quantity):
+                    state_groups_to_check.append(quantity)
+                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
+                    setattr(current_state_group, state_field.name, None)
+
+        code = GFDL1M(
+            stencil_factory=self.stencil_factory,
+            quantity_factory=self.quantity_factory,
+            config=config,
+            state=state,
+        )
+        driver = code._microphysics._gfdl_microphysics_v3._driver
+        driver._gfdl_mp_v3_locals = gfdl_mp_v3_locals
+        driver._mp_full._mp_full_locals = mp_full_locals
+
+        # Validate serialized shapes before loading: horizontal columns are
+        # flattened in Fortran order and vertical arrays may be full or cropped.
         for name in self.in_vars["data_vars"]:
             field_shape = fields[name].field.shape
             shape = inputs[name].shape
@@ -183,16 +209,18 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
             ):
                 raise ValueError(f"{name}: buffer shape {shape} is incompatible with field shape {field_shape}")
 
+        # Load the phase-boundary values. Unserialized regions use the legacy
+        # zero baseline; interface precipitation fluxes have an extra lid offset.
         for name in self.in_vars["data_vars"]:
             destination = fields[name].field[:]
             source = inputs[name]
             ni, nj = destination.shape[:2]
             destination[:] = 0
             if destination.ndim == 2:
-                # unfold the single IJ dimension
+                # Restore a two-dimensional horizontal quantity.
                 safe_assign_array(destination, source.reshape((ni, nj), order="F"))
             else:
-                # 3D fields have to be treated with care since only serialize a subset of levels starting from GFDL_MP_KLID
+                # Unpack 3D quantities and offset interface precipitation fluxes.
                 nlevels = source.shape[-1]
                 start = self.level_start + int(name.startswith("PREFLUX"))
                 safe_assign_array(
@@ -200,9 +228,11 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
                     source.reshape((ni, nj, nlevels), order="F"),
                 )
 
-        # Do not rerun driver preparation: all phase-boundary inputs are saved.
-        driver._mp_full(state, local)
+        # Run MPFull directly: the savepoint already contains driver-prepared
+        # values, so repeating setup would change the comparison boundary.
+        driver._mp_full(state, gfdl_mp_v3_locals)
 
+        # Restore the saved vertical range and flattened Fortran column layout.
         outputs = {name: np.empty_like(inputs[name]) for name in self.out_vars}
         for name, output in outputs.items():
             field = fields[name].field[:]

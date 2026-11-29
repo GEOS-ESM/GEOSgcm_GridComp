@@ -1,8 +1,13 @@
 import copy
+import dataclasses
+from typing import get_args
+
+import numpy as np
 
 from f90nml import Namelist
 from ndsl import StencilFactory
 from ndsl.dsl.typing import Int
+from ndsl.optional_imports import cupy
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
@@ -12,6 +17,13 @@ from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
 
 
 class TranslateGFDL1M(TranslateFortranData2Py):
+    """Test the complete GFDL1M cloud-microphysics module against its saved state.
+
+    The test reconstructs the initial atmospheric state and hydrometeor
+    distributions, executes the full GFDL1M parameterization, and compares its
+    prognostic tendencies and diagnostic fields with the Fortran reference.
+    """
+
     def __init__(
         self,
         grid: Grid,
@@ -21,6 +33,7 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         super().__init__(grid, stencil_factory)
         self.quantity_factory = grid.quantity_factory
 
+        # Declare the full-module savepoint contract using Serialbox names.
         self.in_vars["data_vars"] = {
             "AN_PRCP": {},
             "AN_SNR": {},
@@ -143,6 +156,7 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         self.out_vars = self.in_vars["data_vars"].copy()
 
     def extra_data_load(self, data_loader: DataLoader):
+        # Load the phase configuration and normalize legacy resources.
         self.constants = data_loader.load("GFDL1M-Config")
         # REF_DBZ is currently disabled for the pyMoist translation path.
         self.constants["DO_GFDL_REFLECTIVITY"] = False
@@ -153,6 +167,7 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         self.cwd = str(data_loader._data_path)
         import xarray as xr
 
+        # Match the test grid's vertical extent to the serialized input.
         with xr.open_dataset(data_loader._data_path / "GFDL1M-In.nc") as dataset:
             nlevels = dataset["T"].shape[-1]
         if nlevels != self.grid.npz:
@@ -162,172 +177,167 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             self.maxshape = self.grid.domain_shape_full(add=(1, 1, 1))
 
     def compute(self, inputs):
-        # initialize constants
+        # Translate the Fortran lid index once; runtime configuration uses
+        # zero-based levels while the saved configuration uses one-based levels.
         constants = self.constants.copy()
-        # shift GFDL_MP_KLID to be zero-based for Python
         lid = constants["GFDL_MP_KLID"]
         constants["GFDL_MP_KLID"] = lid - Int(1) if lid > 0 else Int(0)
         config = GFDL1MConfig(CWD=self.cwd, **constants)
 
-        # initialize state
-        state = GFDL1MState.zeros(self.quantity_factory)
-        # Rain number concentration and 10cm reflectivity are not yet implemented in RadarDiagnostics.
-        # Ensure these are None so that the system sees them as unassociated optional fields.
-        state.radar.rain_number_concentration = None
-        state.radar.reflectivity_maximum_composite_10cm = None
+        # NaN marks state storage that the savepoint does not populate. After
+        # loading, all-NaN optional quantities can be treated as unallocated.
+        state = GFDL1MState.full(self.quantity_factory, np.nan)
 
-        # fill state with input data
-        # Top-level state fields
-        safe_assign_array(state.area.field[:], inputs["AREA"])
-        safe_assign_array(state.z_interface.field[:], inputs["ZLE"])
-        safe_assign_array(state.p_interface.field[:], inputs["PLE"])
-        safe_assign_array(state.t.field[:], inputs["T"])
-        safe_assign_array(state.u.field[:], inputs["U"])
-        safe_assign_array(state.v.field[:], inputs["V"])
-        safe_assign_array(state.land_fraction.field[:], inputs["FRLAND"])
-        safe_assign_array(state.scalar_diffusivity_interface.field[:], inputs["KH"])
-        safe_assign_array(state.pdf_first_plume_fractional_area.field[:], inputs["PDF_A"])
-        safe_assign_array(state.covariance_liquid_water_static_energy_and_total_water_specific_humidity.field[:], inputs["SLQT"])
-        safe_assign_array(state.surface_temperature.field[:], inputs["TS"])
-        safe_assign_array(state.sensible_heat_flux.field[:], inputs["SH"])
-        safe_assign_array(state.omega.field[:], inputs["OMEGA"])
-        safe_assign_array(state.convection_fraction.field[:], inputs["CNV_FRC"])
-        safe_assign_array(state.surface_type.field[:], inputs["SRF_TYPE"])
-        safe_assign_array(state.evaporation.field[:], inputs["EVAP"])
-        safe_assign_array(state.surface_geopotential_height.field[:], inputs["PHIS"])
-        safe_assign_array(state.cloud_liquid_evaporation.field[:], inputs["EVAPC"])
-        safe_assign_array(state.cloud_ice_sublimation.field[:], inputs["SUBLC"])
-        safe_assign_array(state.icefall.field[:], inputs["ICE"])
-        safe_assign_array(state.freezing_rainfall.field[:], inputs["FRZR"])
-        safe_assign_array(state.relative_humidity_after_pdf.field[:], inputs["RHX"])
-        safe_assign_array(state.buoyancy_flux.field[:], inputs["WTHV2"])
-        safe_assign_array(state.liquid_water_flux.field[:], inputs["WQL"])
-        safe_assign_array(state.hydrostatic_pdf_iterations.field[:], inputs["PDFITERS"])
-        safe_assign_array(state.lower_tropospheric_stability.field[:], inputs["LTS"])
-        safe_assign_array(state.estimated_inversion_strength.field[:], inputs["EIS"])
-        safe_assign_array(state.shallow_convection_rain.field[:], inputs["SHLW_PRC3"])
-        safe_assign_array(state.shallow_convection_snow.field[:], inputs["SHLW_SNO3"])
-        safe_assign_array(state.critical_relative_humidity_for_pdf.field[:], inputs["RHCRIT"])
-        safe_assign_array(state.liquid_water_path.field[:], inputs["LWP"])
-        safe_assign_array(state.boundary_layer_level_for_uw_shallow_conv.field[:], inputs["KPBLSC"] - 1)
+        # Connect serialized names to the matching quantities. This single map
+        # drives input loading and documents how savepoint fields enter State.
+        fields = {
+            # Grid geometry, surface forcing, and column/PDF diagnostics.
+            "AREA": state.area,
+            "ZLE": state.z_interface,
+            "PLE": state.p_interface,
+            "T": state.t,
+            "U": state.u,
+            "V": state.v,
+            "FRLAND": state.land_fraction,
+            "KH": state.scalar_diffusivity_interface,
+            "PDF_A": state.pdf_first_plume_fractional_area,
+            "SLQT": state.covariance_liquid_water_static_energy_and_total_water_specific_humidity,
+            "TS": state.surface_temperature,
+            "SH": state.sensible_heat_flux,
+            "OMEGA": state.omega,
+            "CNV_FRC": state.convection_fraction,
+            "SRF_TYPE": state.surface_type,
+            "EVAP": state.evaporation,
+            "PHIS": state.surface_geopotential_height,
+            "EVAPC": state.cloud_liquid_evaporation,
+            "SUBLC": state.cloud_ice_sublimation,
+            "ICE": state.icefall,
+            "FRZR": state.freezing_rainfall,
+            "RHX": state.relative_humidity_after_pdf,
+            "WTHV2": state.buoyancy_flux,
+            "WQL": state.liquid_water_flux,
+            "PDFITERS": state.hydrostatic_pdf_iterations,
+            "LTS": state.lower_tropospheric_stability,
+            "EIS": state.estimated_inversion_strength,
+            "SHLW_PRC3": state.shallow_convection_rain,
+            "SHLW_SNO3": state.shallow_convection_snow,
+            "RHCRIT": state.critical_relative_humidity_for_pdf,
+            "LWP": state.liquid_water_path,
+            "KPBLSC": state.boundary_layer_level_for_uw_shallow_conv,
+            # Vertical motion, hydrometeors, cloud fractions, and PDF moments.
+            "W": state.vertical_motion.velocity,
+            "W2": state.vertical_motion.variance,
+            "W3": state.vertical_motion.third_moment,
+            "Q": state.mixing_ratio.vapor,
+            "QRAIN": state.mixing_ratio.rain,
+            "QSNOW": state.mixing_ratio.snow,
+            "QGRAUPEL": state.mixing_ratio.graupel,
+            "QLLS": state.mixing_ratio.large_scale_liquid,
+            "QILS": state.mixing_ratio.large_scale_ice,
+            "QLCN": state.mixing_ratio.convective_liquid,
+            "QICN": state.mixing_ratio.convective_ice,
+            "CLLS": state.cloud_fraction.large_scale,
+            "CLCN": state.cloud_fraction.convective,
+            "NACTL": state.concentration.liquid,
+            "NACTI": state.concentration.ice,
+            "WSL": state.liquid_water_static_energy.flux,
+            "SL2": state.liquid_water_static_energy.variance,
+            "SL3": state.liquid_water_static_energy.third_moment,
+            "WQT": state.total_water.flux,
+            "QT2": state.total_water.variance,
+            "QT3": state.total_water.third_moment,
+            # Radiation-coupled state and cloud optical properties.
+            "RAD_CF": state.radiation_field.cloud_fraction,
+            "RAD_QV": state.radiation_field.vapor,
+            "RAD_QL": state.radiation_field.liquid,
+            "RAD_QI": state.radiation_field.ice,
+            "RAD_QR": state.radiation_field.rain,
+            "RAD_QS": state.radiation_field.snow,
+            "RAD_QG": state.radiation_field.graupel,
+            "CLDREFFL": state.cloud_particle_effective_radius.liquid,
+            "CLDREFFI": state.cloud_particle_effective_radius.ice,
+            # Surface precipitation totals and the large-scale/anvil flux split.
+            "PRCP_WATER": state.precipitation_at_surface.water,
+            "PRCP_RAIN": state.precipitation_at_surface.rain,
+            "PRCP_SNOW": state.precipitation_at_surface.snow,
+            "PRCP_ICE": state.precipitation_at_surface.ice,
+            "PRCP_GRAUPEL": state.precipitation_at_surface.graupel,
+            "SC_PRCP": state.precipitation_at_surface.shallow_convective_precipitation,
+            "CN_PRCP": state.precipitation_at_surface.deep_convective_precipitation,
+            "AN_PRCP": state.precipitation_at_surface.anvil_precipitation,
+            "SC_SNR": state.precipitation_at_surface.shallow_convective_snow,
+            "CN_SNR": state.precipitation_at_surface.deep_convective_snow,
+            "AN_SNR": state.precipitation_at_surface.anvil_snow,
+            # Large-scale precipitation diagnostics and macro/micro tendencies.
+            "LS_PRCP": state.non_anvil_large_scale.precip,
+            "LS_SNR": state.non_anvil_large_scale.snow,
+            "REV_LS": state.non_anvil_large_scale.evaporation,
+            "RSU_LS": state.non_anvil_large_scale.sublimation,
+            "PFI_LS": state.non_anvil_large_scale.ice_precip_flux,
+            "PFL_LS": state.non_anvil_large_scale.liquid_precip_flux,
+            "PFR_LS": state.non_anvil_large_scale.rain_precip_flux,
+            "PFS_LS": state.non_anvil_large_scale.snow_precip_flux,
+            "PFG_LS": state.non_anvil_large_scale.graupel_precip_flux,
+            "PFL_AN": state.anvil.liquid_precip_flux,
+            "PFI_AN": state.anvil.ice_precip_flux,
+            "DQADT_macro": state.tendencies.dcloud_fraction_dt_macro,
+            "DQVDT_macro": state.tendencies.dvapor_dt_macro,
+            "DQIDT_macro": state.tendencies.dice_dt_macro,
+            "DQLDT_macro": state.tendencies.dliquid_dt_macro,
+            "DQRDT_macro": state.tendencies.drain_dt_macro,
+            "DQGDT_macro": state.tendencies.dgraupel_dt_macro,
+            "DQSDT_macro": state.tendencies.dsnow_dt_macro,
+            "DUDT_macro": state.tendencies.du_dt_macro,
+            "DVDT_macro": state.tendencies.dv_dt_macro,
+            "DTDT_macro": state.tendencies.dt_dt_macro,
+            "DQADT_micro": state.tendencies.dcloud_fraction_dt_micro,
+            "DQVDT_micro": state.tendencies.dvapor_dt_micro,
+            "DQIDT_micro": state.tendencies.dice_dt_micro,
+            "DQLDT_micro": state.tendencies.dliquid_dt_micro,
+            "DQRDT_micro": state.tendencies.drain_dt_micro,
+            "DQGDT_micro": state.tendencies.dgraupel_dt_micro,
+            "DQSDT_micro": state.tendencies.dsnow_dt_micro,
+            "DUDT_micro": state.tendencies.du_dt_micro,
+            "DVDT_micro": state.tendencies.dv_dt_micro,
+            "DTDT_micro": state.tendencies.dt_dt_micro,
+            "DTDTFRIC": state.tendencies.dt_dt_friction_pressure_weighted,
+            # Suspended condensate, fall speeds, and generic radar diagnostics.
+            "QGTOT": state.mass_fraction.suspended_graupel,
+            "QRTOT": state.mass_fraction.suspended_rain,
+            "QSTOT": state.mass_fraction.suspended_snow,
+            "VFALL_GRAUPEL": state.fall_speed.graupel,
+            "VFALL_ICE": state.fall_speed.ice,
+            "VFALL_RAIN": state.fall_speed.rain,
+            "VFALL_SNOW": state.fall_speed.snow,
+            "DBZ_1KM": state.radar.reflectivity_1km_agl,
+            "DBZ_M10C": state.radar.reflectivity_minus_10_c,
+            "DBZ_MAX": state.radar.reflectivity_max,
+            "DBZ_TOP": state.radar.height_echo_top,
+        }
+        # Load each mapped savepoint field. KPBLSC is the only index-valued
+        # field here, so convert it to Python indexing at this boundary.
+        for name in self.in_vars["data_vars"]:
+            values = inputs[name] - 1 if name == "KPBLSC" else inputs[name]
+            safe_assign_array(fields[name].field[:], values)
 
-        # state.vertical_motion
-        safe_assign_array(state.vertical_motion.velocity.field[:], inputs["W"])
-        safe_assign_array(state.vertical_motion.variance.field[:], inputs["W2"])
-        safe_assign_array(state.vertical_motion.third_moment.field[:], inputs["W3"])
+        # Walk nested State dataclasses. An optional quantity that remains
+        # entirely NaN had no savepoint input and corresponds to an unallocated
+        # Fortran pointer; fields with any supplied values remain allocated.
+        state_groups_to_check = [state]
+        while state_groups_to_check:
+            current_state_group = state_groups_to_check.pop()
+            for state_field in dataclasses.fields(current_state_group):
+                quantity = getattr(current_state_group, state_field.name)
+                if dataclasses.is_dataclass(quantity):
+                    state_groups_to_check.append(quantity)
+                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field"):
+                    field = quantity.field[:]
+                    array_module = cupy if cupy is not None and isinstance(field, cupy.ndarray) else np
+                    if array_module.isnan(field).all().item():
+                        setattr(current_state_group, state_field.name, None)
 
-        # state.mixing_ratio
-        safe_assign_array(state.mixing_ratio.vapor.field[:], inputs["Q"])
-        safe_assign_array(state.mixing_ratio.rain.field[:], inputs["QRAIN"])
-        safe_assign_array(state.mixing_ratio.snow.field[:], inputs["QSNOW"])
-        safe_assign_array(state.mixing_ratio.graupel.field[:], inputs["QGRAUPEL"])
-        safe_assign_array(state.mixing_ratio.large_scale_liquid.field[:], inputs["QLLS"])
-        safe_assign_array(state.mixing_ratio.large_scale_ice.field[:], inputs["QILS"])
-        safe_assign_array(state.mixing_ratio.convective_liquid.field[:], inputs["QLCN"])
-        safe_assign_array(state.mixing_ratio.convective_ice.field[:], inputs["QICN"])
-
-        # state.cloud_fraction
-        safe_assign_array(state.cloud_fraction.large_scale.field[:], inputs["CLLS"])
-        safe_assign_array(state.cloud_fraction.convective.field[:], inputs["CLCN"])
-
-        # state.concentration
-        safe_assign_array(state.concentration.liquid.field[:], inputs["NACTL"])
-        safe_assign_array(state.concentration.ice.field[:], inputs["NACTI"])
-
-        # state.liquid_water_static_energy
-        safe_assign_array(state.liquid_water_static_energy.flux.field[:], inputs["WSL"])
-        safe_assign_array(state.liquid_water_static_energy.variance.field[:], inputs["SL2"])
-        safe_assign_array(state.liquid_water_static_energy.third_moment.field[:], inputs["SL3"])
-
-        # state.total_water
-        safe_assign_array(state.total_water.flux.field[:], inputs["WQT"])
-        safe_assign_array(state.total_water.variance.field[:], inputs["QT2"])
-        safe_assign_array(state.total_water.third_moment.field[:], inputs["QT3"])
-
-        # state.radiation_field
-        safe_assign_array(state.radiation_field.cloud_fraction.field[:], inputs["RAD_CF"])
-        safe_assign_array(state.radiation_field.vapor.field[:], inputs["RAD_QV"])
-        safe_assign_array(state.radiation_field.liquid.field[:], inputs["RAD_QL"])
-        safe_assign_array(state.radiation_field.ice.field[:], inputs["RAD_QI"])
-        safe_assign_array(state.radiation_field.rain.field[:], inputs["RAD_QR"])
-        safe_assign_array(state.radiation_field.snow.field[:], inputs["RAD_QS"])
-        safe_assign_array(state.radiation_field.graupel.field[:], inputs["RAD_QG"])
-
-        # state.cloud_particle_effective_radius
-        safe_assign_array(state.cloud_particle_effective_radius.liquid.field[:], inputs["CLDREFFL"])
-        safe_assign_array(state.cloud_particle_effective_radius.ice.field[:], inputs["CLDREFFI"])
-
-        # state.precipitation_at_surface
-        safe_assign_array(state.precipitation_at_surface.water.field[:], inputs["PRCP_WATER"])
-        safe_assign_array(state.precipitation_at_surface.rain.field[:], inputs["PRCP_RAIN"])
-        safe_assign_array(state.precipitation_at_surface.snow.field[:], inputs["PRCP_SNOW"])
-        safe_assign_array(state.precipitation_at_surface.ice.field[:], inputs["PRCP_ICE"])
-        safe_assign_array(state.precipitation_at_surface.graupel.field[:], inputs["PRCP_GRAUPEL"])
-        safe_assign_array(state.precipitation_at_surface.shallow_convective_precipitation.field[:], inputs["SC_PRCP"])
-        safe_assign_array(state.precipitation_at_surface.deep_convective_precipitation.field[:], inputs["CN_PRCP"])
-        safe_assign_array(state.precipitation_at_surface.anvil_precipitation.field[:], inputs["AN_PRCP"])
-        safe_assign_array(state.precipitation_at_surface.shallow_convective_snow.field[:], inputs["SC_SNR"])
-        safe_assign_array(state.precipitation_at_surface.deep_convective_snow.field[:], inputs["CN_SNR"])
-        safe_assign_array(state.precipitation_at_surface.anvil_snow.field[:], inputs["AN_SNR"])
-
-        # state.non_anvil_large_scale
-        safe_assign_array(state.non_anvil_large_scale.precip.field[:], inputs["LS_PRCP"])
-        safe_assign_array(state.non_anvil_large_scale.snow.field[:], inputs["LS_SNR"])
-        safe_assign_array(state.non_anvil_large_scale.evaporation.field[:], inputs["REV_LS"])
-        safe_assign_array(state.non_anvil_large_scale.sublimation.field[:], inputs["RSU_LS"])
-        safe_assign_array(state.non_anvil_large_scale.ice_precip_flux.field[:], inputs["PFI_LS"])
-        safe_assign_array(state.non_anvil_large_scale.liquid_precip_flux.field[:], inputs["PFL_LS"])
-        safe_assign_array(state.non_anvil_large_scale.rain_precip_flux.field[:], inputs["PFR_LS"])
-        safe_assign_array(state.non_anvil_large_scale.snow_precip_flux.field[:], inputs["PFS_LS"])
-        safe_assign_array(state.non_anvil_large_scale.graupel_precip_flux.field[:], inputs["PFG_LS"])
-
-        # state.anvil
-        safe_assign_array(state.anvil.liquid_precip_flux.field[:], inputs["PFL_AN"])
-        safe_assign_array(state.anvil.ice_precip_flux.field[:], inputs["PFI_AN"])
-
-        # state.tendencies
-        safe_assign_array(state.tendencies.dcloud_fraction_dt_macro.field[:], inputs["DQADT_macro"])
-        safe_assign_array(state.tendencies.dvapor_dt_macro.field[:], inputs["DQVDT_macro"])
-        safe_assign_array(state.tendencies.dice_dt_macro.field[:], inputs["DQIDT_macro"])
-        safe_assign_array(state.tendencies.dliquid_dt_macro.field[:], inputs["DQLDT_macro"])
-        safe_assign_array(state.tendencies.drain_dt_macro.field[:], inputs["DQRDT_macro"])
-        safe_assign_array(state.tendencies.dgraupel_dt_macro.field[:], inputs["DQGDT_macro"])
-        safe_assign_array(state.tendencies.dsnow_dt_macro.field[:], inputs["DQSDT_macro"])
-        safe_assign_array(state.tendencies.du_dt_macro.field[:], inputs["DUDT_macro"])
-        safe_assign_array(state.tendencies.dv_dt_macro.field[:], inputs["DVDT_macro"])
-        safe_assign_array(state.tendencies.dt_dt_macro.field[:], inputs["DTDT_macro"])
-
-        safe_assign_array(state.tendencies.dcloud_fraction_dt_micro.field[:], inputs["DQADT_micro"])
-        safe_assign_array(state.tendencies.dvapor_dt_micro.field[:], inputs["DQVDT_micro"])
-        safe_assign_array(state.tendencies.dice_dt_micro.field[:], inputs["DQIDT_micro"])
-        safe_assign_array(state.tendencies.dliquid_dt_micro.field[:], inputs["DQLDT_micro"])
-        safe_assign_array(state.tendencies.drain_dt_micro.field[:], inputs["DQRDT_micro"])
-        safe_assign_array(state.tendencies.dgraupel_dt_micro.field[:], inputs["DQGDT_micro"])
-        safe_assign_array(state.tendencies.dsnow_dt_micro.field[:], inputs["DQSDT_micro"])
-        safe_assign_array(state.tendencies.du_dt_micro.field[:], inputs["DUDT_micro"])
-        safe_assign_array(state.tendencies.dv_dt_micro.field[:], inputs["DVDT_micro"])
-        safe_assign_array(state.tendencies.dt_dt_micro.field[:], inputs["DTDT_micro"])
-
-        safe_assign_array(state.tendencies.dt_dt_friction_pressure_weighted.field[:], inputs["DTDTFRIC"])
-
-        # state.mass_fraction
-        safe_assign_array(state.mass_fraction.suspended_graupel.field[:], inputs["QGTOT"])
-        safe_assign_array(state.mass_fraction.suspended_rain.field[:], inputs["QRTOT"])
-        safe_assign_array(state.mass_fraction.suspended_snow.field[:], inputs["QSTOT"])
-
-        # state.fall_speed
-        safe_assign_array(state.fall_speed.graupel.field[:], inputs["VFALL_GRAUPEL"])
-        safe_assign_array(state.fall_speed.ice.field[:], inputs["VFALL_ICE"])
-        safe_assign_array(state.fall_speed.rain.field[:], inputs["VFALL_RAIN"])
-        safe_assign_array(state.fall_speed.snow.field[:], inputs["VFALL_SNOW"])
-
-        # state.radar
-        safe_assign_array(state.radar.reflectivity_1km_agl.field[:], inputs["DBZ_1KM"])
-        safe_assign_array(state.radar.reflectivity_minus_10_c.field[:], inputs["DBZ_M10C"])
-        safe_assign_array(state.radar.reflectivity_max.field[:], inputs["DBZ_MAX"])
-        safe_assign_array(state.radar.height_echo_top.field[:], inputs["DBZ_TOP"])
-
-        # initialize test class
+        # Optional-field presence must be settled before runtime construction,
+        # because initialization checks which outputs are associated.
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
@@ -335,9 +345,10 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             state=state,
         )
 
-        # execute test code
         code()
 
+        # Return detached arrays so later State mutation cannot affect the
+        # translator's reference comparison.
         outputs = {
             "AREA": state.area.field[:],
             "ZLE": state.z_interface.field[:],
