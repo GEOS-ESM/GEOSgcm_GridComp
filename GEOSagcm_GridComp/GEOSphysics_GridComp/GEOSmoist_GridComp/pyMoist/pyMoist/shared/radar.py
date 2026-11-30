@@ -164,8 +164,8 @@ def compute_radar_reflectivity(
             ze_hail = float32(min(float64(ze_hail), float64(1.0e7)))
 
         total_ze = float32(float32(float32(ze_rain + ze_snow) + ze_graupel) + ze_hail)
-        z_e: Float64 = max(float64(total_ze), D_001)
-        reflectivity_simulated = float32(float64(10.0) * log10(z_e))
+        z_e = float32(max(total_ze, D_001))
+        reflectivity_simulated = float64(10.0) * float64(log10(z_e))
 
 
 def compute_rain_number_concentration(rain: FloatField, rain_number_concentration: FloatField):
@@ -219,7 +219,7 @@ def compute_minus_10c_reflectivity(t: FloatField, reflectivity: FloatField, refl
     with computation(BACKWARD), interval(-1, None):
         reflectivity_minus_10_c = MAPL_UNDEF
 
-    with computation(BACKWARD), interval(0, -1):
+    with computation(BACKWARD), interval(...):
         if reflectivity_minus_10_c == MAPL_UNDEF and t <= MAPL_TICE - 10.0:
             reflectivity_minus_10_c = reflectivity
 
