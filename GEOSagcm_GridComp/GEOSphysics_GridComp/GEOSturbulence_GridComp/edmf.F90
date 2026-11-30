@@ -623,7 +623,7 @@ module edmf_mod
                 dqi_phase = tmp_mf * (1.-wf) * (QC_cond - (QL_mix + QI_mix))
                
                 ! Condensation heating and phase change.  qv_src updated after loop.
-                s_lh_src(K) = s_lh_src(K) + dql_phase * MAPL_ALHL + dqi_phase * MAPL_ALHL
+                s_lh_src(K) = s_lh_src(K) + dql_phase * MAPL_ALHL + dqi_phase * MAPL_ALHS
                 ql_src(k) = ql_src(k) + dql_phase
                 qi_src(k) = qi_src(k) + dqi_phase
                  
