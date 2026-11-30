@@ -1,40 +1,20 @@
-# Fortran - Python bridge prototype
+# pyMLINC
 
-Nomenclature: we call the brige "fpy" and "c", "f" and "py" denotes functions in their respective language.
+Python part of the machine-learned increment in `GEOS_mkiauGridComp`.
 
-Building: you have to pass `-DBUILD_PYMLINC_INTERFACE=ON` to your `cmake` command to turn on the interface build and execution.
+Building: pass `-DBUILD_WITH_PYMLINC=ON` to `cmake`. MAPL must be built with `-DMAPL_ENABLE_PYTHON=ON`, which provides `MAPL_PythonCall`.
 
 ## Pipeline
 
-Here's a quick rundown of how a buffer travels through the interface and back.
-  
-- From Fortran in `GEOS_mkiauGridComp` we call `pyMLINC_interface_f_run` with the buffer passed as argument
-- This pings the interface, located at `pyMLINC/interface/interface.f90`. This interface uses the `iso_c_binding` to marshall the parameters downward (careful about the user type, look at the code)
-- Fortran then call into C at `pyMLINC/interface/interface.c`. Those functions now expect that a few `extern` hooks have been made available on the python side, they are define in `pyMLINC/interface/interface.h`
-- At runtime, the hooks are found and code carries to the python thanks to cffi. The .so that exposes the hooks is in `pyMLINC/interface/interface.py`. Within this code, we: expose extern functions via `ffi.extern`, build a shared library to link for runtime and pass the code down to the `pyMLINC` python package which lives at `pyMLINC/pyMLINC`
-- In the package, the `run` function is called.
-
-## Fortran <--> C: iso_c_binding
-
-We leverage Fortan `iso_c_binding` extension to do conform Fortran and C calling structure. Which comes with a bunch of easy type casting and some pretty steep potholes.
-The two big ones are:
-
-- strings need to be send/received as a buffer plus a length,
-- pointers/buffers are _not_ able to be pushed into a user type.
-
-## C <->Python: CFFI based glue
-
-The interface is based on CFFI which is reponsible for the heavy lifting of
-
-- spinning a python interpreter
-- passing memory between C and Python without a copy
+- `compute_ml_inc` in `GEOS_mkiauGridComp.F90` regrids the inputs to a 1-degree lat-lon grid, gathers them on the root rank and adds them to a `MAPL_PythonArgs`.
+- The root rank calls `MAPL_PythonCall('pyMLINC.core', 'pyMLINC_run', ...)`. MAPL starts the interpreter on the first call and passes the arrays to Python as Fortran-ordered numpy views of shape `(x, y, z)` that share memory with Fortran (no copy).
+- `pyMLINC_run` in `pyMLINC/core.py` declares its arguments with `MAPL_PythonCall.mapl_function`, so MAPL checks names, dtypes and shapes before the call. It runs `geos_state_bias.Processor` and writes the result into `dtdt` in place.
+- Fortran scatters `dtdt` and regrids it back to the native grid.
 
 ## Running python
 
-The last trick is to make sure your package is callable by the `interface.py`. Basically your code has to be accessible by the interpreter, be via virtual env, conda env or PYTHONPATH.
-The easy way to know is that you need to be able to get into your environment and run in a python terminal:
+`lib/Python` of the install tree (which holds `pyMLINC`, `geos_state_bias` and MAPL's `MAPL_PythonCall`) must be on `PYTHONPATH`, and the Python environment needs numpy and torch. To check, run in that environment:
 
 ```python
-from pyMLINC.core import pyMLINC_init
-pyMLINC_init()
+import pyMLINC.core
 ```

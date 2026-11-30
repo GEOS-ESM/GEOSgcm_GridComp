@@ -8,17 +8,17 @@ set(srcs
   DynVec_GridComp.F90)
 
 if (BUILD_WITH_PYMLINC)
+  # pyMLINC is called through MAPL_PythonCall, which exists only in a MAPL
+  # built with MAPL_ENABLE_PYTHON=ON. MAPL does not export that option, so
+  # with an external MAPL it is undefined here and not checked.
+  if (DEFINED MAPL_ENABLE_PYTHON AND NOT MAPL_ENABLE_PYTHON)
+    message(FATAL_ERROR "BUILD_WITH_PYMLINC needs MAPL built with MAPL_ENABLE_PYTHON=ON")
+  endif ()
   add_compile_definitions(-DHAS_PYMLINC)
-  set(pymlinc_srcs
-    pyMLINC/interface/interface.f90
-    pyMLINC/interface/interface.c)
-  list(APPEND srcs ${pymlinc_srcs})
   include(pyMLINC.cmake)
-  set(dependencies pyMLINC_interface_py)
 endif ()
 
 set(dependencies
-  ${dependencies}
   MAPL_cfio_r4
   NCEP_sp_r4i4
   GEOS_Shared
