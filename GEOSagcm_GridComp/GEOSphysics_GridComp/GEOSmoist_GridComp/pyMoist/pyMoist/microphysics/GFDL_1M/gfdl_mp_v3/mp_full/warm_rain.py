@@ -1,8 +1,8 @@
 import dataclasses
 
-from ndsl import Local, LocalState, QuantityFactory, StencilFactory, NDSLRuntime
+from ndsl import Local, LocalState, NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
-from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, interval, log, float64, float32
+from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, float64, interval
 from ndsl.dsl.typing import Float, FloatField, FloatField64, FloatFieldIJ
 
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig, GFDLMPV3TableL3xL10, GFDLMPV3TableL5, GFDLMPV3TableL20
@@ -22,8 +22,8 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
+from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 def evaporation(
@@ -360,7 +360,7 @@ def autoconversion_part_2(
         cpaut (FloatFieldIJ)
         factor_rc (FloatFieldIJ)
     """
-    from __externals__ import CCN_EXPONENT, CONV_FACTOR, C_PAUT_SCHEME, DO_PSD_WATER_NUM, DT, IRAIN_F, LIQUID_EXPONENT, MUW, PCAW, PCBW, QL0_MAX, T_WFR
+    from __externals__ import C_PAUT_SCHEME, CCN_EXPONENT, CONV_FACTOR, DO_PSD_WATER_NUM, DT, IRAIN_F, LIQUID_EXPONENT, MUW, PCAW, PCBW, QL0_MAX, T_WFR
 
     with computation(FORWARD), interval(...):
         if IRAIN_F == 0:

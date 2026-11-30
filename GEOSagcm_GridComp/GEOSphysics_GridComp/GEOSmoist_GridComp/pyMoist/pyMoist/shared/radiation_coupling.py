@@ -1,8 +1,9 @@
-from ndsl.dsl.gt4py import computation, FORWARD, PARALLEL, interval
-from pyMoist.constants import MAPL_UNDEF
+from ndsl.dsl.gt4py import PARALLEL, computation, interval
 from ndsl.dsl.typing import FloatField, FloatFieldIJ
-from pyMoist.shared.constants import CFMIN, QCMIN, QPMIN
+
+from pyMoist.constants import MAPL_UNDEF
 from pyMoist.shared.cloud_processes import cloud_effective_radius_ice, cloud_effective_radius_liquid
+from pyMoist.shared.constants import CFMIN, QCMIN, QPMIN
 
 
 def radiation_coupling_scale_aware(
@@ -31,7 +32,7 @@ def radiation_coupling_scale_aware(
     snow: FloatField,
     vapor: FloatField,
 ):
-    from __externals__ import MIN_RL, MAX_RL, FAC_RL, MIN_RI, MAX_RI, FAC_RI, ICE_RADII_PARAM, LIQ_RADII_PARAM
+    from __externals__ import FAC_RI, FAC_RL, ICE_RADII_PARAM, LIQ_RADII_PARAM, MAX_RI, MAX_RL, MIN_RI, MIN_RL
 
     with computation(PARALLEL), interval(...):
         # 1. Pass through water vapor

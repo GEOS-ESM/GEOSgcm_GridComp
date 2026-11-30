@@ -1,11 +1,12 @@
 from mpi4py import MPI
 from ndsl import QuantityFactory, StencilFactory, SubtileGridSizer, ndsl_log
-from ndsl.dsl.gt4py import FORWARD, GlobalTable, K, computation, exp, interval, log, log10, float64, float32, PARALLEL
-from ndsl.dsl.typing import Bool, Float, FloatField, FloatFieldIJ, Int
 from ndsl.constants import I_DIM, J_DIM, K_DIM
+from ndsl.dsl.gt4py import FORWARD, PARALLEL, GlobalTable, K, computation, exp, float32, float64, interval, log, log10
+from ndsl.dsl.typing import Bool, Float, FloatField, Int
 
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import D2_ICE, DC_VAP, DELT, E00, LI2, LV0, RVGAS, SATURATION_TABLE_LENGTH, SATURATION_TABLE_TMIN, TICE
 from pyMoist.shared.cloud_processes import ice_fraction
+
 
 GFDLMPV3SaturationTable = GlobalTable[(Float, (int(SATURATION_TABLE_LENGTH)))]
 

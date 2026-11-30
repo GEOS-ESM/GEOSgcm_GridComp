@@ -1,7 +1,7 @@
 """File containing constants used in multiple components of pyMoist"""
 
 import numpy as np
-from ndsl.dsl.typing import Float, Int
+from ndsl.dsl.typing import Float
 
 
 _f32 = np.float32

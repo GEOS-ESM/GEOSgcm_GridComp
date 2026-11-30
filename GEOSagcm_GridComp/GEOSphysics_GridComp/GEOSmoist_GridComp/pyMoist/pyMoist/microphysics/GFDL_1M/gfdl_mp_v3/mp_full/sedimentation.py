@@ -1,8 +1,8 @@
 import dataclasses
 
-from ndsl import Local, LocalState, QuantityFactory, StencilFactory, ndsl_log, NDSLRuntime
+from ndsl import Local, LocalState, NDSLRuntime, QuantityFactory, StencilFactory, ndsl_log
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
-from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, function, interval, log, log10, max, float32, float64
+from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, float32, float64, interval, log, log10, max
 from ndsl.dsl.typing import BoolFieldIJ, Float, Float64, FloatField, FloatField64, FloatFieldIJ, FloatFieldIJ64, Int
 from ndsl.stencils.basic_operations import set_value
 from ndsl.stencils.basic_operations_2d import set_value_2d
@@ -11,9 +11,9 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import C_ICE, C_LIQ, CV_AIR, CV_VAP, DZ_MIN, GRAV, QFMIN, RDGAS, TICE
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
-from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import calc_mhc_lhc_wrapper, moist_total_energy, compute_terminal_velocity_graupel_rain_snow_wrapper
-from pyMoist.shared.cloud_processes import cloud_effective_radius_ice
+from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import calc_mhc_lhc_wrapper, compute_terminal_velocity_graupel_rain_snow_wrapper, moist_total_energy
 from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
+from pyMoist.shared.cloud_processes import cloud_effective_radius_ice
 
 
 def compute_terminal_fall(
@@ -38,7 +38,7 @@ def compute_terminal_fall(
     w: FloatField,
     mode: Int,
 ):
-    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_SEDI_HEAT, DO_SEDI_UV, DO_SEDI_W, DT, SEDFLAG, k_end
+    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_SEDI_HEAT, DO_SEDI_UV, DO_SEDI_W, DT, SEDFLAG
 
     with computation(FORWARD), interval(0, 1):
         # initialize 2d internals

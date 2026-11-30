@@ -2,20 +2,20 @@ import os
 from math import exp, gamma, log, sqrt
 
 import numpy as np
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, ndsl_log
+from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.dsl.gt4py import float64
 from ndsl.dsl.typing import Float, Int
 from ndsl.stencils.basic_operations import set_value
 from ndsl.stencils.basic_operations_2d import set_value_2d
-from ndsl.dsl.gt4py import float64
 
 from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3 import constants
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.driver import GFDLMPV3Driver
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import get_saturation_vapor_pressure_tables
+from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
+from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 

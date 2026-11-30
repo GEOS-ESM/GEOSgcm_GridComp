@@ -1,14 +1,12 @@
 from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, ndsl_log
 from ndsl.constants import I_DIM, J_DIM, K_DIM
-from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, interval, log, log10, sqrt, float64, float32
+from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, float64, interval, log, log10, sqrt
 from ndsl.dsl.typing import Bool, Float, Float64, FloatField, FloatField64, FloatFieldIJ, FloatFieldIJ64
 from ndsl.stencils.basic_operations import copy, set_value
 from ndsl.stencils.basic_operations_2d import copy_2d, set_value_2d
 
 from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import (
     C_ICE,
     C_LIQ,
@@ -44,6 +42,8 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
+from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
+from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
 
@@ -484,7 +484,7 @@ def fix_negative_water_species(
         )
 
     with computation(FORWARD), interval(...):  # dqv, dql, dqr, dqi, dqs, dqg
-        ## fix negative solid-phase hydrometeors
+        # fix negative solid-phase hydrometeors
         # if cloud ice < 0, borrow from snow
         if ice < 0.0:
             sink = min(-ice, max(0.0, snow))
@@ -554,7 +554,7 @@ def fix_negative_water_species(
                 C1_ICE=C1_ICE,
             )
 
-        ## fix negative liquid-phase hydrometeors
+        # fix negative liquid-phase hydrometeors
         # These checks are independent of the graupel correction in gfdl_mp.
         # if rain < 0, borrow from cloud water
         if rain < 0:
@@ -606,7 +606,7 @@ def fix_negative_water_species(
                 C1_ICE=C1_ICE,
             )
 
-    ## fix negative water vapor
+    # fix negative water vapor
     with computation(FORWARD), interval(0, -1):
         # if water vapor < 0, borrow water vapor from "below" (index 0 is TOA)
         if vapor < 0:
@@ -685,7 +685,7 @@ def pressure_derived_fields_mixing_ratio_conversion_copy_state(
     w: FloatField,
     local_w: FloatField,
 ):
-    from __externals__ import DO_INLINE_MP, HYDROSTATIC, k_end
+    from __externals__ import DO_INLINE_MP, HYDROSTATIC
 
     # initialize 64 bit internal field
     with computation(PARALLEL), interval(...):
@@ -1028,7 +1028,7 @@ def restore_and_update_humidities(
         local_total_liquid (FloatField)
         local_total_solid (FloatField)
     """
-    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_INLINE_MP, QA_TEND, DT_INVERSE, MOIST_KAPPA, USE_COND
+    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_INLINE_MP, DT_INVERSE, MOIST_KAPPA, QA_TEND, USE_COND
 
     with computation(PARALLEL), interval(...):
         # initialize 64 bit internals

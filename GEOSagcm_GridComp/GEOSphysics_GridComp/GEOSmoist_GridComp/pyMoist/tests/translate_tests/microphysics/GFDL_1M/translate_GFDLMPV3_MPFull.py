@@ -1,7 +1,7 @@
-import numpy as np
 import dataclasses
 from typing import get_args
 
+import numpy as np
 from f90nml import Namelist
 from ndsl import StencilFactory
 from ndsl.dsl.typing import Int

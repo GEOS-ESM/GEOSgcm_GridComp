@@ -1,24 +1,14 @@
-import argparse
 import dataclasses
-import os
-from pathlib import Path
 from typing import get_args
 
-# Match the precision used by the numerical and translation tests before importing NDSL.
-os.environ.setdefault("NDSL_LITERAL_PRECISION", "32")
-
 import numpy as np
-
 from f90nml import Namelist
-from ndsl import CompilationConfig, Quantity, StencilConfig, StencilFactory
-from ndsl.config import Backend
-from ndsl.dsl.dace.dace_config import DaceConfig
+from ndsl import StencilFactory
+from ndsl.dsl.typing import Int
 from ndsl.optional_imports import cupy
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
-from ndsl.utils import grid_params_from_f90nml, load_f90nml, safe_assign_array
-from ndsl.dsl.typing import Int
 
 from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
 

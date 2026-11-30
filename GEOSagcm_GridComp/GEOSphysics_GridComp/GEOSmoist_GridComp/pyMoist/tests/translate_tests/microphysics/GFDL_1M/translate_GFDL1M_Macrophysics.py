@@ -2,14 +2,13 @@ import dataclasses
 from typing import get_args
 
 import numpy as np
-
 from f90nml import Namelist
 from ndsl import StencilFactory
+from ndsl.dsl.typing import Int
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-from ndsl.dsl.typing import Int
 
 from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals

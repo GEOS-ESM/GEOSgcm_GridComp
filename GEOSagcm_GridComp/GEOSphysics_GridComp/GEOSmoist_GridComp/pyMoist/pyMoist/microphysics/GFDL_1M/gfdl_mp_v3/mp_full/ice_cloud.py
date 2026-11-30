@@ -1,11 +1,10 @@
 import dataclasses
 
-from ndsl import Local, LocalState, QuantityFactory, StencilFactory, NDSLRuntime
+from ndsl import Local, LocalState, NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
-from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, interval, log, tanh
+from ndsl.dsl.gt4py import FORWARD, computation, exp, float32, interval, log, tanh
 from ndsl.dsl.typing import Float, Float64, FloatField, FloatField64, FloatFieldIJ
 
-from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import (
     GFDLMPV3CloudMPConfig,
     GFDLMPV3NamelistConfig,
@@ -16,7 +15,7 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import (
 )
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import CFMIN, QCMIN, QPMIN, RDGAS, TFRZ_INST, TICE, TMLT_FAST
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
-from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full import MPFullLocals
+from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_table_functions import saturation_specific_humidity
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import GFDLMPV3SaturationTable, GFDLMPV3Tables
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
@@ -60,11 +59,11 @@ def p_graupel_accretion_to_cloud_water_and_rain(
     ACCO: GFDLMPV3TableL3xL10,
 ):
     from __externals__ import (
+        BLING,
+        BLINH,
         C1_ICE,
         C1_LIQ,
         C1_VAP,
-        BLING,
-        BLINH,
         CGACR,
         CGACW,
         CONV_FACTOR,
@@ -433,11 +432,11 @@ def p_graupel_melt(
     """
 
     from __externals__ import (
+        BLING,
+        BLINH,
         C1_ICE,
         C1_LIQ,
         C1_VAP,
-        BLING,
-        BLINH,
         CGACR,
         CGACW,
         CONV_FACTOR,
@@ -639,24 +638,7 @@ def p_ice_melt_freeze(
         convection_fraction (FloatFieldIJ)
         surface_type (FloatFieldIJ)
     """
-    from __externals__ import (
-        C1_ICE,
-        C1_LIQ,
-        C1_VAP,
-        CONV_FACTOR,
-        D1_ICE,
-        D1_VAP,
-        DT,
-        IN_CLOUD_ICE,
-        LI00,
-        LI20,
-        LV00,
-        PSAUT_QI_CRT,
-        QL_MLT,
-        T_WFR,
-        TAU_FREZ,
-        TAU_IMLT,
-    )
+    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DT, IN_CLOUD_ICE, LI00, LI20, LV00, PSAUT_QI_CRT, QL_MLT, T_WFR, TAU_FREZ, TAU_IMLT
 
     # psaut_qi_crt (ice to snow conversion) has strong resolution dependence
     # account for this using onemsig to convert more ice to snow at coarser resolutions
@@ -1164,10 +1146,10 @@ def p_snow_melt(
 
     """
     from __externals__ import (
+        BLINS,
         C1_ICE,
         C1_LIQ,
         C1_VAP,
-        BLINS,
         CONV_FACTOR,
         CRACS,
         CSACR,

@@ -17,6 +17,7 @@ from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.constants import DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW, W_FULL, W_START
 from pyMoist.shared.interpolations import cs_interpolator, cs_prof
 
+
 # Source fortran uses explicit 64 bit literals in some places.
 # These need to be defined here to ensure that their precision is preserved
 # Doing float64(x) inside the stencil is not equivalent, as the literal first gets
@@ -59,7 +60,7 @@ def compute_radar_reflectivity(
     """
 
     # Fixed 64 bit constants are imported as externals
-    from __externals__ import D_001, D_092, D_238, D_1E18, D_0622, D_NEG_0001, D_NEG_012, DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW
+    from __externals__ import D_001, D_1E18, D_092, D_238, D_0622, D_NEG_0001, D_NEG_012, DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW
 
     with computation(FORWARD), interval(0, 1):
         # Internal constants

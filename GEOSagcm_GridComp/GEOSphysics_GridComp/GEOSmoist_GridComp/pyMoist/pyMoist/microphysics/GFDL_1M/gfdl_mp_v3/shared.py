@@ -1,4 +1,4 @@
-from ndsl.dsl.gt4py import FORWARD, PARALLEL, K, computation, exp, float32, function, interval, log, sqrt, float64
+from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, float64, function, interval, log, sqrt
 from ndsl.dsl.typing import Bool, Float, Float64, FloatField, FloatField64, FloatFieldIJ, Int
 
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3TableL3xL10, GFDLMPV3TableL4, GFDLMPV3TableL5
@@ -251,7 +251,7 @@ def linear_prof(
         dm (FloatField)
         h_var (FloatField)
     """
-    from __externals__ import Z_SLOPE, k_end
+    from __externals__ import Z_SLOPE
 
     with computation(FORWARD), interval(1, None):
         if Z_SLOPE:
@@ -563,7 +563,7 @@ def p_graupel_deposition_and_sublimation(
         table_2 (GFDLMPV3SaturationTable)
         dtable_2 (GFDLMPV3SaturationTable)
     """
-    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, BLING, BLINH, CONV_FACTOR, D1_ICE, D1_VAP, DO_HAIL, DT, GS_FAC, LI00, LI20, LV00, MUG, MUH, T_SUB, T_WFR
+    from __externals__ import BLING, BLINH, C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DO_HAIL, DT, GS_FAC, LI00, LI20, LV00, MUG, MUH, T_SUB, T_WFR
 
     with computation(FORWARD), interval(...):
         if graupel > QPMIN:
@@ -877,7 +877,7 @@ def p_snow_deposition_and_sublimation(
         table_2 (GFDLMPV3SaturationTable)
         dtable_2 (GFDLMPV3SaturationTable)
     """
-    from __externals__ import C1_ICE, C1_LIQ, C1_VAP, BLINS, CONV_FACTOR, D1_ICE, D1_VAP, DT, LI00, LI20, LV00, MUS, SS_FAC, T_SUB, T_WFR
+    from __externals__ import BLINS, C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DT, LI00, LI20, LV00, MUS, SS_FAC, T_SUB, T_WFR
 
     with computation(FORWARD), interval(...):
         if snow > QPMIN:

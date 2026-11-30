@@ -1,27 +1,7 @@
 """Stencils and functions called by multiple pyMoist modules.
 These functions evaluate various cloud processes/quantities."""
 
-from ndsl.dsl.gt4py import (
-    BACKWARD,
-    FORWARD,
-    PARALLEL,
-    GlobalTable,
-    K,
-    computation,
-    erf,
-    exp,
-    float32,
-    float64,
-    floor,
-    function,
-    interval,
-    log,
-    log10,
-    round_away_from_zero,
-    sin,
-    sqrt,
-    trunc,
-)
+from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, K, computation, erf, exp, float32, float64, function, interval, log, log10, round_away_from_zero, sin, sqrt
 from ndsl.dsl.typing import Bool, BoolFieldIJ, Float, FloatField, FloatFieldIJ, Int, IntFieldIJ
 
 from pyMoist.constants import MAPL_AIRMW, MAPL_ALHL, MAPL_ALHS, MAPL_CP, MAPL_CPDRY, MAPL_CPVAP, MAPL_H2OMW, MAPL_KAPPA, MAPL_PI, MAPL_RGAS, MAPL_RVAP, MAPL_TICE
@@ -84,10 +64,10 @@ from pyMoist.shared.constants import (
     SRF_TYPE_LANDICE,
     SRF_TYPE_OCEAN,
     SRF_TYPE_SNOW,
-    TAUFRZ,
-    TAUMLT,
     T_HOM,
     T_WIDTH,
+    TAUFRZ,
+    TAUMLT,
     V12_ICE_POLYNOMIAL,
 )
 
@@ -673,7 +653,7 @@ def hydrostatic_pdf(
         estfrz (Float)
         estlqu (Float)
     """
-    from __externals__ import PDFSHAPE, USE_BERGERON, DTIME
+    from __externals__ import DTIME, PDFSHAPE, USE_BERGERON
 
     with computation(PARALLEL), interval(...):
         # pre-declare internals to make linter happy
