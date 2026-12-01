@@ -43,6 +43,10 @@ module edmf_mod
       real    :: ICE_RAMP
       real    :: PRCPCRIT
       real    :: TREFF
+      integer :: CONDHEAT   ! 1: explicit condensation heating / phase change in the updrafts
+      integer :: ENTSPREAD  ! 1: entrainment spread 0.7-1.3 (ENTRAIN=1)
+      integer :: ENTHI      ! 1: entrainment increased above 2 km (2000 m)
+
   endtype EDMFPARAMS_TYPE
   type (EDMFPARAMS_TYPE) :: MFPARAMS
   
@@ -216,6 +220,9 @@ module edmf_mod
      REAL,DIMENSION(KTS-1:KTE) :: s_aw2,s_aw3,s_aqt3,s_ahl3,s_aqt2,  &
                                   s_ahlqt,s_awqt,s_ahl2,s_awhl,qte
      REAL,DIMENSION(KTS:KTE)   :: exf,dp,pmid,wcfac
+     REAL,DIMENSION(KTS:KTE)   :: s_lh_src,ql_src,qi_src
+     REAL :: QC_cond, QL_mix, QI_mix, tmp_mf, dql_phase, dqi_phase, espr_a, espr_b
+
      REAL,DIMENSION(KTS-1:KTE) :: exfh,rhoe
   
      ! temporary/dummy variables
@@ -324,6 +331,16 @@ module edmf_mod
         ENT=0.
         QR = 0.
         QS = 0.
+        s_lh_src = 0.
+        ql_src = 0.
+        qi_src = 0.
+        espr_a = 0.5
+        espr_b = 0.75
+        if (MFPARAMS%ENTSPREAD == 1) then
+           espr_a = 0.6
+           espr_b = 0.7
+        end if
+
   
         ! Estimate scale height for entrainment calculation
         if (mfparams%ET == 2 ) then
@@ -419,16 +436,23 @@ module edmf_mod
               do k=kts,kte
                  ENT(k,i) = (1.-MFPARAMS%STOCHFRAC) * MFPARAMS%Ent0/L0 &
                           + MFPARAMS%STOCHFRAC * real(ENTi(k,i))*MFPARAMS%Ent0/(ZW(k)-ZW(k-1))
-                 ! Increase ent above 2500m to limit deepest plumes
-                 ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2500.)/500.)
+                 ! Increase ent above 2500m (2000 m with ENTHI) to limit deepest plumes
+                 if (MFPARAMS%ENTHI == 1) then
+                    ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2000.)/500.)
+                 else
+                    ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2500.)/500.)
+                 end if
+
               enddo
             enddo
           else if (MFPARAMS%ENTRAIN==1 ) then
             call Poisson(kts,kte,1,Nup2,ENTf,ENTi,the_seed)
             do i=1,Nup2   ! Vary entrainment across updrafts, 0.75-1.25x
               do k=kts,kte
-                ENT(k,i) = ((FLOAT(Nup2-i)*0.5/FLOAT(Nup2))+0.75)*( (1.-MFPARAMS%STOCHFRAC) * MFPARAMS%Ent0/L0 &
+                ENT(k,i) = ((FLOAT(Nup2-i)*espr_a/FLOAT(Nup2))+espr_b)*( (1.-MFPARAMS%STOCHFRAC) * MFPARAMS%Ent0/L0 &
                         + MFPARAMS%STOCHFRAC * real(ENTi(k,i))*MFPARAMS%Ent0/(ZW(k)-ZW(k-1)) ) !&
+                if (MFPARAMS%ENTHI == 1) ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2000.)/500.)
+
               enddo
             enddo
           end if
@@ -562,6 +586,9 @@ module edmf_mod
   
               ! Calculate condensation
               call condensation_edmf(QTn,THLn,P(K),EXFH(K),THVn,QCn,wf,mfparams%ice_ramp)
+              ! total condensation before the precipitation fallout
+              QC_cond = QCn
+
   
               ! Calculate and remove precipitation
               if (MFPARAMS%PRCPCRIT.gt.0.) then
@@ -595,7 +622,20 @@ module edmf_mod
                  UPU(K,I)=Un
                  UPV(K,I)=Vn
                  UPA(K,I)=UPA(K-1,I)
+                 if (MFPARAMS%CONDHEAT /= 0) then
+                    ! condensate after mixing, before the new condensation, and the implied condensation in the layer
+                    QL_mix = QL(K)*(1.-EntExp) + UPQL(K-1,I)*EntExp
+                    QI_mix = QI(K)*(1.-EntExp) + UPQI(K-1,I)*EntExp
+                    tmp_mf = UPA(K,I) * UPW(K,I)
+                    dql_phase = tmp_mf * wf      * (QC_cond - (QL_mix + QI_mix))
+                    dqi_phase = tmp_mf * (1.-wf) * (QC_cond - (QL_mix + QI_mix))
+                    ! heating (vapor to liquid: ALHL, vapor to ice: ALHS) and phase change
+                    s_lh_src(K) = s_lh_src(K) + dql_phase*MAPL_ALHL + dqi_phase*MAPL_ALHS
+                    ql_src(K)   = ql_src(K) + dql_phase
+                    qi_src(K)   = qi_src(K) + dqi_phase
+                 end if
               ELSE
+
                 UPW(K,I) = 0.
                 UPA(K,I) = 0.
                 exit vertint
@@ -907,6 +947,18 @@ module edmf_mod
            YU(IH,JH,k)  = rhoe3(IH,JH,k)*awu3(IH,JH,k)   - rhoe3(IH,JH,k-1)*awu3(IH,JH,k-1)
            YV(IH,JH,k)  = rhoe3(IH,JH,k)*awv3(IH,JH,k)   - rhoe3(IH,JH,k-1)*awv3(IH,JH,k-1)
         END DO
+
+        ! Explicit condensation heating and condensate sources of the updrafts
+        if (MFPARAMS%CONDHEAT /= 0) then
+           DO k = kts, kte
+              tmp = 0.5*(rhoe(kte-k+kts)+rhoe(kte-k+kts-1))
+              YS(IH,JH,k)  = YS(IH,JH,k)  + tmp*s_lh_src(kte-k+kts)
+              YQV(IH,JH,k) = YQV(IH,JH,k) - tmp*(ql_src(kte-k+kts) + qi_src(kte-k+kts))
+              YQL(IH,JH,k) = YQL(IH,JH,k) + tmp*ql_src(kte-k+kts)
+              YQI(IH,JH,k) = YQI(IH,JH,k) + tmp*qi_src(kte-k+kts)
+           END DO
+        end if
+
       
         ! Deal with implied condensation
         DO k = kts, kte

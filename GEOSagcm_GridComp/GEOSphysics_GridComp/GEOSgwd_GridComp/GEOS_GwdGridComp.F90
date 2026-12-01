@@ -31,6 +31,7 @@ module GEOS_GwdGridCompMod
 
    use ESMF
    use MAPL
+   use GEOS_ConfigMod, only: jason_on
 
    use gw_rdg, only : gw_rdg_init
    use gw_oro, only : gw_oro_init
@@ -320,7 +321,7 @@ contains
 
       ! Background Gravity wave drag
       ! ----------------------------
-      call MAPL_GetResource(MAPL,JASON_BKG,'JASON_BKG:', default=(LM==72), _RC)
+      JASON_BKG = jason_on(MAPL, 'BKG', LM)
       if (JASON_BKG) then
                                           GEOS_PGWV = 4
         call MAPL_GetResource( MAPL, self%GEOS_PGWV,     Label="GEOS_PGWV:",     default=GEOS_PGWV, _RC)
@@ -340,7 +341,7 @@ contains
 
       ! Orographic Gravity wave drag
       ! ----------------------------
-      call MAPL_GetResource(MAPL,JASON_ORO,'JASON_ORO:', default=(LM==72), _RC)
+      JASON_ORO = jason_on(MAPL, 'ORO', LM)
       if (JASON_ORO) then
          call MAPL_GetResource( MAPL, self%GEOS_EFFGWORO, Label="GEOS_EFFGWORO:", default=0.250, _RC)
          call MAPL_GetResource( MAPL, self%NCAR_EFFGWORO, Label="NCAR_EFFGWORO:", default=0.000, _RC)

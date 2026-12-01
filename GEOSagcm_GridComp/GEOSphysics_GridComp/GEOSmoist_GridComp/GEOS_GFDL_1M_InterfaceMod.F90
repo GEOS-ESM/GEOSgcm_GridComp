@@ -13,6 +13,7 @@ module GEOS_GFDL_1M_InterfaceMod
   use ESMF
   use MAPL
   use GEOS_UtilsMod
+  use GEOS_ConfigMod, only: config_pdfshape, lugh_on
   use GEOS_RadarMod
   use GEOSmoist_Process_Library
   use Aer_Actv_Single_Moment
@@ -62,6 +63,8 @@ module GEOS_GFDL_1M_InterfaceMod
   logical :: LMELTFRZ_CLDMACRO
   logical :: LMELTFRZ_CLDMICRO
   real    :: GFDL_MP_KLID
+  real    :: GFDL_MP_PLID   ! hPa: GFDL-MP is off above the first layer with mid-pressure >= PLID (used if KLID is not set)
+  logical :: KLID_REPORTED = .false.
 
   logical :: REPORT_GFDL_1M_NEGATIVES
 
@@ -311,7 +314,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     if (DT_R8 <= 150.0) do_sedi_melt_qg = .true.
 
     if (GFDL_MP3) then
-      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST)
+      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST,merge(7,0,lugh_on(MAPL,'CLD')))
       call WRITE_PARALLEL ("INITIALIZED GFDL_1M gfdl_mp v3 in non-generic GC INIT")
       call MAPL_GetResource( MAPL, do_ref, Label="DO_GFDL_REFLECTIVITY:",  default=.TRUE., RC=STATUS); VERIFY_(STATUS)
     else  
@@ -352,7 +355,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     call MAPL_GetResource( MAPL, MIN_RH_STABLE   , 'MIN_RH_STABLE:'   , DEFAULT= 0.8750, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MIN_RH_CRIT     , 'MIN_RH_CRIT:'     , DEFAULT= 0.7250, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, TURNRHCRIT_TOP  , 'TURNRHCRIT_TOP:'  , DEFAULT= 3250. , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, PDFSHAPE        , 'PDFSHAPE:'        , DEFAULT= 1     , RC=STATUS); VERIFY_(STATUS)
+    PDFSHAPE = nint(config_pdfshape(MAPL))
 
     ! -----------------------------------------------------------------------------------------
     ! ICE SETTLING & FALL SPEED MULTIPLIERS
@@ -467,6 +470,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     endif
 
     call MAPL_GetResource( MAPL, GFDL_MP_KLID    , 'GFDL_MP_KLID:'    , DEFAULT= -999.0, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, GFDL_MP_PLID    , 'GFDL_MP_PLID:'    , DEFAULT= merge(30.0, -999.0, lugh_on(MAPL, 'CLD')), RC=STATUS); VERIFY_(STATUS)
 
 end subroutine GFDL_1M_Initialize
 
@@ -691,8 +695,20 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     KLCL     = FIND_KLCL( T, Q, PLmb, IM, JM, LM )
     if (GFDL_MP_KLID > 0.0) then
         KLID = GFDL_MP_KLID
+    else if (GFDL_MP_PLID > 0.0) then
+        KLID = LM
+        do L = 1, LM
+           if (minval(PLmb(:,:,L)) >= GFDL_MP_PLID) then
+              KLID = L
+              exit
+           endif
+        end do
     else
         KLID = 1
+    endif
+    if (.not. KLID_REPORTED) then
+        KLID_REPORTED = .true.
+        if (MAPL_AM_I_ROOT()) print '(A,I4,A,F8.2,A)', ' CONFIG: GFDL-MP top limit KLID =', KLID, '  (GFDL_MP_PLID =', GFDL_MP_PLID, ' hPa)'
     endif
 
     ! Export and/or scratch Variable
