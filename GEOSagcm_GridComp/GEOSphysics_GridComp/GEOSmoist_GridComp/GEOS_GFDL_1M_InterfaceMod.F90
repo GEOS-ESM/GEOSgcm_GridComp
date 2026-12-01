@@ -314,7 +314,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     if (DT_R8 <= 150.0) do_sedi_melt_qg = .true.
 
     if (GFDL_MP3) then
-      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST,merge(7,0,lugh_on(MAPL,'CLD')))
+      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST)
       call WRITE_PARALLEL ("INITIALIZED GFDL_1M gfdl_mp v3 in non-generic GC INIT")
       call MAPL_GetResource( MAPL, do_ref, Label="DO_GFDL_REFLECTIVITY:",  default=.TRUE., RC=STATUS); VERIFY_(STATUS)
     else  
