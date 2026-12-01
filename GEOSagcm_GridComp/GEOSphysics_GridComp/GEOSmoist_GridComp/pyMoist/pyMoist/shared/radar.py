@@ -241,16 +241,12 @@ class RadarDiagnostics(NDSLRuntime):
         super().__init__(stencil_factory)
         self._state = state
         self._locals = locals
-        radar = state.radar
 
         if DBZ_VAR_INTERCP == 0:
             raise NotImplementedError(
                 "Fixed rain/snow intercept radar mode is disabled: the source Fortran "
                 "declares RN0_R and RN0_S (rh_0_rain and rh_0_snow, respectively, in NDSL) but never assigns values to them."
             )
-
-        if radar.reflectivity_maximum_composite_10cm is not None:
-            raise NotImplementedError("Support for field reflectivity_maximum_composite_10cm has not yet been implemented.")
 
         compute_dims = [I_DIM, J_DIM, K_DIM]
         self._compute_rain_number_concentration = stencil_factory.from_dims_halo(
@@ -300,6 +296,9 @@ class RadarDiagnostics(NDSLRuntime):
 
     def __call__(self):
         """Compute enabled generic radar products."""
+
+        if self._state.radar.reflectivity_maximum_composite_10cm is not None:
+            raise NotImplementedError("Support for field reflectivity_maximum_composite_10cm has not yet been implemented.")
 
         if self._state.radar.rain_number_concentration is not None:
             self._compute_rain_number_concentration(
