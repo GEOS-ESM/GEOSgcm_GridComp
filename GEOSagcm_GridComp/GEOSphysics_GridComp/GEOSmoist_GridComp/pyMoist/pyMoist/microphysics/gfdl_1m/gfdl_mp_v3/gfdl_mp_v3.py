@@ -973,6 +973,16 @@ class GFDLMPV3(NDSLRuntime):
 
         # Helper function to evaluate and record non-compliant flags
         def check_param(param_name, actual, expected):
+            """Record a parameter failure when its value differs from the expected value.
+
+            Args:
+                param_name: Human-readable name of the parameter.
+                actual: Current value of the parameter.
+                expected: Required value of the parameter.
+
+            Raises:
+                It does not raise directly; an invalid value is appended to ``failures``.
+            """
             if actual != expected:
                 failures.append({"parameter": param_name, "actual": actual, "expected": expected})
 
@@ -981,6 +991,18 @@ class GFDLMPV3(NDSLRuntime):
         # `implemented` (optional) is the subset that is actually supported right now.
         # If omitted, `implemented` defaults to `allowed` (i.e. everything allowed is implemented).
         def check_param_in(param_name, actual, allowed, implemented=None):
+            """Record a parameter failure when a value is invalid or not implemented.
+
+            Args:
+                param_name: Human-readable name of the parameter.
+                actual: Current value of the parameter.
+                allowed: Full set of technically valid values.
+                implemented: Optional subset of allowed values currently supported.
+                    If omitted, all allowed values are considered implemented.
+
+            Raises:
+                It does not raise directly; an invalid value is appended to ``failures``.
+            """
             if implemented is None:
                 implemented = allowed
 
@@ -998,6 +1020,23 @@ class GFDLMPV3(NDSLRuntime):
         # Helper function to evaluate and record parameters that must fall within (or outside) a threshold.
         # Provide min_value and/or max_value; each bound is inclusive unless the corresponding *_exclusive flag is set to True.
         def check_param_threshold(param_name, actual, min_value=None, max_value=None, min_exclusive=False, max_exclusive=False):
+            """Record a parameter failure when its value is outside the configured bounds.
+
+            Args:
+                param_name: Human-readable name of the parameter, used in validation errors.
+                actual: Current value of the parameter being checked.
+                min_value: Optional lower bound. If omitted, no lower-bound check is performed.
+                    Values equal to this bound are allowed unless ``min_exclusive`` is True.
+                max_value: Optional upper bound. If omitted, no upper-bound check is performed.
+                    Values equal to this bound are allowed unless ``max_exclusive`` is True.
+                min_exclusive: Whether ``actual`` must be strictly greater than ``min_value``.
+                    Defaults to False, making the lower bound inclusive.
+                max_exclusive: Whether ``actual`` must be strictly less than ``max_value``.
+                    Defaults to False, making the upper bound inclusive.
+
+            Raises:
+                It does not raise directly; an invalid value is appended to ``failures``.
+            """
             ok = True
             bounds = []
 
