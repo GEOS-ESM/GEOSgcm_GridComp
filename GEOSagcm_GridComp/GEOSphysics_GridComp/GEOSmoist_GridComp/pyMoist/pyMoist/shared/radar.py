@@ -6,7 +6,7 @@ reflectivity stencil is pointwise; the remaining stencils reduce or interpolate
 those values over the vertical column.
 """
 
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, Local
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, float32, float64, interval, log10, max, min, tanh
 from ndsl.dsl.typing import Float, Float64, FloatField, FloatFieldIJ
@@ -16,7 +16,6 @@ from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.constants import DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW, W_FULL, W_START
 from pyMoist.shared.interpolations import cs_interpolator, cs_prof
-
 
 # Source fortran uses explicit 64 bit literals in some places.
 # These need to be defined here to ensure that their precision is preserved
@@ -251,7 +250,7 @@ class RadarDiagnostics(NDSLRuntime):
             )
 
         if radar.reflectivity_maximum_composite_10cm is not None:
-            raise NotImplementedError("REFL10CM_MAX uses the separate Thompson radar path and is not ported here.")
+            raise NotImplementedError("Support for field reflectivity_maximum_composite_10cm has not yet been implemented.")
 
         compute_dims = [I_DIM, J_DIM, K_DIM]
         self._compute_rain_number_concentration = stencil_factory.from_dims_halo(
@@ -296,6 +295,9 @@ class RadarDiagnostics(NDSLRuntime):
             compute_dims=compute_dims,
         )
 
+        # initialize local reflectivity field
+        self._reflectivity: Local = self.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM], Float)
+
     def __call__(self):
         """Compute enabled generic radar products."""
 
@@ -313,21 +315,24 @@ class RadarDiagnostics(NDSLRuntime):
             snow=self._state.mixing_ratio.snow,
             graupel=self._state.mixing_ratio.graupel,
             vertical_velocity=self._state.vertical_motion.velocity,
-            reflectivity_simulated=self._state.radar.reflectivity_simulated,
+            reflectivity_simulated=self._reflectivity,
         )
-        self._compute_maximum_composite_reflectivity(
-            reflectivity=self._state.radar.reflectivity_simulated,
-            reflectivity_max=self._state.radar.reflectivity_max,
-        )
+
+        if self._state.radar.reflectivity_max is not None:
+            self._compute_maximum_composite_reflectivity(
+                reflectivity=self._reflectivity,
+                reflectivity_max=self._state.radar.reflectivity_max,
+            )
+
         if self._state.radar.reflectivity_1km_agl is not None:
             self._cs_prof(
-                center_values=self._state.radar.reflectivity_simulated,
+                center_values=self._reflectivity,
                 layer_thickness=self._locals.layer_thickness,
                 edge_values=self._locals.reflectivity,
                 recurrence_coefficient=self._locals.temporary_3d_2,
             )
             self._cs_interpolator(
-                center_values=self._state.radar.reflectivity_simulated,
+                center_values=self._reflectivity,
                 reconstructed_edges=self._locals.reflectivity,
                 edge_height=self._locals.edge_height_above_surface,
                 target_height=Float(1000.0),
@@ -337,7 +342,7 @@ class RadarDiagnostics(NDSLRuntime):
 
         if self._state.radar.height_echo_top is not None:
             self._compute_echo_top(
-                reflectivity=self._state.radar.reflectivity_simulated,
+                reflectivity=self._reflectivity,
                 edge_height_above_surface=self._locals.edge_height_above_surface,
                 height_echo_top=self._state.radar.height_echo_top,
             )
@@ -345,6 +350,6 @@ class RadarDiagnostics(NDSLRuntime):
         if self._state.radar.reflectivity_minus_10_c is not None:
             self._compute_minus_10c_reflectivity(
                 t=self._state.t,
-                reflectivity=self._state.radar.reflectivity_simulated,
+                reflectivity=self._reflectivity,
                 reflectivity_minus_10_c=self._state.radar.reflectivity_minus_10_c,
             )
