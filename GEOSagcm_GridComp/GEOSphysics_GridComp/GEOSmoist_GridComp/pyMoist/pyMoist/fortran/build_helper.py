@@ -48,7 +48,7 @@ class StencilBackendCompilerOverride:
         if not self.no_op:
             original_orchestrate = config._orchestrate
             config._orchestrate = DaCeOrchestration.Build
-            set_distributed_caches(config=self.config, force_build=True)
+            DaceConfig._set_distributed_caches(force_build=True)
             config._orchestrate = original_orchestrate
 
         # We remove warnings from the stencils compiling when in critical and/or
