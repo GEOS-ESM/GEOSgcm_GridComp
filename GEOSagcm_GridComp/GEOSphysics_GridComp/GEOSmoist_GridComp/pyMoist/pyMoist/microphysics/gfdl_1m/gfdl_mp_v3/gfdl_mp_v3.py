@@ -15,7 +15,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.driver import GFDLMPV3Driver
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import get_saturation_vapor_pressure_tables
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
@@ -36,7 +35,7 @@ class GFDLMPV3(NDSLRuntime):
 
     def __init__(self, stencil_factory: StencilFactory, quantity_factory: QuantityFactory, gfdl_1m_config: GFDL1MConfig, lid_level: Int, namelist: str = "input.nml"):
         # initialize NDSLRuntime parent class
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         # make overatching GFDL1M config visible throughout the class
         self._gfdl_1m_config = gfdl_1m_config

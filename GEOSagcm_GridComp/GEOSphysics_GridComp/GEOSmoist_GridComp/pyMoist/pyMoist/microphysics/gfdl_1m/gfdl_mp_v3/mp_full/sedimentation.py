@@ -12,7 +12,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import C_ICE, C_LIQ, CV_A
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import calc_mhc_lhc_wrapper, compute_terminal_velocity_graupel_rain_snow_wrapper, moist_total_energy
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.shared.cloud_processes import cloud_effective_radius_ice
 
 
@@ -470,7 +469,7 @@ class Sedimentation(NDSLRuntime):
         ice_radii_param: Int,
     ):
         # initialize NDSLRuntime parent class
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         self._set_value_2d = stencil_factory.from_dims_halo(
             func=set_value_2d,

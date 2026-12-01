@@ -43,7 +43,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors_and_temperature,
 )
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
 
@@ -1264,7 +1263,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         mp_config: GFDLMPV3CloudMPConfig,
     ):
         # initialize NDSLRuntime parent class
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         # compute driver specific constants
         # timesteps

@@ -5,7 +5,6 @@ from pyMoist.microphysics.gfdl_1m.diagnostics import GFDL1MDiagnostics
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.macrophysics import GFDL1MMacrophysics
 from pyMoist.microphysics.gfdl_1m.microphysics import GFDL1MMicrophysics
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.setup import GFDL1MSetup
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.saturation_tables import get_saturation_vapor_pressure_table
@@ -21,7 +20,7 @@ class GFDL1M(NDSLRuntime):
         config: GFDL1MConfig,
         state: GFDL1MState,
     ):
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         saturation_tables = get_saturation_vapor_pressure_table(stencil_factory)
         self._state = state

@@ -11,7 +11,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.sedimentation import Sedime
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.subgrid_processes import SubgridProcesses
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.warm_rain import WarmRain
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import GFDLMPV3Tables
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
@@ -69,7 +68,7 @@ class MPFull(NDSLRuntime):
         ice_radii_param: Int,
     ):
         # initialize NDSLRuntime parent class
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         # initialize subcomponents
         self._sedimentation = Sedimentation(

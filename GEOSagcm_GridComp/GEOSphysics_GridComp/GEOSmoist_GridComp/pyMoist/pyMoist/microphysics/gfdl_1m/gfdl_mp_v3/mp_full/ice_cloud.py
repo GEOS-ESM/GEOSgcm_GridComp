@@ -29,7 +29,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.optimization import get_optimization_config
 
 
 def p_graupel_accretion_to_cloud_water_and_rain(
@@ -1434,7 +1433,7 @@ class IceCloud(NDSLRuntime):
         DRIVER_DT: Float,
     ):
         # initialize NDSLRuntime parent class
-        super().__init__(stencil_factory, get_optimization_config(stencil_factory))
+        super().__init__(stencil_factory)
 
         # make config and saturation tables visible at runtime
         self._mp_config = mp_config
