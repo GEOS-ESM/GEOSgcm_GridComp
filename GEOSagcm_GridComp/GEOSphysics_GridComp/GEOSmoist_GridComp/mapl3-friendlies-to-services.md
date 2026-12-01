@@ -22,7 +22,7 @@ File abbreviations:
 | `DYNAMICS` | GF | `CNV_TR` if `CONVECTION_TRACER == 1` | none: `CONVECTION_TRACER == 1` is not supported (`GF:54-59`) | dropped |
 | `TURBULENCE` | GFDL_1M, BACM_1M | `Q`, `QLLS`, `QLCN`, `QILS`, `QICN`; GFDL_1M also `QRAIN`, `QSNOW`, `QGRAUPEL` | subscribe to `TRDIFF` (placeholder name; Turbulence not ported) | subscription done, no provider |
 | `MOIST` | GF | `CNV_TR` (`CONVECTION_TRACER == 0`, the default and the only value MAPL3 accepts; see `CNV_TR` below) | Moist provides `MTR`; its own items go in a local bundle | done |
-| `CHEMISTRY` | GFDL_1M, BACM_1M | `Q` | subscribe to `TRCHEM` (placeholder name; PChem not ported) | subscription done, no provider |
+| `CHEMISTRY` | GFDL_1M, BACM_1M | `Q` | subscribe to `TRCHEM` (PChem's service) | subscription done; provider ported (PChem, not merged), unconnected |
 | `ANALYSIS` | GFDL_1M, BACM_1M | `Q` | subscribe to `TRANA` (MAPL2 bundle name; AGCM not ported) | subscription done, no provider |
 
 Moist has one bundle in its states in both versions: `MTR`. In MAPL2 it was an import that Physics filled; in MAPL3 it is a service Moist provides. For `TRADV`, `TRDIFF`, `TRCHEM` and `TRANA`, Moist is a subscriber: it owns the fields it lists (its internals), and the provider acts on them.
@@ -48,13 +48,13 @@ Moist has one bundle in its states in both versions: `MTR`. In MAPL2 it was an i
 
 ### Chemistry: `TRCHEM` (subscriber)
 
-The only consumer of Moist's `FriendlyToCHEMISTRY` is PChem; no GOCART code checks it. PChem imports `Q` as a plain field (`../@GEOSchem_GridComp/GEOSpchem_GridComp/GEOS_PChemGridComp.F90:337-343`), which shares memory with Moist's internal. Only if `MAPL_VerifyFriendly(IMPORT,'Q','CHEMISTRY')` is true (`:1547`) does PChem apply its water production/loss to it. So the friendly flag is Moist's permission for PChem to modify `Q` in place, which is what a service does.
+The only consumer of Moist's `FriendlyToCHEMISTRY` is PChem; no GOCART code checks it. In MAPL2, PChem imports `Q` as a plain field (`../@GEOSchem_GridComp/GEOSpchem_GridComp/GEOS_PChemGridComp.F90`, SetServices), which shares memory with Moist's internal. Only if `MAPL_VerifyFriendly(IMPORT,'Q','CHEMISTRY')` is true (Run) does PChem apply its water production/loss to it. So the friendly flag is Moist's permission for PChem to modify `Q` in place, which is what a service does.
 
-`GFDL_1M_Setup` and `BACM_1M_Setup` push `Q` onto `CHEM_UPDATED` (`GFDL_1M:80`, `BACM_1M:55`). SetServices adds one `TRCHEM` import with `service_items=CHEM_UPDATED` (`Moist:209-216`). PChem is MAPL2 (no `MAPL_GridCompAddSpec` on `release/MAPL-v3`), so `TRCHEM` is unconnected. The name is a placeholder. Not checked: whether a one-field service is the right tool, or MAPL3 has a lighter way to let an import be modified.
+`GFDL_1M_Setup` and `BACM_1M_Setup` push `Q` onto `CHEM_UPDATED`. SetServices (`GEOS_MoistGridComp.F90`) adds one `TRCHEM` import with `service_items=CHEM_UPDATED`. PChem's MAPL3 port (`GEOSchem_GridComp` branch `feature/pchakrab/port-pchem-to-mapl3`, not merged; 2026-11-30) provides `TRCHEM` with this name and standard name (`chemically_updated_quantities`) and finds `Q` in the bundle by its `standard_name` (`get_chem_updated_q`). `TRCHEM` stays unconnected until Chemistry and Physics are ported. Not checked: whether a one-field service is the right tool, or MAPL3 has a lighter way to let an import be modified.
 
 ### Analysis: `TRANA` (subscriber)
 
-There is no ANALYSIS component; the AGCM acts on the fields. In its Run it gets Physics' `TRANA` (`../../GEOS_AgcmGridComp.F90:2022`), asserts it has exactly two members (`:2027`), applies the analysis increments to them in place (`:2171`ff; `OX` gets its own coefficients, `:2183`), and fills negative `Q` in place (`FILL_Friendly`, `:2774-2790`). The two members are Moist's `Q` and `OX`, from PChem by default (`ANALYSIS_OX_PROVIDER`, `GEOS_PChemGridComp.F90:372-375`) or e.g. `GOCART::OX` (AGCM `:2183`).
+There is no ANALYSIS component; the AGCM acts on the fields. In its Run it gets Physics' `TRANA` (`../../GEOS_AgcmGridComp.F90:2022`), asserts it has exactly two members (`:2027`), applies the analysis increments to them in place (`:2171`ff; `OX` gets its own coefficients, `:2183`), and fills negative `Q` in place (`FILL_Friendly`, `:2774-2790`). The two members are Moist's `Q` and `OX`, from PChem by default (`ANALYSIS_OX_PROVIDER`, `GEOS_PChemGridComp.F90`, SetServices) or e.g. `GOCART::OX` (AGCM `:2183`).
 
 `GFDL_1M_Setup` and `BACM_1M_Setup` push `Q` onto `ANALYZED` (`GFDL_1M:83`, `BACM_1M:58`). SetServices adds one `TRANA` import with `service_items=ANALYZED` (`Moist:220-227`). The AGCM is MAPL2, so `TRANA` is unconnected; the name is MAPL2's bundle name. Open for the AGCM port: the two-member assert and the lookup of fields by name (`'Q'`, and `'OX'` after `MAPL_RmQualifier`); not checked whether service-bundle field names are qualified.
 
