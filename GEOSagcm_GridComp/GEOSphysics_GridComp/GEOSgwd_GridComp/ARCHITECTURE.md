@@ -77,10 +77,13 @@ Resources are read in Initialize with `MAPL_GetResource` (`GEOS_GwdGridComp.F90`
 
 | Key | Default | Effect |
 |---|---|---|
-| `JASON_BKG` | `LM==72` | selects the legacy background-drag defaults |
+| `JASON_BKG` (local flag, not a resource key) | `jason_on(MAPL,'BKG',LM)` | selects the legacy background-drag defaults. `jason_on` is in `GEOS_ConfigMod` (GMAO_Shared) and follows `MODEL_CONFIG: JASON \| KROK \| LUGH` in `AGCM.rc` and the component tokens of `JASON_CONFIG`, `KROK_CONFIG`, `LUGH_CONFIG`; at `LM==72` the base is JASON. An explicit resource key always wins. *Unverified here:* the exact precedence inside `jason_on` (the module is not in this repository) |
 | `GEOS_PGWV`, `GEOS_BGSTRESS`, `GEOS_EFFGWBKG`, `NCAR_EFFGWBKG`, `RAYLEIGH_TAU1` | with `JASON_BKG`: `4`, `0.9`, `0.125`, `0`, `0`. Without: `NINT(32*LM/181)`, `0`, `0`, `0.375`, `0` | which background scheme is on and with what strength |
-| `JASON_ORO` | `LM==72` | selects the legacy orographic defaults |
-| `GEOS_EFFGWORO`, `NCAR_EFFGWORO`, `NCAR_NRDG` | with `JASON_ORO`: `0.25`, `0`, `0`. Without: `0`, `0.25` (`1.0` if `NCAR_NRDG==16`), `0` | orographic scheme: GEOS, NCAR isotropic, or NCAR ridge |
+| `JASON_ORO` (local flag, not a resource key) | `jason_on(MAPL,'ORO',LM)` | selects the legacy orographic defaults (same mechanism as `JASON_BKG`) |
+| `GEOS_EFFGWORO`, `NCAR_EFFGWORO`, `NCAR_NRDG` | with `JASON_ORO`: `0.25`, `0`, `0`. Without: `0`, `0.25` (`0.5` if `NCAR_NRDG==16`), `0` | orographic scheme: GEOS, NCAR isotropic, or NCAR ridge |
+| `NCAR_ORO_FCRIT2` | ridge scheme (`NCAR_NRDG>0`): `0.70710678` (1/sqrt(2), Scinocca and McFarlane 2000; must be <= 1). Otherwise `0.5` | critical inverse Froude number of the orographic source |
+| `NCAR_QBO_HDEPTH_SCALING` | `1 - 0.45*sigma` | scaling of the heating depth of the Beres convective source |
+| `NCAR_HR_CF` | `CEILING(23*sigma)` | grid-cell convective conversion factor of the Beres source |
 | `NCAR_NRDG` | 0 (read in SetServices and Initialize) | 0 disables the ridge scheme; 1 to 16 enables it and adds the ridge internal state |
 | `BERES_FILE_NAME`, `NCAR_DC_BERES` (default true), `NCAR_ET_FAC_DTDTM` (0.75), `NCAR_ET_FAC_WS300` (1.25), `NCAR_BKG_TAU` | | Beres convective source |
 | `RAYLEIGH_TAU1`, `RAYLEIGH_Z1`, `H0`, `HH` | | Rayleigh friction |
@@ -88,7 +91,10 @@ Resources are read in Initialize with `MAPL_GetResource` (`GEOS_GwdGridComp.F90`
 | `DEBUG_GWD`, `DEBUG_TQ_ERRORS` | | print diagnostics |
 
 `NCAR_NRDG` is substituted into `AGCM.rc` by the setup script (`AGCM.rc.tmpl`, "TRB/GWD Parameterization" block). Changing it also changes the restart contents.
-The names `JASON_BKG` and `JASON_ORO` are legacy tuning switches and are kept as is.
+The names `JASON_BKG` and `JASON_ORO` are legacy tuning flags and are kept as is. The old `JASON_*` resource keys are gone (the run stops if one is found); use `MODEL_CONFIG` and the `*_CONFIG` tokens (`BKG`, `ORO`, `GWD`).
+`NCAR_QBO_HDEPTH_SCALING` and `NCAR_HR_CF` do not depend on the ridge scheme: they change the Beres convective source whenever an NCAR source is on. With the default L72 (JASON) settings no NCAR source is on, so L72 is unaffected.
+
+Ridge scheme (`ncar_gwd/gw_rdg.F90`): `gw_rdg_ifc` loops over the ridges. The surface stress `taugwx_sfc`, `taugwy_sfc` is accumulated per ridge in the ridge's own direction, weighted by `effrdg`, and scaled by the same limiter (`utfac`) as the tendencies. `gw_rdg_src` normalises the source averages by the pressure thickness from the top of `src_level` to the bottom of `tend_level`. The ridge fields and the `RDG1_*` exports carry SI units (ridge height `m`, width and crest length `km`, axis angle in degrees from north, wavenumber `m-1`).
 
 ## 6. Dependencies
 - Libraries: `GEOS_Shared`, MAPL, ESMF, NetCDF Fortran, and OpenMP (not linked for NAG) (`CMakeLists.txt`).
@@ -104,7 +110,7 @@ The names `JASON_BKG` and `JASON_ORO` are legacy tuning switches and are kept as
 5. **`DTDT` is mass-weighted; `TTMGW` is not.** Use the right one.
 6. **Generated headers.** `GWD_StateSpecs.rc` is the only source of the spec lists. Editing the Fortran for specs has no effect.
 7. **Run order.** GWD runs before Moist. Its `CNV_FRC`, `HT_dc`, `HT_mi` are therefore from the previous step (4.1).
-8. **Per-thread workspaces.** When `use_threads` is on, any new module-level scratch array in the schemes is a race.
+8. **Per-thread workspaces.** When `use_threads` is on, any new module-level scratch array in the schemes is a race. The `!$OMP parallel do` loops in `ncar_gwd/gw_common.F90` (`gw_drag_prof`, `gw_flux_diagnostics`) were removed; the horizontal-block threading of `use_threads` is unchanged.
 
 ## 8. Decisions
 ### Two scheme families under one component
@@ -130,7 +136,8 @@ The names `JASON_BKG` and `JASON_ORO` are legacy tuning switches and are kept as
 3. **Copy-pasted description.** The `Run` description text refers to a "composite Moist Gridded Component" (`GEOS_GwdGridComp.F90`, Run, `DESCRIPTION`).
 4. **A commented-out `ESMF_AlarmRingerOff`** in `Run` (3.3).
 5. **A commented-out alternative default** for `RAYLEIGH_TAU1` (`172800.`) remains in Initialize.
-6. **`NCAR_BKG_TAU`** is set to 3 times `sigma` if either NCAR source is non-zero, else 6.4 (`GEOS_GwdGridComp.F90`, Initialize). *Unverified:* the physical meaning of the constant.
+6. **Ridge-scheme tuning is unverified.** The defaults `NCAR_EFFGWORO` 0.5, `NCAR_ORO_FCRIT2` 1/sqrt(2), `NCAR_QBO_HDEPTH_SCALING` and `NCAR_HR_CF` above came with PR #1592 (`cefed73e`); no forecast verification is recorded for them.
+7. **`NCAR_BKG_TAU`** is set to 3 times `sigma` if either NCAR source is non-zero, else 6.4 (`GEOS_GwdGridComp.F90`, Initialize). *Unverified:* the physical meaning of the constant.
 
 ### Open questions for maintainers
 - **Grid-name parsing.** `Initialize` derives the cubed-sphere size `imsize` by parsing the text of `AGCM.GRIDNAME` and fails on names it cannot parse (trap 3). Question for maintainers: is parsing the grid name, rather than reading the size from the grid itself, intended to remain the source of `imsize`?
