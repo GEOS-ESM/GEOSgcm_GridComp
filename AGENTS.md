@@ -47,7 +47,7 @@ Nested repositories (separate Git repositories, each with its own `AGENTS.md`; a
 
 ## Build and test
 
-This repository does not build alone; build the GEOSgcm fixture (`README.md`, `parallel_build.csh`). CI: `.github/workflows/`, `.circleci/config.yml` (runs `ctest -L REGRESSION`).
+This repository does not build alone; build the GEOSgcm fixture (`README.md`, `parallel_build.csh`). CI: GitHub Actions builds with ifort and gfortran (`.github/workflows/workflow.yml`); CircleCI builds with gfortran and ifx and runs `ctest -L REGRESSION` (`.circleci/config.yml`).
 
 Regression tests (label `REGRESSION`, one test per line of a `regression/cases.txt`):
 - Physics: the Moist cases in `GEOSphysics_GridComp/regression`, `gwd-ncar-sa` in `GEOSgwd_GridComp/regression` and the Turbulence cases in `GEOSturbulence_GridComp/regression` (`GEOSagcm_GridComp/AGENTS.md`).
