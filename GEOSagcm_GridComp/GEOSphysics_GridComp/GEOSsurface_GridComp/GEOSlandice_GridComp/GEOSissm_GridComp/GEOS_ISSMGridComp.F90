@@ -210,7 +210,7 @@ contains
          VLOCATION  = MAPL_VLocationNone,          &
          _RC  )
 
-    call MAPL_AddExportSpec(GC,                    &
+    call MAPL_AddExportSpec(GC,                     &
          SHORT_NAME = 'ICEVY',                      &
          LONG_NAME  = 'ice_sheet_velocity_in_local_cartesian_y_direction',   &
          UNITS      = 'm s-1',                      &
@@ -228,7 +228,7 @@ contains
 
     call MAPL_AddExportSpec(GC,                    &
          SHORT_NAME = 'ICEEQUIVSMB',               &
-         LONG_NAME  = 'ice_sheet_surface_mass_balance', &
+         LONG_NAME  = 'ice_sheet_equivalent_surface_mass_balance', &
          UNITS      = 'm s-1',                     &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
