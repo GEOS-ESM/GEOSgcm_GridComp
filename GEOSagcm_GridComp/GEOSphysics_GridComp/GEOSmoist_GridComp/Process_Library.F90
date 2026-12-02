@@ -42,7 +42,7 @@ module GEOSmoist_Process_Library
   integer, parameter :: SRF_TYPE_LANDICE = 4
 
   integer, parameter :: RAW_MODIS_POLYNOMIAL = 1
-  integer, parameter :: JASON_ICE_POLYNOMIAL = 2
+  integer, parameter :: LEGACY_ICE_POLYNOMIAL = 2
   integer, parameter :: V12_ICE_POLYNOMIAL   = 3
   integer :: ICE_FRACTION_POLYNOMIAL = 3
 
@@ -57,9 +57,9 @@ module GEOSmoist_Process_Library
 
   ! Jason ICE_FRACTION constants
    ! In anvil/convective clouds
-   real, parameter :: JaT_ICE_ALL = 245.16
-   real, parameter :: JaT_ICE_MAX = 261.16
-   real, parameter :: JaT_ICE_PWR = 2.0
+   real, parameter :: LgT_ICE_ALL = 245.16
+   real, parameter :: LgT_ICE_MAX = 261.16
+   real, parameter :: LgT_ICE_PWR = 2.0
    ! Over Land Ice SRF_TYPE == 4
    real, parameter :: JliT_ICE_ALL = 236.16
    real, parameter :: JliT_ICE_MAX = 261.16
@@ -142,6 +142,10 @@ module GEOSmoist_Process_Library
   ! base grid length for sigma calculation
   real :: SIGMA_DX  = 750.0
   real :: SIGMA_EXP = 2.0
+
+  ! options of the double Gaussian (ADG) PDF used with SHOC (default: unchanged)
+  logical :: PDF_WQC_FULL = .false.  ! .true.: full cloud water flux including the correlation terms
+  logical :: PDF_CQ_QSAT  = .false.  ! .true.: cq from the unperturbed qsat (default: qsat of the perturbed first plume)
 
   ! control for order of plumes
   logical :: SH_MD_DP = .FALSE.
@@ -315,7 +319,7 @@ module GEOSmoist_Process_Library
   public :: USE_BERGERON, USE_AEROSOL_NN, USE_NCLOUD_CLIM
   public :: ICE_RAD3_DISP
   public :: MG_ICE_MU, MG_ICE_A, MG_LIQ_DD_FLOOR, MG_LIQ_MU
-  public :: RAW_MODIS_POLYNOMIAL, JASON_ICE_POLYNOMIAL, V12_ICE_POLYNOMIAL
+  public :: RAW_MODIS_POLYNOMIAL, LEGACY_ICE_POLYNOMIAL, V12_ICE_POLYNOMIAL
   public :: ICE_FRACTION_POLYNOMIAL
   public :: SRF_TYPE_OCEAN, SRF_TYPE_LAND, SRF_TYPE_SNOW, SRF_TYPE_ICE, SRF_TYPE_LANDICE
   public :: GLAC_SHIFT_LANDICE, GLAC_SHIFT_SEAICE, GLAC_SHIFT_SNOW, GLAC_SHIFT_LAND, GLAC_SHIFT_OCEAN, GLAC_SHIFT_CONV
@@ -331,7 +335,7 @@ module GEOSmoist_Process_Library
   public :: make_IceNumber, make_DropletNumber, make_RainNumber
   public :: dissipative_ke_heating
   public :: pdffrac, pdfcondensate, precalc_dblgss, partition_dblgss, partition_dblgss2
-  public :: SIGMA_DX, SIGMA_EXP
+  public :: SIGMA_DX, SIGMA_EXP, PDF_WQC_FULL, PDF_CQ_QSAT
   public :: CNV_FRACTION_MIN, CNV_FRACTION_MAX, CNV_FRACTION_EXP
   public :: SH_MD_DP, LIQ_RADII_PARAM, ICE_RADII_PARAM
   public :: update_cld, meltfrz_inst2M
@@ -679,18 +683,18 @@ module GEOSmoist_Process_Library
           ptc = 7.6725 + 1.0118*(tc) + 0.1422*(tc)**2 + 0.0106*(tc)**3 + 0.000339*(tc)**4 + 0.00000395*(tc)**5
           ICEFRCT = 1.0 - (1.0/(1.0 + exp(-1.0*ptc)))
 
-      case (JASON_ICE_POLYNOMIAL)
+      case (LEGACY_ICE_POLYNOMIAL)
       
-         ! ... [JASON CODE REMAINS UNCHANGED] ...
+         ! ... [legacy code remains unchanged] ...
          ICEFRCT_C  = 0.00
-         if ( TEMP <= JaT_ICE_ALL ) then
+         if ( TEMP <= LgT_ICE_ALL ) then
             ICEFRCT_C = 1.000
-         else if ( (TEMP > JaT_ICE_ALL) .AND. (TEMP <= JaT_ICE_MAX) ) then
-            ICEFRCT_C = SIN( 0.5*MAPL_PI*( 1.00 - ( TEMP - JaT_ICE_ALL ) / ( JaT_ICE_MAX - JaT_ICE_ALL ) ) )
+         else if ( (TEMP > LgT_ICE_ALL) .AND. (TEMP <= LgT_ICE_MAX) ) then
+            ICEFRCT_C = SIN( 0.5*MAPL_PI*( 1.00 - ( TEMP - LgT_ICE_ALL ) / ( LgT_ICE_MAX - LgT_ICE_ALL ) ) )
          end if
          ICEFRCT_C = MIN(ICEFRCT_C,1.00)
          ICEFRCT_C = MAX(ICEFRCT_C,0.00)
-         ICEFRCT_C = ICEFRCT_C**JaT_ICE_PWR
+         ICEFRCT_C = ICEFRCT_C**LgT_ICE_PWR
 
          select case (NINT(SRF_TYPE))
          case (SRF_TYPE_SNOW, SRF_TYPE_ICE, SRF_TYPE_LANDICE)
@@ -2757,7 +2761,11 @@ module GEOSmoist_Process_Library
     ! Calculate saturation mixing ratio for plume 1
     qsat1 = qsat + dqsat * t1pert
 
-    cq = 1.0 / (1.0 + beta * qsat1)
+    if (PDF_CQ_QSAT) then
+      cq = 1.0 / (1.0 + beta * qsat)
+    else
+      cq = 1.0 / (1.0 + beta * qsat1)
+    end if
     ct = (1.0 + beta * qtbar) * exner * &
          (MAPL_CP/MAPL_ALHL) * beta * qsat * cq**2
 
@@ -2785,11 +2793,14 @@ module GEOSmoist_Process_Library
 
     qc = qc1 * (1.0 - a) + qc2 * a
 
-    wqc = (1.0 - a) * w1 * qc1 + a * w2 * qc2
-!    wqc = (1.0 - a) * (w1 * qc1 + cld1 * (cq * sigw1 * sigqt1 * rwqt - &
-!                                         ct * sigw1 * sigt1 * rwth)) + &
-!                  a * (w2 * qc2 + cld2 * (cq * sigw2 * sigqt2 * rwqt - &
-!                                         ct * sigw2 * sigt2 * rwth))
+    if (PDF_WQC_FULL) then
+      wqc = (1.0 - a) * (w1 * qc1 + cld1 * (cq * sigw1 * sigqt1 * rwqt - &
+                                           ct * sigw1 * sigt1 * rwth)) + &
+                    a * (w2 * qc2 + cld2 * (cq * sigw2 * sigqt2 * rwqt - &
+                                           ct * sigw2 * sigt2 * rwth))
+    else
+      wqc = (1.0 - a) * w1 * qc1 + a * w2 * qc2
+    end if
 
     cld = (1.0 - a) * cld1 + a * cld2
 

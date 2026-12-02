@@ -287,6 +287,14 @@ module gfdl_mp_mod
 
     logical :: do_scale_dep = .true. ! impose scale dependence using sigma function
 
+    ! scale evaporation / sublimation of cloud condensate by onemsig**onemsig_evap_pow (0 coarse : 1 fine)
+    ! bit mask: 1 = instant evap/subl (pinst), 2 = cloud water evaporation (pcond_pevap), 4 = ice sublimation (pidep_pisub); 0 = off
+    integer :: onemsig_evap_mask = -1   ! < 0: configuration default (LUGH 7, otherwise 0)
+    real :: onemsig_evap_pow = 1.0
+
+    ! set evaporation / sublimation of cloud condensate exactly to zero (same bits as onemsig_evap_mask; overrides it); 0 = off
+    integer :: evap_subl_zero_mask = 0
+
     logical :: do_sedi_uv = .true. ! transport of horizontal momentum in sedimentation
     logical :: do_sedi_w = .false. ! transport of vertical momentum in sedimentation
 
@@ -551,7 +559,8 @@ module gfdl_mp_mod
     ! these variables should be passed throughout the code as arguments
     ! but the lazy approach is to make them threadprivate here
     real :: cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type
-    !$OMP THREADPRIVATE(cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type)
+    real :: fac_ev_inst, fac_ev_cond, fac_ev_subl ! resolution dependent scaling of cloud evaporation / sublimation (1 = off)
+    !$OMP THREADPRIVATE(cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type, fac_ev_inst, fac_ev_cond, fac_ev_subl)
 
     real (kind = r8) :: lv00, li00, li20, cpaut0, ql_exponent, ccn_exponent 
     real (kind = r8) :: d1_vap, d1_ice, c1_vap, c1_liq, c1_ice
@@ -598,7 +607,8 @@ module gfdl_mp_mod
         do_3d_acc_cliq, do_3d_acc_cice, is_fac, ss_fac, gs_fac, rh_fac_evap, rh_fac_cond, &
         snow_grauple_combine, do_psd_water_num, do_psd_ice_num, vdiffflag, rewfac, reifac, &
         cp_heating, nconds, do_evap_timescale, delay_cond_evap, do_subgrid_proc, &
-        fast_fr_mlt, fast_dep_sub, do_mp_diag, do_scale_dep
+        fast_fr_mlt, fast_dep_sub, do_mp_diag, do_scale_dep, onemsig_evap_mask, onemsig_evap_pow, &
+        evap_subl_zero_mask
 
 contains
 
@@ -606,7 +616,7 @@ contains
 ! GFDL cloud microphysics initialization
 ! =======================================================================
 
-subroutine gfdl_mp_init (hydrostatic,dtm)
+subroutine gfdl_mp_init (hydrostatic,dtm,evap_mask_default)
 
     implicit none
 
@@ -616,6 +626,7 @@ subroutine gfdl_mp_init (hydrostatic,dtm)
 
     logical, intent (in) :: hydrostatic
     real   , intent (in) :: dtm
+    integer, intent (in), optional :: evap_mask_default
 
     character (len = 64) :: fn_nml = 'input.nml'
 
@@ -654,6 +665,11 @@ subroutine gfdl_mp_init (hydrostatic,dtm)
         if(ios /= 0) stop 'close namelist file gfdl_mp:input.nml failed, bailing out...'
     endif
 #endif
+
+    if (onemsig_evap_mask < 0) then
+        onemsig_evap_mask = 0
+        if (present(evap_mask_default)) onemsig_evap_mask = evap_mask_default
+    endif
 
     ! -----------------------------------------------------------------------
     ! write namelist to log file
@@ -1401,7 +1417,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
     integer :: i, k
 
     real :: ccn0
-    real :: convt, rdt, dts, q_cond, tmp, nl, ni
+    real :: convt, rdt, dts, q_cond, tmp, tmp_ev, nl, ni
 
     real, dimension (ks:ke) :: h_var
     real, dimension (ks:ke) :: q_liq, q_sol, dp, dz, dp0
@@ -1449,7 +1465,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
     ! Begin Parallel Loop
     ! -----------------------------------------------------------------------
     !$OMP PARALLEL DO DEFAULT(SHARED) &
-    !$OMP PRIVATE(i, k, ccn0, q_cond, tmp, nl, ni, mass_fac, con_r8, c8, cp8, &
+    !$OMP PRIVATE(i, k, ccn0, q_cond, tmp, tmp_ev, nl, ni, mass_fac, con_r8, c8, cp8, &
     !$OMP         h_var, q_liq, q_sol, dp, dz, dp0, qvz, qlz, qrz, qiz, qsz, &
     !$OMP         qgz, qaz, zez, den, pz, denfac, ccn, cin, u, v, w, &
     !$OMP         pcw, edw, oew, rrw, tvw, pci, edi, oei, rri, tvi, &
@@ -1470,6 +1486,26 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
           onemsig = 1.0 - sigma(sqrt(area(i)))
         else
           onemsig = 1.0
+        endif
+
+        ! resolution dependent shut-off of grid-scale cloud evaporation / sublimation (1.0 = unchanged)
+        fac_ev_inst = 1.0
+        fac_ev_cond = 1.0
+        fac_ev_subl = 1.0
+        if (onemsig_evap_mask > 0) then
+          if (onemsig_evap_pow == 1.0) then
+            tmp_ev = onemsig
+          else
+            tmp_ev = onemsig ** onemsig_evap_pow
+          endif
+          if (iand(onemsig_evap_mask, 1) /= 0) fac_ev_inst = tmp_ev
+          if (iand(onemsig_evap_mask, 2) /= 0) fac_ev_cond = tmp_ev
+          if (iand(onemsig_evap_mask, 4) /= 0) fac_ev_subl = tmp_ev
+        endif
+        if (evap_subl_zero_mask > 0) then
+          if (iand(evap_subl_zero_mask, 1) /= 0) fac_ev_inst = 0.0
+          if (iand(evap_subl_zero_mask, 2) /= 0) fac_ev_cond = 0.0
+          if (iand(evap_subl_zero_mask, 4) /= 0) fac_ev_subl = 0.0
         endif
 
         ! -----------------------------------------------------------------------
@@ -4907,20 +4943,9 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
                 subl = 0.0
              endif
 
-            ! -------------------------------------------------------------------------
-            ! Resolution-Dependent Evaporation and Sublimation Shutoff
-            ! -------------------------------------------------------------------------
-            ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-            ! evaporation and sublimation inside the GFDL microphysics. 
-            ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-            ! the 50km grid box, which would over-expose it to dry air and artificially 
-            ! evaporate almost all falling rain before it hits the ground.
-            ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-            ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-            ! This onemsig switch safely prevents double-evaporation.
-            ! -------------------------------------------------------------------------
-             evap = evap*onemsig ! resolution dependent evap 0:1 coarse:fine
-             subl = subl*onemsig ! resolution dependent subl 0:1 coarse:fine
+             ! resolution dependent evap / subl: 0 at coarse, 1 at fine (onemsig_evap_mask bit 1)
+             evap = evap * fac_ev_inst
+             subl = subl * fac_ev_inst
 
              mppe1 = mppe1 + evap * dp (k) * convt
              mpps1 = mpps1 + subl * dp (k) * convt
@@ -4993,19 +5018,7 @@ subroutine pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             if (use_rhc_cevap .and. rh_tem .ge. rhc_cevap) then
                 sink = 0.
             endif
-            ! -------------------------------------------------------------------------
-            ! Resolution-Dependent Evaporation and Sublimation Shutoff
-            ! -------------------------------------------------------------------------
-            ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-            ! evaporation and sublimation inside the GFDL microphysics. 
-            ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-            ! the 50km grid box, which would over-expose it to dry air and artificially 
-            ! evaporate almost all falling rain before it hits the ground.
-            ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-            ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-            ! This onemsig switch safely prevents double-evaporation.
-            ! -------------------------------------------------------------------------
-            sink = sink*onemsig ! resolution dependent evap 0:1 coarse:fine
+            sink = sink * fac_ev_cond ! resolution dependent cloud evaporation (onemsig_evap_mask bit 2)
             mppew = mppew + sink * dp (k) * convt
         else
             if (do_cond_timescale) then
@@ -5399,19 +5412,7 @@ subroutine pidep_pisub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
                 ! Ice Sublimation (Evaporation Phase)
                 pidep = pidep * min (1., dim (tz (k), t_sub) * is_fac)
                 sink = max (pidep, tmp, - qi (k))
-                ! -------------------------------------------------------------------------
-                ! Resolution-Dependent Evaporation and Sublimation Shutoff
-                ! -------------------------------------------------------------------------
-                ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-                ! evaporation and sublimation inside the GFDL microphysics. 
-                ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-                ! the 50km grid box, which would over-expose it to dry air and artificially 
-                ! evaporate almost all falling rain before it hits the ground.
-                ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-                ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-                ! This onemsig switch safely prevents double-evaporation.
-                ! -------------------------------------------------------------------------
-                sink = sink*onemsig ! resolution dependent subl 0:1 coarse:fine
+                sink = sink * fac_ev_subl ! resolution dependent ice sublimation (onemsig_evap_mask bit 4)
                 mppsi = mppsi - sink * dp (k) * convt
                 ! 3D ice sublimation export
                 rsubl (k) = rsubl (k) - sink * dp (k) * convt

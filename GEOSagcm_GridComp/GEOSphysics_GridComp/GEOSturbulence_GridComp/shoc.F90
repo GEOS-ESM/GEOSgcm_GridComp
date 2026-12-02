@@ -38,6 +38,19 @@ module shoc
     real    :: LENFAC1
     real    :: LENFAC2
     real    :: LENFAC3
+    real    :: EISFAC2    ! EIS dependent enhancement of the turbulent length scale (ocean)
+    real    :: EISFAC3    ! EIS dependent enhancement of the stability length scale (ocean)
+    real    :: QT3_TGEN   ! QT3 generation time scale (< 0: SKEW_TGEN)
+    real    :: QT3_TDIS   ! QT3 dissipation time scale (< 0: SKEW_TDIS)
+    real    :: PDFA_TGEN  ! PDF_A generation time scale (< 0: SKEW_TGEN)
+    real    :: PDFA_TDIS  ! PDF_A dissipation time scale (< 0: SKEW_TDIS)
+    real    :: QT2_TAUFA  ! time scale of the diagnostic QT2 (< 0: SKEW_TGEN)
+    real    :: MFQTFAC    ! factor on the mass flux contribution to QT2 production
+    real    :: KHFAC      ! KH dependent dissipation of QT2, QT3 and PDF_A: 1/TDIS + KHFAC*KH/1e4 (0: off)
+    real    :: QT2HI      ! upper limit of the QT std dev (fraction of QT)
+    real    :: QT2LO      ! lower limit of the QT std dev (fraction of QT)
+    integer :: QT3FIX     ! 1: QT3 is updated once per step (0: the update is applied twice, as before)
+    integer :: PRNUMFIX   ! 1: PRNUM is defined on the bottom interface
  endtype SHOCPARAMS_TYPE
  type (SHOCPARAMS_TYPE) :: shocparams
 
@@ -48,8 +61,8 @@ module shoc
  contains
 
  subroutine run_shoc( nx, ny, nzm, nz, dtn,                      &  ! in
-                 shf, lobukhov, prsl_inv, phii_inv, phil_inv,    &  ! in
-                 u_inv, v_inv,                                   &  ! in
+                 shf, eis, frland, lobukhov, prsl_inv,           &  ! in
+                 phii_inv, phil_inv, u_inv, v_inv,               &  ! in
                  omega_inv, tabs_inv, qwv_inv,                   &  ! in
                  qi_inv, qc_inv, qpi_inv,                        &  ! in
                  qpl_inv, cld_sgs_inv, wthv_sec_inv,             &  ! in
@@ -86,6 +99,8 @@ module shoc
   type(shocparams_type), intent(in) :: shocparams
   real, intent(in   ) :: dtn          ! Physics time step, s
   real, intent(in   ) :: shf(nx,ny)           ! Surface sensible heat flux, W/m2
+  real, intent(in   ) :: eis(nx,ny)           ! Estimated inversion strength (K)
+  real, intent(in   ) :: frland(nx,ny)        ! Land fraction
   real, intent(in   ) :: lobukhov(nx,ny)      ! Monin-Obukhov length, m
   real, intent(in   ) :: prsl_inv (nx,ny,nzm) ! mean layer presure
   real, intent(in   ) :: phii_inv (nx,ny,nz ) ! interface geopotential height
@@ -332,6 +347,13 @@ contains
     call tke_shear_prod(def2)   ! Calculate shear production of TKE
 
     call calc_numbers(ri,prnum)     ! returns RI and PRNUM
+    if (shocparams%PRNUMFIX /= 0) then   ! calc_numbers only fills the first nzm levels
+       if (shocparams%PRNUM.lt.0.) then
+          prnum(:,:,nz) = -1.*shocparams%PRNUM
+       else
+          prnum(:,:,nz) = shocparams%PRNUM
+       end if
+    end if
 
     do k=1,nzm
       do j=1,ny
@@ -564,7 +586,7 @@ contains
 ! This subroutine computes the turbulent length scale
 
 ! Local variables
-    real    wrk, wrk1, wrk2, wrk3
+    real    wrk, wrk1, wrk2, wrk3, eisfac
     integer i, j, k, kk, kl, ku, kb, kc
     real :: z_target, z_transition_width, kludge_weight, kludge_factor
 
@@ -762,6 +784,10 @@ contains
 
                  ! Turbulent length scale
                  smixt2(i,j,k) = sqrt(l_par(i,j,k)*400.*tkes)*shocparams%LENFAC2
+                 if (shocparams%EISFAC2 /= 0.) then
+                    eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC2*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
+                    smixt2(i,j,k) = smixt2(i,j,k)*eisfac
+                 end if
 
                  ! Stability length scale
                  ! Smoothly reduce sensitivity to stability within dry CBL or SBL,
@@ -777,6 +803,10 @@ contains
                  ! Scale the multiplier smoothly from 4.0 down to 1.0
                  kludge_factor = 1.0 + 3.0 * kludge_weight
                  smixt3(i,j,k) = max(0.05,tkes) * kludge_factor * shocparams%LENFAC3 / (sqrt(brunt2(i,j,k)))
+                 if (shocparams%EISFAC3 /= 0.) then
+                    eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC3*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
+                    smixt3(i,j,k) = smixt3(i,j,k)*eisfac
+                 end if
 
                  ! Limit component length scales to less than maximum
                  smixt1(i,j,k) = min(max_eddy_length_scale,smixt1(i,j,k))
@@ -913,11 +943,19 @@ contains
     integer :: k, kd, ku
     real, dimension(IM,JM) :: wrk1, wrk2, wrk3
     real, dimension(IM,JM) :: sm, onemmf
+    real :: t3gen, t3dis, pagen, padis, t2fa
     real, dimension(IM,JM,0:LM) :: qt2prod_edge, &
                                    hl2_edge, &
                                    hlqt_edge,&
                                    qtgrad
 
+
+    ! time scales of the second and third moments (defaults: the single SKEW_TGEN / SKEW_TDIS pair)
+    t3gen = SKEW_TGEN ; if (shocparams%QT3_TGEN  > 0.) t3gen = shocparams%QT3_TGEN
+    t3dis = SKEW_TDIS ; if (shocparams%QT3_TDIS  > 0.) t3dis = shocparams%QT3_TDIS
+    pagen = SKEW_TGEN ; if (shocparams%PDFA_TGEN > 0.) pagen = shocparams%PDFA_TGEN
+    padis = SKEW_TDIS ; if (shocparams%PDFA_TDIS > 0.) padis = shocparams%PDFA_TDIS
+    t2fa  = SKEW_TGEN ; if (shocparams%QT2_TAUFA > 0.) t2fa  = shocparams%QT2_TAUFA
 
     ! Initial calculations on edges
     do k=1,LM-1
@@ -940,7 +978,7 @@ contains
         qtgrad(:,:,k)   = max(-0.0015*qt(:,:,k+1),wrk2 / (ZL(:,:,k)-ZL(:,:,k+1))) 
 
         ! Mean gradient production of total water variance, with and without MF contribution
-        qt2prod_edge(:,:,k) = (KH(:,:,k)*qtgrad(:,:,k)-MFWQT(:,:,k)-0.*WQT_DC(:,:,k))*qtgrad(:,:,k)
+        qt2prod_edge(:,:,k) = (KH(:,:,k)*qtgrad(:,:,k)-shocparams%MFQTFAC*MFWQT(:,:,k)-0.*WQT_DC(:,:,k))*qtgrad(:,:,k)
 
         ! Covariance of total water mixing ratio and liquid/ice water static energy.  Eq 5 in BK13
         hlqt_edge(:,:,k) = HLQT2TUNE * sm * wrk1 * wrk2
@@ -976,15 +1014,19 @@ contains
            elsewhere
               wrk2 = 0.
            end where
-           qt2(:,:,k) = (qt2(:,:,k)+(wrk1+wrk2/QT2_TDIS)*DT) / (1. + DT/QT2_TDIS)
+           if (shocparams%KHFAC > 0.) then
+              qt2(:,:,k) = (qt2(:,:,k)+(wrk1+wrk2/QT2_TDIS)*DT) / (1. + DT*(1./QT2_TDIS+shocparams%KHFAC*KH(:,:,k)/1.e4))
+           else
+              qt2(:,:,k) = (qt2(:,:,k)+(wrk1+wrk2/QT2_TDIS)*DT) / (1. + DT/QT2_TDIS)
+           end if
         else
-           qt2(:,:,k) = QT2TUNE*SKEW_TGEN*wrk1
+           qt2(:,:,k) = QT2TUNE*t2fa*wrk1
         end if
 
         hlqt(:,:,k) = onemmf*0.5*( hlqt_edge(:,:,kd) + hlqt_edge(:,:,ku) ) + MFHLQT(:,:,k)
 
-        ! Restrict QT variance, 2-25% of total water.
-        qt2(:,:,k) = max(min(qt2(:,:,k),(0.25*QT(:,:,k))**2),(0.02*QT(:,:,k))**2)
+        ! Restrict QT variance (default 2-25% of total water)
+        qt2(:,:,k) = max(min(qt2(:,:,k),(shocparams%QT2HI*QT(:,:,k))**2),(shocparams%QT2LO*QT(:,:,k))**2)
         ! Restrict HL variance
         hl2(:,:,k) = max(min(hl2(:,:,k),HL2MAX),HL2MIN)
 
@@ -995,22 +1037,34 @@ contains
        
     ! Update PDF_A and third moments
     if (DOPROGQT2 /= 0) then
-       if (SKEW_TDIS.gt.0.) then
-         pdf_a = (pdf_a+mffrc*DT/SKEW_TGEN)/(1.+DT/SKEW_TDIS)
+       if (padis.gt.0.) then
+         if (shocparams%KHFAC > 0.) then
+           pdf_a = (pdf_a+mffrc*DT/pagen)/(1.+DT*(1./padis+shocparams%KHFAC*KH(:,:,1:LM)/1.e4))
+         else
+           pdf_a = (pdf_a+mffrc*DT/pagen)/(1.+DT/padis)
+         end if
        else
-         pdf_a = pdf_a/(1.-DT/SKEW_TDIS)
+         pdf_a = pdf_a/(1.-DT/padis)
        end if
        where (mffrc.gt.pdf_a)
          pdf_a = mffrc
        end where
-       qt3 = ( qt3 + max(MFQT3,0.)*DT/SKEW_TGEN ) / ( 1. + DT/SKEW_TDIS )
+       if (shocparams%KHFAC > 0.) then
+         qt3 = ( qt3 + max(MFQT3,0.)*DT/t3gen ) / ( 1. + DT*(1./t3dis+shocparams%KHFAC*KH(:,:,1:LM)/1.e4) )
+       else
+         qt3 = ( qt3 + max(MFQT3,0.)*DT/t3gen ) / ( 1. + DT/t3dis )
+       end if
     else
        pdf_a = mffrc
        qt3 = max(MFQT3,0.) 
     end if
     pdf_a = min(0.5,max(0.,pdf_a))
 
-    qt3 = min(( qt3 + max(MFQT3,0.)*DT/SKEW_TGEN ) / ( 1. + DT/SKEW_TDIS ),10.*qt2**1.5)
+    if (shocparams%QT3FIX /= 0) then
+       qt3 = min(qt3,10.*qt2**1.5)
+    else
+       qt3 = min(( qt3 + max(MFQT3,0.)*DT/t3gen ) / ( 1. + DT/t3dis ),10.*qt2**1.5)
+    end if
     hl3 = max(MFHL3,-10.*hl2**1.5)
     w3  = MFW3
 
