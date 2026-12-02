@@ -205,7 +205,8 @@ contains
       end if
 
       ! Chemistry (replaces MAPL2's FRIENDLYTO=CHEMISTRY, which let PChem update Q in place):
-      ! one subscription to the service PChem is to provide. PChem is not ported yet.
+      ! one subscription to PChem's TRCHEM service (PChem's MAPL3 port, GEOSchem_GridComp
+      ! feature/pchakrab/port-pchem-to-mapl3); unconnected until Chemistry and Physics are ported.
       if (CHEM_UPDATED%size() > 0) then
          call MAPL_GridCompAddSpec(gc, &
               state_intent=ESMF_STATEINTENT_IMPORT, &
