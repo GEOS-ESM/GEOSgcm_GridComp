@@ -6,7 +6,7 @@ reflectivity stencil is pointwise; the remaining stencils reduce or interpolate
 those values over the vertical column.
 """
 
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, Local
+from ndsl import Local, NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, float32, float64, interval, log10, max, min, tanh
 from ndsl.dsl.typing import Float, Float64, FloatField, FloatFieldIJ
@@ -16,6 +16,7 @@ from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.constants import DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW, W_FULL, W_START
 from pyMoist.shared.interpolations import cs_interpolator, cs_prof
+
 
 # Source fortran uses explicit 64 bit literals in some places.
 # These need to be defined here to ensure that their precision is preserved
