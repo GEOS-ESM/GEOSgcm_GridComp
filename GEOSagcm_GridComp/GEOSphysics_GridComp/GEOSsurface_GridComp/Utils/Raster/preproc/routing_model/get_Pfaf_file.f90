@@ -164,7 +164,7 @@ program main
      if(downid(i)/=-1)then
         pfaf_msk(i)=1
      else
-     allocate(code(1:pfaf_last(i)))
+        allocate(code(1:pfaf_last(i)))
         code=pfaf_digit(i,1:pfaf_last(i))
         if(any(code==0))then
            pfaf_msk(i)=3
