@@ -59,10 +59,6 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
     def extra_data_load(self, data_loader: DataLoader):
         # Load the MPV3 config and compute the lid offset used by cropped buffers.
         self.constants = data_loader.load("GFDL1M-Config")
-        if "TURNRHCRIT" in self.constants:
-            self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
-            self.constants["TURNRHCRIT_TOP"] = 3250.0
-        self.constants.setdefault("MIN_RH_CRIT", 0.725)
         self.cwd = str(data_loader._data_path)
         lid = self.constants["GFDL_MP_KLID"]
         self.level_start = int(lid - Int(1)) if lid > 0 else 0

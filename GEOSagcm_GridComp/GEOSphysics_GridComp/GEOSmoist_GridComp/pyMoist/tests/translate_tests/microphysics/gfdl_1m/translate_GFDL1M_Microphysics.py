@@ -111,20 +111,7 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
     def extra_data_load(self, data_loader: DataLoader):
         # Load the MP3 resources and size the test grid from the savepoint data.
         self.constants = data_loader.load("GFDL1M-Config")
-        if "TURNRHCRIT" in self.constants:
-            self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
-            self.constants["TURNRHCRIT_TOP"] = 3250.0
-        self.constants.setdefault("MIN_RH_CRIT", 0.725)
         self.cwd = str(data_loader._data_path)
-        import xarray as xr
-
-        with xr.open_dataset(data_loader._data_path / "GFDL1M_Microphysics-In.nc") as dataset:
-            nlevels = dataset["T"].shape[-1]
-        if nlevels != self.grid.npz:
-            self.grid = Grid._make(self.grid.npx, self.grid.npy, nlevels, self.grid.layout, self.grid.rank, self.stencil_factory.backend)
-            self.stencil_factory = StencilFactory(config=self.stencil_factory.config, grid_indexing=self.grid.grid_indexing)
-            self.quantity_factory = self.grid.quantity_factory
-            self.maxshape = self.grid.domain_shape_full(add=(1, 1, 1))
 
     def compute(self, inputs):
         # Convert the saved Fortran lid index to Python indexing before building

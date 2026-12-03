@@ -338,11 +338,8 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
         # Load the saved namelist and expected configuration values.
         self.data_path = data_loader._data_path
         self.constants = data_loader.load("GFDL1M-Config")
-        if "TURNRHCRIT" in self.constants:
-            self.constants["TURNRHCRIT_SFC"] = self.constants.pop("TURNRHCRIT")
-            self.constants["TURNRHCRIT_TOP"] = 3250.0
-        self.constants.setdefault("MIN_RH_CRIT", 0.725)
         self.outputs_for_manual_test = data_loader.load("GFDLMPV3_Config-Out")
+        self.cwd = str(data_loader._data_path)
 
     def subset_output(self, varname, output):
         # Serialbox saves boolean values as integers.
@@ -359,7 +356,7 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
         lid = constants["GFDL_MP_KLID"]
         constants["GFDL_MP_KLID"] = lid - Int(1) if lid > 0 else Int(0)
         config = GFDL1MConfig(
-            CWD=str(self.data_path),
+            CWD=self.cwd,
             **constants,
         )
         # These scalars appear both in the shared config and the saved input;
