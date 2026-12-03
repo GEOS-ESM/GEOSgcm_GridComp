@@ -35,9 +35,11 @@ module LIS_GridComp
    use LIS_FORC_AttributesMod, only: LIS_FORC_Wind_E, LIS_FORC_Wind_N
    use LIS_FORC_AttributesMod, only: LIS_FORC_Psurf, LIS_FORC_Rainf, LIS_FORC_Snowf
    use LIS_historyMod, only: LIS_tile2grid, LIS_grid2tile
-   use LIS_histDataMod, only: LIS_histData, LIS_metadataEntry
-   use LIS_histDataMod, only: LIS_MOC_QH, LIS_MOC_QLE, LIS_MOC_QS, LIS_MOC_SWE
    use LIS_timeMgrMod, only: LIS_timemgr_set
+   use LIS_pluginIndices, only: LIS_noahmp50Id
+   ! Export buffers of LISF's GEOS coupling run mode
+   ! (@LISF/lis/runmodes/geos_cpl_mode/LISGEOSGridCompMod.F90)
+   use LISGEOSGridCompMod, only: LISGEOS_alloc_states, LISGEOS_dealloc_states, LISGEOS_export
 
    use iso_fortran_env, only: real32
 
@@ -163,6 +165,24 @@ contains
       ASSERT_(LIS_rc%lnc(NEST) == local_counts(1))
       ASSERT_(LIS_rc%lnr(NEST) == local_counts(2))
 
+      ! Exports are filled by NoahMP 5.0's GEOS export routine (see Run)
+      _ASSERT(trim(LIS_rc%lsm) == trim(LIS_noahmp50Id), 'LIS_GridComp needs LSM Noah-MP.5.0')
+
+      ! Tile and grid buffers that NoahMP50_setgeosexport writes into
+      call LISGEOS_alloc_states()
+      ! Workaround for LISF @ 27a6f95c: LISGEOS_alloc_states does not allocate
+      ! these three tile arrays, but NoahMP50_setgeosexport writes them on every
+      ! call. Guarded, so it is a no-op once LISF allocates them itself.
+      if (.not. allocated(LISGEOS_export(NEST)%ustar_t)) then
+         allocate(LISGEOS_export(NEST)%ustar_t(LIS_rc%ntiles(NEST)), source=LIS_rc%udef)
+      end if
+      if (.not. allocated(LISGEOS_export(NEST)%vai_t)) then
+         allocate(LISGEOS_export(NEST)%vai_t(LIS_rc%ntiles(NEST)), source=LIS_rc%udef)
+      end if
+      if (.not. allocated(LISGEOS_export(NEST)%sh2o4_t)) then
+         allocate(LISGEOS_export(NEST)%sh2o4_t(LIS_rc%ntiles(NEST)), source=LIS_rc%udef)
+      end if
+
       if (trim(LIS_rc%startcode) == "restart") then
          call LIS_surfaceModel_readrestart()
       end if
@@ -200,7 +220,9 @@ contains
 
       real(kind=real32), pointer, dimension(:, :) :: TAIR, QAIR, SWD, LWD
       real(kind=real32), pointer, dimension(:, :) :: U, V, PSURF, PRCP, SNOWF_F
-      real(kind=real32), pointer, dimension(:, :) :: AVGSURFT, QH, QLE, QS, SNOW
+
+      ! @LISF/lis/surfacemodels/land/noahmp.5.0/cpl_geos/noahMP50_setgeosexport.F90
+      external :: NoahMP50_setgeosexport
 
       IAm = "Run"
       call ESMF_GridCompGet(gc, name=comp_name, _RC)
@@ -220,12 +242,6 @@ contains
       call MAPL_GetPointer(import, PSURF, 'PSURF', _RC)
       call MAPL_GetPointer(import, PRCP, 'PRCP', _RC)
       call MAPL_GetPointer(import, SNOWF_F, 'SNOWF_F', _RC)
-
-      call MAPL_GetPointer(export, AVGSURFT, 'AVGSURFT', ALLOC=.true., _RC)
-      call MAPL_GetPointer(export, QH, 'QH', _RC)
-      call MAPL_GetPointer(export, QLE, 'QLE', _RC)
-      call MAPL_GetPointer(export, QS, 'QS', _RC)
-      call MAPL_GetPointer(export, SNOW, 'SNOW', _RC)
 
       ! Sync LIS's clock to the current GEOS time, then scatter GEOS's gridded
       ! forcing into LIS's tile space.
@@ -248,20 +264,53 @@ contains
       call LIS_surfaceModel_f2t(NEST)
       call LIS_surfaceModel_run(NEST)
 
-      if (associated(QH)) then
-         call GetDiagnostic(LIS_MOC_QH, 'Qh', QH, _RC)
-      end if
-      if (associated(QLE)) then
-         call GetDiagnostic(LIS_MOC_QLE, 'Qle', QLE, _RC)
-      end if
-      if (associated(QS)) then
-         call GetDiagnostic(LIS_MOC_QS, 'Qs', QS, _RC)
-      end if
-      if (associated(SNOW)) then
-         call GetDiagnostic(LIS_MOC_SWE, 'SWE', SNOW, _RC)
-      end if
+      ! Exports: LISF's GEOS coupling export routine for NoahMP 5.0 computes the
+      ! derived fields (NoahMP50_convert_to_GEOSexport) and copies NoahMP state
+      ! into the tile arrays of LISGEOS_export. It is called directly rather
+      ! than through LIS_surfaceModel_setexport, whose dispatch needs
+      ! "Running mode: GEOS coupling", a run mode NoahMP 5.0's f2t is not
+      ! registered for. Each requested export is then gridded from its tile array.
+      call NoahMP50_setgeosexport(NEST)
 
-      ! TODO: fill AVGSURFT and the remaining exports the same way via GetDiagnostic
+      call FillExport(export, 'QS', LISGEOS_export(NEST)%qs_t, _RC)
+      call FillExport(export, 'QSB', LISGEOS_export(NEST)%qsb_t, _RC)
+      call FillExport(export, 'TOTALRUNOFF', LISGEOS_export(NEST)%totalrunoff_t, _RC)
+      call FillExport(export, 'AVGSURFT', LISGEOS_export(NEST)%avgsurft_t, _RC)
+      call FillExport(export, 'AVGSURFQ', LISGEOS_export(NEST)%avgsurfq_t, _RC)
+      call FillExport(export, 'SNOW', LISGEOS_export(NEST)%snow_t, _RC)
+      call FillExport(export, 'TAIR_T2M', LISGEOS_export(NEST)%tair_t2m_t, _RC)
+      call FillExport(export, 'QH', LISGEOS_export(NEST)%qh_t, _RC)
+      call FillExport(export, 'Z0', LISGEOS_export(NEST)%z0_t, _RC)
+      call FillExport(export, 'CH_F', LISGEOS_export(NEST)%ch_f_t, _RC)
+      call FillExport(export, 'CM_F', LISGEOS_export(NEST)%cm_f_t, _RC)
+      call FillExport(export, 'EVAP', LISGEOS_export(NEST)%evap_t, _RC)
+      call FillExport(export, 'ZPD', LISGEOS_export(NEST)%zpd_t, _RC)
+      call FillExport(export, 'EMISS', LISGEOS_export(NEST)%emiss_t, _RC)
+      call FillExport(export, 'ALBEDOVISDIR', LISGEOS_export(NEST)%albedovisdir_t, _RC)
+      call FillExport(export, 'ALBEDOVISDIF', LISGEOS_export(NEST)%albedovisdif_t, _RC)
+      call FillExport(export, 'ALBEDONIRDIR', LISGEOS_export(NEST)%albedonirdir_t, _RC)
+      call FillExport(export, 'ALBEDONIRDIF', LISGEOS_export(NEST)%albedonirdif_t, _RC)
+      call FillExport(export, 'USTARVEG', LISGEOS_export(NEST)%ustarveg_t, _RC)
+      call FillExport(export, 'USTARBARE', LISGEOS_export(NEST)%ustarbare_t, _RC)
+      call FillExport(export, 'USTAR', LISGEOS_export(NEST)%ustar_t, _RC)
+      call FillExport(export, 'TAUX', LISGEOS_export(NEST)%taux_t, _RC)
+      call FillExport(export, 'TAUY', LISGEOS_export(NEST)%tauy_t, _RC)
+      call FillExport(export, 'LAI', LISGEOS_export(NEST)%lai_t, _RC)
+      call FillExport(export, 'SAI', LISGEOS_export(NEST)%sai_t, _RC)
+      call FillExport(export, 'VAI', LISGEOS_export(NEST)%vai_t, _RC)
+      call FillExport(export, 'GREENNESS', LISGEOS_export(NEST)%greenness_t, _RC)
+      call FillExport(export, 'LANDCOVER', LISGEOS_export(NEST)%landcover_t, _RC)
+      call FillExport(export, 'QLE', LISGEOS_export(NEST)%qle_t, _RC)
+      call FillExport(export, 'CANOPINT', LISGEOS_export(NEST)%canopint_t, _RC)
+      call FillExport(export, 'NEE', LISGEOS_export(NEST)%nee_t, _RC)
+      call FillExport(export, 'STC1', LISGEOS_export(NEST)%stc1_t, _RC)
+      call FillExport(export, 'SMC1', LISGEOS_export(NEST)%smc1_t, _RC)
+      call FillExport(export, 'ROOTMOIST', LISGEOS_export(NEST)%rootmoist_t, _RC)
+      call FillExport(export, 'SNOWH', LISGEOS_export(NEST)%snowh_t, _RC)
+      call FillExport(export, 'SNOCVR', LISGEOS_export(NEST)%snocvr_t, _RC)
+      call FillExport(export, 'RHOS', LISGEOS_export(NEST)%rhos_t, _RC)
+      ! SWD export: not filled; LISGEOS_export has no SWD member.
+
       call MAPL_TimerOff(MAPL, "RUN")
 
       RETURN_(ESMF_SUCCESS)
@@ -283,27 +332,23 @@ contains
       _RETURN(_SUCCESS)
    end subroutine PutForcing
 
-   subroutine GetDiagnostic(moc_index, moc_name, gridvar, rc)
-      integer, intent(in) :: moc_index
-      character(len=*), intent(in) :: moc_name
-      real(kind=real32), pointer, intent(in) :: gridvar(:, :)
+   ! Grid one LIS tile-space array into the export `name`, if it is requested.
+   subroutine FillExport(export, name, tilevar, rc)
+      type(ESMF_State), intent(inout) :: export
+      character(len=*), intent(in) :: name
+      real, intent(in) :: tilevar(:)
       integer, optional, intent(out) :: rc
 
-      type(LIS_metadataEntry), pointer :: diag
-      integer :: slot
-      logical :: instantaneous
+      integer :: status
+      real(kind=real32), pointer :: gridvar(:, :)
 
-      _ASSERT(moc_index > 0, moc_name // ' not enabled in MODEL_OUTPUT_LIST')
-      diag => LIS_histData(NEST)%ptr_into_lsm_list(moc_index)%dataEntryPtr
-      _ASSERT(diag%selectOpt /= 0, moc_name // ' not enabled in MODEL_OUTPUT_LIST')
-      ! For timeAvgOpt 1/3, modelOutput holds a running sum, not the current value
-      instantaneous = diag%timeAvgOpt == 0 .or. diag%timeAvgOpt == 2
-      _ASSERT(instantaneous, moc_name // ' needs time-avg option 0 or 2')
-      slot = merge(2, 1, diag%timeAvgOpt == 2)
-      call LIS_tile2grid(NEST, gridvar, diag%modelOutput(slot, :, 1))
+      call MAPL_GetPointer(export, gridvar, name, _RC)
+      if (associated(gridvar)) then
+         call LIS_tile2grid(NEST, gridvar, tilevar)
+      end if
 
       _RETURN(_SUCCESS)
-   end subroutine GetDiagnostic
+   end subroutine FillExport
 
    !BOP
    !IROUTINE: Finalize -- Finalize method for the direct-call LISF Plug
@@ -329,6 +374,7 @@ contains
       call MAPL_GetObjectFromGC(gc, MAPL, _RC)
 
       call MAPL_TimerOn(MAPL, "FINALIZE")
+      call LISGEOS_dealloc_states()
       call LIS_finalize()
       call MAPL_TimerOff(MAPL, "FINALIZE")
 

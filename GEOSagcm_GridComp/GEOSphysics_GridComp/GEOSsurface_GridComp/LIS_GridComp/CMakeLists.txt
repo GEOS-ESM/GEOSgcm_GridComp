@@ -4,15 +4,9 @@ esma_set_this ()
 # (LIS_domain_init, LIS_surfaceModel_run, ...); no NUOPC/ESMF coupling
 # layer is involved.
 
-# LIS_FieldCatalog.F90 holds a self-contained, static copy of
-# LIS_NUOPC_Gluecode's field stdName/stateName/units metadata and role
-# (adImport/adExport/directConn) classification, so LIS_Fields.F90
-# doesn't need to build/link LISF's NUOPC cap (or LIS_FORC_AttributesMod)
-# just to get this static data.
-# LIS_Fields.F90 holds the shared Import/Export/Internal field
-# catalog derived from it.
-# The MAPL state specs themselves now come from LIS_StateSpecs.rc (via
-# mapl_acg below); the catalog files are kept for now but unused.
+# The MAPL state specs come from LIS_StateSpecs.rc (via mapl_acg below).
+# LIS_GridComp_thin.F90 is an uncompiled draft of the target design
+# (ARCHITECTURE.md, section 8).
 set (SRCS LIS_GridComp.F90)
 
 # LISF_cmake/ builds the `LIS` library target natively under CMake from
