@@ -1,5 +1,6 @@
 from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, ndsl_log
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.dsl.dace.orchestration import dace_inhibitor
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, interval
 from ndsl.dsl.typing import Float, FloatField, FloatFieldIJ
 from ndsl.stencils.basic_operations import add, copy, set_value
@@ -347,8 +348,13 @@ class GFDL1MMicrophysics(NDSLRuntime):
             lid_level=lid_level,
         )
 
-    def __call__(self):
-        """Run the complete cloud microphysics section, including the GFDLMPV3 driver."""
+    @dace_inhibitor
+    def pre_run_checks(self):
+        """Run checks before computation.
+
+        Dev NOTE: checks at runtime are expensive, make reasonnable attemps to move them during
+            the __init__ phase
+        """
 
         if self._config.DO_GFDL_REFLECTIVITY and any(
             output is not None
@@ -373,6 +379,11 @@ class GFDL1MMicrophysics(NDSLRuntime):
                 self._state.radar.gfdl.ref_dbz_m10c,
             )
             raise NotImplementedError("The GFDL REF_DBZ section is not implemented in GFDL1MMicrophysics.")
+
+    def __call__(self):
+        """Run the complete cloud microphysics section, including the GFDLMPV3 driver."""
+
+        self.pre_run_checks()
 
         self._copy(input=self._state.mixing_ratio.vapor, output=self._state.tendencies.dvapor_dt_micro)
         self._add(summand_1=self._state.mixing_ratio.convective_ice, summand_2=self._state.mixing_ratio.large_scale_ice, sum=self._locals.temporary_3d)
