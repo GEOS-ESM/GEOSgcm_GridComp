@@ -193,68 +193,12 @@ contains
 
     !   Import states: ICEEQUIVSMB is imported via the ISSM_TILE private internal state
 
-    !   Export states:
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICESURF',                   &
-         LONG_NAME  = 'ice_sheet_surface_elevation',       &
-         UNITS      = 'm',                         &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )
-
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICEVX',                     &
-         LONG_NAME  = 'ice_sheet_velocity_in_local_cartesian_x_direction',  &
-         UNITS      = 'm s-1',                     &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )
-
-    call MAPL_AddExportSpec(GC,                     &
-         SHORT_NAME = 'ICEVY',                      &
-         LONG_NAME  = 'ice_sheet_velocity_in_local_cartesian_y_direction',   &
-         UNITS      = 'm s-1',                      &
-         DIMS       = MAPL_DimsTileOnly,            &
-         VLOCATION  = MAPL_VLocationNone,           &
-         _RC  )
-
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICETHICK',                  &
-         LONG_NAME  = 'ice_sheet_thickness',       &
-         UNITS      = 'm',                         &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )
-
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICEEQUIVSMB',               &
-         LONG_NAME  = 'ice_sheet_equivalent_surface_mass_balance', &
-         UNITS      = 'm s-1',                     &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )
-     
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICEDIVQ',                   &
-         LONG_NAME  = 'ice_sheet_flux_divergence', &
-         UNITS      = 'm s-1',                     &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )
-
-    call MAPL_AddExportSpec(GC,                    &
-         SHORT_NAME = 'ICEDTHICK',                 &
-         LONG_NAME  = 'ice_sheet_thickness_change_rate', &
-         UNITS      = 'm s-1',                     &
-         DIMS       = MAPL_DimsTileOnly,           &
-         VLOCATION  = MAPL_VLocationNone,          &
-         _RC  )    
-
     !   Internal states:
     call MAPL_AddInternalSpec(GC,                  &
          SHORT_NAME = 'ICESURF',                   &
          LONG_NAME  = 'ice_sheet_elevation',       &
          UNITS      = 'm',                         &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -264,6 +208,7 @@ contains
          SHORT_NAME = 'ICETHICK',                  &
          LONG_NAME  = 'ice_sheet_thickness',       &
          UNITS      = 'm',                         &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -291,6 +236,7 @@ contains
          SHORT_NAME = 'ICEVX',                     &
          LONG_NAME  = 'ice_sheet_velocity_in_local_cartesian_x_direction',  &
          UNITS      = 'm s-1',                     &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -300,6 +246,7 @@ contains
          SHORT_NAME = 'ICEVY',                     &
          LONG_NAME  = 'ice_sheet_velocity_in_local_cartesian_y_direction',  &
          UNITS      = 'm s-1',                     &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -327,6 +274,7 @@ contains
          SHORT_NAME = 'ICEDIVQ',                   &
          LONG_NAME  = 'ice_sheet_flux_divergence', &
          UNITS      = 'm s-1',                     &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -336,6 +284,7 @@ contains
          SHORT_NAME = 'ICEDTHICK',                 &
          LONG_NAME  = 'ice_sheet_thickness_change_rate', &
          UNITS      = 'm s-1',                     &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -345,6 +294,7 @@ contains
          SHORT_NAME = 'ICEEQUIVSMB',               &
          LONG_NAME  = 'ice_sheet_surface_mass_balance', &
          UNITS      = 'm s-1',                     &
+         FRIENDLYTO = trim(COMP_NAME),             &
          DIMS       = MAPL_DimsTileOnly,           &
          VLOCATION  = MAPL_VLocationNone,          &
          RESTART    = MAPL_RestartOptional,        &
@@ -487,15 +437,6 @@ contains
     real, pointer, dimension(:)            :: ICESURF_TILE  => null() ! ice surface elevation on landice tiles
     real, pointer, dimension(:)            :: ICETHICK_TILE => null() ! ice thickness on landice tiles
     real, pointer, dimension(:)            :: ICEVEL_TILE   => null() ! ice flow speed on landice tiles
-
-    ! export variables on mesh tile space
-    real, pointer, dimension(:)            :: ICESURF_EX    => null() ! ice surface elevation 
-    real, pointer, dimension(:)            :: ICETHICK_EX   => null() ! ice thickness 
-    real, pointer, dimension(:)            :: ICEVX_EX      => null() ! ice velocity (x direction) 
-    real, pointer, dimension(:)            :: ICEVY_EX      => null() ! ice velocity (y direction)
-    real, pointer, dimension(:)            :: ICEDIVQ_EX    => null() ! ice flux divergence 
-    real, pointer, dimension(:)            :: ICEDTHICK_EX  => null() ! ice thickness change 
-    real, pointer, dimension(:)            :: ICEEQUIVSMB_EX=> null() ! ice surface mass balance 
 
     ! restart redistribution
     real, pointer, dimension(:)            :: restartNodeIds=> null() ! nodeIds for restart ordering
@@ -853,30 +794,6 @@ contains
 
     end if
 
-    ! Initialize Export pointers on mesh tile space so history has something to write
-    !-----------------------------------
-
-    call MAPL_GetPointer(EXPORT, ICESURF_EX, 'ICESURF',alloc=.true., _RC)
-    if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_HALO(owned_idx)
-
-    call MAPL_GetPointer(EXPORT, ICETHICK_EX, 'ICETHICK',alloc=.true., _RC)
-    if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_HALO(owned_idx)
-
-    call MAPL_GetPointer(EXPORT, ICEVX_EX, 'ICEVX',alloc=.true.,_RC)
-    if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_HALO(owned_idx)
-
-    call MAPL_GetPointer(EXPORT, ICEVY_EX, 'ICEVY',alloc=.true.,_RC)
-    if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_HALO(owned_idx)
-
-    call MAPL_GetPointer(EXPORT, ICEDIVQ_EX, 'ICEDIVQ',alloc=.true.,_RC)
-    if(associated(ICEDIVQ_EX)) ICEDIVQ_EX = ICEDIVQ_IN
-
-    call MAPL_GetPointer(EXPORT, ICEDTHICK_EX, 'ICEDTHICK',alloc=.true.,_RC)
-    if(associated(ICEDTHICK_EX)) ICEDTHICK_EX = ICEDTHICK_IN
-
-    call MAPL_GetPointer(EXPORT, ICEEQUIVSMB_EX, 'ICEEQUIVSMB',alloc=.true.,_RC)
-    if(associated(ICEEQUIVSMB_EX)) ICEEQUIVSMB_EX = ICEEQUIVSMB_IN
-
     ! Finally, set the tile export state so landice can access values before ISSM runs
     !-----------------------------------
 
@@ -1107,7 +1024,6 @@ contains
     ! note: SMB has been time-averaged between ISSM runs
     real(dp), pointer, dimension(:)      :: ICEEQUIVSMB_MESH   => null() ! surface mass balance on mesh elements
     real, pointer, dimension(:)          :: ICEEQUIVSMB_TILE   => null() ! surface mass balance on landice tiles
-    real, pointer, dimension(:)          :: ICEEQUIVSMB_EX     => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICEEQUIVSMB_IN     => null() ! pointer to internal state (mesh tiles)
 
     ! ISSM Outputs
@@ -1116,33 +1032,27 @@ contains
     ! ice-surface elevation on mesh and landice tiles
     real(dp),    pointer, dimension(:)   :: ICESURF_MESH  => null() ! ice elevation on mesh
     real, pointer, dimension(:)          :: ICESURF_TILE  => null() ! ice elevation on landice tiles
-    real, pointer, dimension(:)          :: ICESURF_EX    => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICESURF_IN    => null() ! pointer to internal state (mesh tiles)
 
     ! ice thickness on mesh and landice tiles
     real(dp),    pointer, dimension(:)   :: ICETHICK_MESH => null() ! ice thickness on mesh
     real, pointer, dimension(:)          :: ICETHICK_TILE => null() ! ice thickness on landice tiles
-    real, pointer, dimension(:)          :: ICETHICK_EX   => null() ! pointer to ice thickness export state (mesh tiles)
     real, pointer, dimension(:)          :: ICETHICK_IN   => null() ! pointer to ice thicknesss internal state (mesh tiles)
     real, pointer, dimension(:)          :: ICETHICK_OLD  => null() ! old ice thicknesss for calculating ICEDTHICK (mesh tiles)
 
     ! ice-flow velocity in x direction (in projection coordinates)
     real(dp),    pointer, dimension(:)   :: ICEVX_MESH   => null() ! ice x-velocity on mesh
-    real, pointer, dimension(:)          :: ICEVX_EX     => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICEVX_IN     => null() ! pointer to internal state (mesh tiles)
 
     ! ice-flow velocity in y direction (in projection coordinates)
     real(dp),    pointer, dimension(:)   :: ICEVY_MESH   => null() ! ice y-velocity on mesh
-    real, pointer, dimension(:)          :: ICEVY_EX     => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICEVY_IN     => null() ! pointer to internal state (mesh tiles)
 
     ! ice flux divergence
     real(dp),    pointer, dimension(:)   :: ICEDIVQ_MESH => null() ! ice flux divergence
-    real, pointer, dimension(:)          :: ICEDIVQ_EX   => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICEDIVQ_IN   => null() ! pointer to internal state (mesh tiles)
 
     ! rate of ice thickness change
-    real, pointer, dimension(:)          :: ICEDTHICK_EX => null() ! pointer to export state (mesh tiles)
     real, pointer, dimension(:)          :: ICEDTHICK_IN => null() ! pointer to internal state (mesh tiles)
 
     ! ice mask level set (tracks glacier terminus)
@@ -1255,16 +1165,11 @@ contains
 
        call MAPL_GetPointer(INTERNAL, IMLS_IN, 'IMLS', _RC)
 
-       ! save ICEEQUIVSMB on mesh elements (export and internal)
-       call MAPL_GetPointer(EXPORT, ICEEQUIVSMB_EX, 'ICEEQUIVSMB', _RC)
-       
-       if (associated(ICEEQUIVSMB_EX)) then
-          ICEEQUIVSMB_EX = ICEEQUIVSMB_MESH(internal_state%owned_idx)
-          where (IMLS_IN>0.0) ICEEQUIVSMB_EX = 0.0 ! mask non-ice points to preserve diagnostics
-       end if 
-
+       ! save ICEEQUIVSMB on mesh elements on internal)
        call MAPL_GetPointer(INTERNAL, ICEEQUIVSMB_IN, 'ICEEQUIVSMB', _RC)
-       if(associated(ICEEQUIVSMB_IN)) ICEEQUIVSMB_IN = ICEEQUIVSMB_EX
+       ICEEQUIVSMB_IN = ICEEQUIVSMB_MESH(internal_state%owned_idx)
+       where (IMLS_IN>0.0) ICEEQUIVSMB_IN = 0.0 ! mask non-ice points to preserve diagnostics
+
 
        ! *************************************************************************** !
        !  RUN ISSM WITH SMB INPUT AND ICE-ELEVATION OUTPUT
@@ -1300,54 +1205,33 @@ contains
        ! calculate ice flow speed
        ICEVEL_MESH = sqrt(ICEVX_MESH**2 + ICEVY_MESH**2)
 
-       ! set pointers to tile-mesh exports
-       call MAPL_GetPointer(EXPORT, ICESURF_EX, 'ICESURF', _RC)
-       if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_MESH(internal_state%owned_idx)
-
-       call MAPL_GetPointer(EXPORT, ICEVX_EX, 'ICEVX', _RC)
-       if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_MESH(internal_state%owned_idx)
-
-       call MAPL_GetPointer(EXPORT, ICEVY_EX, 'ICEVY', _RC)
-       if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_MESH(internal_state%owned_idx)
-
-       call MAPL_GetPointer(EXPORT, ICEDIVQ_EX, 'ICEDIVQ', _RC)
-       if(associated(ICEDIVQ_EX)) ICEDIVQ_EX = ICEDIVQ_MESH(internal_state%owned_idx)
-
-       call MAPL_GetPointer(EXPORT, ICETHICK_EX, 'ICETHICK', _RC)
-       if(associated(ICETHICK_EX)) ICETHICK_OLD(:) = ICETHICK_EX(:) ! save old thickness
-       if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_MESH(internal_state%owned_idx)
-
        ! set pointers to tile-mesh internals
        call MAPL_GetPointer(INTERNAL, ICESURF_IN, 'ICESURF', _RC)
-       if(associated(ICESURF_IN)) ICESURF_IN = ICESURF_MESH(internal_state%owned_idx)
+       ICESURF_IN = ICESURF_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, ICETHICK_IN, 'ICETHICK', _RC)
-       if(associated(ICETHICK_IN)) ICETHICK_IN = ICETHICK_MESH(internal_state%owned_idx)
+       ICETHICK_OLD(:) = ICETHICK_IN(:) ! save old thickness
+       ICETHICK_IN = ICETHICK_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, ICEVX_IN, 'ICEVX', _RC)
-       if(associated(ICEVX_IN)) ICEVX_IN = ICEVX_MESH(internal_state%owned_idx)
+       ICEVX_IN = ICEVX_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, ICEVY_IN, 'ICEVY', _RC)
-       if(associated(ICEVY_IN)) ICEVY_IN = ICEVY_MESH(internal_state%owned_idx)
+       ICEVY_IN = ICEVY_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, ICEDIVQ_IN, 'ICEDIVQ', _RC)
-       if(associated(ICEDIVQ_IN)) ICEDIVQ_IN = ICEDIVQ_MESH(internal_state%owned_idx)
+       ICEDIVQ_IN = ICEDIVQ_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, OMLS_IN, 'OMLS', _RC)
-       if(associated(OMLS_IN)) OMLS_IN = OMLS_MESH(internal_state%owned_idx)
+       OMLS_IN = OMLS_MESH(internal_state%owned_idx)
 
        call MAPL_GetPointer(INTERNAL, IMLS_IN, 'IMLS', _RC)
-       if(associated(IMLS_IN)) IMLS_IN = IMLS_MESH(internal_state%owned_idx)
+       IMLS_IN = IMLS_MESH(internal_state%owned_idx)
 
        ! calculate rate of thickness change
-       call MAPL_GetPointer(EXPORT, ICEDTHICK_EX, 'ICEDTHICK', _RC)
-       if(associated(ICEDTHICK_EX)) then
-          ICEDTHICK_EX = (ICETHICK_EX-ICETHICK_OLD)/ISSM_DT
-          where (IMLS_IN > 0.0) ICEDTHICK_EX = 0.0
-       end if 
-
        call MAPL_GetPointer(INTERNAL, ICEDTHICK_IN, 'ICEDTHICK', _RC)
-       if(associated(ICEDTHICK_IN)) ICEDTHICK_IN = ICEDTHICK_EX
+       ICEDTHICK_IN = (ICETHICK_IN-ICETHICK_OLD)/ISSM_DT
+       where (IMLS_IN > 0.0) ICEDTHICK_IN = 0.0
 
        ! *************************************************************************** !
        ! REGRID MESH FIELDS ONTO LANDICE TILES AND EXPORT VIA PRIVATE INTERNAL STATE
