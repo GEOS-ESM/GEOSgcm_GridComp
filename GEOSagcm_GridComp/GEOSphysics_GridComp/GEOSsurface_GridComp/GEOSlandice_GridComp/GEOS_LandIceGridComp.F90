@@ -2530,10 +2530,8 @@ subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
   type (ESMF_GridComp  ), pointer     :: GCS(:)
   character(len=ESMF_MAXSTR), pointer :: gcnames(:)
 
-#ifdef HAVE_ISSM
   type(T_ISSM_TILE_STATE), pointer    :: issm_tile_state
   type(T_ISSM_TILE_WRAP)              :: issm_tile_wrap
-#endif
 !=============================================================================
 
 ! Begin...
@@ -2935,7 +2933,7 @@ contains
 ! Pointers to internals
 !----------------------
 if (DO_ISSM==1) then
-   call MAPL_GetPointer(INTERNAL,ICEEQUIVSMB_IN , 'ICEEQUIVSMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(INTERNAL,ICEEQUIVSMB_IN , 'ICEEQUIVSMB', RC=STATUS); VERIFY_(STATUS)
 end if
    call MAPL_GetPointer(INTERNAL,TS   , 'TS'     , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(INTERNAL,QS   , 'QS'     , RC=STATUS); VERIFY_(STATUS)
