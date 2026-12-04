@@ -43,9 +43,9 @@ module GEOS_LandiceGridCompMod
   use MAPL
   use GEOS_UtilsMod
   use DragCoefficientsMod
-
-#ifdef HAVE_ISSM
+  !the stub already provides SetServices 
   use GEOS_IssmGridCompMod,   only : IssmSetServices  => SetServices
+#ifdef HAVE_ISSM
   use GEOS_IssmGridCompMod,   only : T_ISSM_TILE_STATE
   use GEOS_IssmGridCompMod,   only : T_ISSM_TILE_WRAP
 #endif
@@ -114,8 +114,24 @@ module GEOS_LandiceGridCompMod
 
   public SetServices
 
-  integer ::     ISSM
+! If there is no ISSM, define the T_ISSM_xxx here as stubs for building
+#ifndef HAVE_ISSM
+  type T_ISSM_TILE_STATE
+     real, pointer :: ICESURF_TILE(:)
+     real, pointer :: ICETHICK_TILE(:)
+     real, pointer :: ICEVEL_TILE(:)
+     real, pointer :: ICEEQUIVSMB(:)
+     integer       :: ISSM_NSTEPS
+     real          :: LANDICE_DT
+  end type T_ISSM_TILE_STATE
 
+  type T_ISSM_TILE_WRAP
+     type(T_ISSM_TILE_STATE), pointer :: ptr=>null()
+  end type T_ISSM_TILE_WRAP
+#endif
+
+  integer ::    ISSM
+  integer :: DO_ISSM ! ISSM flag
 ! !DESCRIPTION:
 !
 !   {\tt GEOS\_Landice} is a light-weight gridded component that updates
@@ -164,7 +180,6 @@ module GEOS_LandiceGridCompMod
 !=============================================================================
 
     type(MAPL_MetaComp), pointer            :: MAPL
-    integer                                 :: DO_ISSM ! ISSM flag
     integer                                 :: NUM_LDAS_ENSEMBLE, ens_id_width
     character(len=ESMF_MAXSTR)              :: tmp_id
 
@@ -191,7 +206,7 @@ module GEOS_LandiceGridCompMod
    call MAPL_GetResource (MAPL, ens_id_width, label='ENS_ID_WIDTH:', DEFAULT=0, __RC__)   
 
 #ifndef HAVE_ISSM
-   DO_ISSM=0
+   _ASSERT( DO_ISSM == 0, 'No ISSM package found, cannot run DO_ISSM = 1')
 #endif
 
     tmp_id = ''
@@ -235,7 +250,6 @@ module GEOS_LandiceGridCompMod
         RC=STATUS  )
      VERIFY_(STATUS)
 
-#ifdef HAVE_ISSM
    if (DO_ISSM==1) then
      call MAPL_AddExportSpec(GC,                   &
         SHORT_NAME = 'ICESURF',                    &
@@ -264,7 +278,6 @@ module GEOS_LandiceGridCompMod
         RC=STATUS  )
      VERIFY_(STATUS)
    end if
-#endif
 
      call MAPL_AddExportSpec(GC,                             &
         SHORT_NAME         = 'EMIS',                              &
@@ -1116,7 +1129,6 @@ call MAPL_AddExportSpec(GC,                    &
   VERIFY_(STATUS)
 
 !  !Internal state:
-#ifdef HAVE_ISSM
    if (DO_ISSM==1) then
      call MAPL_AddInternalSpec(GC,                                 &
         SHORT_NAME         = 'ICEEQUIVSMB',                        &
@@ -1128,7 +1140,6 @@ call MAPL_AddExportSpec(GC,                    &
         DEFAULT            = 0.0 ,                                 &
                                                     RC=STATUS  )
    end if
-#endif
 
      call MAPL_AddInternalSpec(GC,                           &
         SHORT_NAME         = 'TS',                                &
@@ -1828,7 +1839,6 @@ call MAPL_AddExportSpec(GC,                    &
     VERIFY_(STATUS)
 
 !EOS
-#ifdef HAVE_ISSM
     if (DO_ISSM==1) then
       ! Add ISSM child gridcomp
       ISSM  = MAPL_AddChild(GC, NAME='ISSM'//trim(tmp_id), SS=IssmSetServices, RC=STATUS)
@@ -1837,7 +1847,6 @@ call MAPL_AddExportSpec(GC,                    &
       call MAPL_TerminateImport(GC, CHILD = ISSM,   RC=STATUS)
       VERIFY_(STATUS)
     end if
-#endif
 
 ! Set the Profiling timers
 ! ------------------------
@@ -1893,15 +1902,12 @@ call MAPL_AddExportSpec(GC,                    &
        character(len=ESMF_MAXSTR),   pointer   :: gcnames(:)
 
        integer                                 :: I
-#ifdef HAVE_ISSM
        type(T_ISSM_TILE_STATE), pointer        :: issm_tile_state
        type(T_ISSM_TILE_WRAP)                  :: issm_tile_wrap
        real, pointer, dimension(:)             :: ICESURF
        real, pointer, dimension(:)             :: ICETHICK
        real, pointer, dimension(:)             :: ICEVEL
-#endif
        integer                                 :: nt_local
-       integer                                 :: DO_ISSM
        real                                    :: LANDICE_DT
 
    !=============================================================================
@@ -1938,14 +1944,6 @@ call MAPL_AddExportSpec(GC,                    &
        call MAPL_GetResource (MAPL, LANDICE_DT, label='RUN_DT:',_RC)
        call MAPL_GetResource (MAPL, LANDICE_DT, label='DT:',default=LANDICE_DT,_RC)
 
-       ! get ISSM flag
-       call MAPL_GetResource (MAPL, DO_ISSM, label='DO_ISSM:', DEFAULT=0, __RC__ )
-
-#ifndef HAVE_ISSM
-       DO_ISSM=0
-#endif
-
-#ifdef HAVE_ISSM
    ! Get Landice timestep to send to ISSM
        do I = 1, SIZE(GCS)
           call MAPL_GetObjectFromGC( GCS(I), CHILD_MAPL, RC=STATUS )
@@ -1965,7 +1963,7 @@ call MAPL_AddExportSpec(GC,                    &
              VERIFY_(STATUS)
           endif
        end do
-#endif
+
        call MAPL_TimerOff(MAPL,"TOTAL", RC=STATUS ); VERIFY_(STATUS)
 
    ! Call Initialize for every Child
@@ -1973,7 +1971,6 @@ call MAPL_AddExportSpec(GC,                    &
        call MAPL_GenericInitialize ( GC, IMPORT, EXPORT, CLOCK,  RC=STATUS)
        VERIFY_(STATUS)
 
-#ifdef HAVE_ISSM
       if (DO_ISSM==1) then
        ! initialize exports to restart values set by ISSM GridComp's Initialize,
        ! because ISSM typically has a multi-day timestep and exports will remain empty otherwise
@@ -1984,11 +1981,11 @@ call MAPL_AddExportSpec(GC,                    &
        if(associated(ICESURF))  ICESURF = issm_tile_state%ICESURF_TILE
        if(associated(ICETHICK)) ICETHICK = issm_tile_state%ICETHICK_TILE
        if(associated(ICEVEL))   ICEVEL = issm_tile_state%ICEVEL_TILE
-	   end if
-#endif
-       call MAPL_TimerOff(MAPL,"INITIALIZE", RC=STATUS ); VERIFY_(STATUS)
+      end if
 
-       RETURN_(ESMF_SUCCESS)
+      call MAPL_TimerOff(MAPL,"INITIALIZE", RC=STATUS ); VERIFY_(STATUS)
+
+      RETURN_(ESMF_SUCCESS)
      end subroutine Initialize
 
 
@@ -2555,12 +2552,6 @@ subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
     call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS)
     VERIFY_(STATUS)
 
-    call MAPL_GetResource (MAPL, DO_ISSM, label='DO_ISSM:', DEFAULT=0, __RC__ )
-
-#ifndef HAVE_ISSM
-    DO_ISSM=0
-#endif
-
 ! Start Total timer
 !------------------
 
@@ -2944,11 +2935,9 @@ contains
 
 ! Pointers to internals
 !----------------------
-#ifdef HAVE_ISSM
 if (DO_ISSM==1) then
    call MAPL_GetPointer(INTERNAL,ICEEQUIVSMB_IN , 'ICEEQUIVSMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
 end if
-#endif
    call MAPL_GetPointer(INTERNAL,TS   , 'TS'     , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(INTERNAL,QS   , 'QS'     , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(INTERNAL,FR   , 'FR'     , RC=STATUS); VERIFY_(STATUS)
@@ -2981,13 +2970,11 @@ end if
 
 ! Pointers to outputs
 !--------------------
-#ifdef HAVE_ISSM
 if (DO_ISSM==1) then
    call MAPL_GetPointer(EXPORT,ICESURF , 'ICESURF',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ICETHICK ,'ICETHICK',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ICEVEL ,'ICEVEL',alloc=.true., RC=STATUS); VERIFY_(STATUS)
 end if
-#endif
 
    call MAPL_GetPointer(EXPORT,ICESMB  , 'ICESMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,EMISS  , 'EMIS'   , RC=STATUS); VERIFY_(STATUS)
@@ -3089,7 +3076,6 @@ end if
 
 
     ! initialize running mean ICEEQUIVSMB and number of steps since last ISSM solve
-#ifdef HAVE_ISSM
     if(DO_ISSM==1) then
        if (.not. associated(ICEEQUIVSMB)) then
           allocate(ICEEQUIVSMB(NT),STAT=STATUS)
@@ -3115,7 +3101,6 @@ end if
           end if
        end do
     end if
-#endif
 
     allocate(MLT (NT), STAT=STATUS)
     VERIFY_(STATUS)
@@ -4014,7 +3999,6 @@ end if
     end if
 
 ! Run ISSM
-#ifdef HAVE_ISSM
     if (DO_ISSM==1) then
        call MAPL_Get (MAPL, GCS=GCS, GCNAMES=GCNAMES, RC=STATUS )
        do N=1, size(GCS)
@@ -4051,7 +4035,6 @@ end if
           end if
        end do
     end if
-#endif
 
     if(allocated (MLT)) deallocate(MLT , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (DTS)) deallocate(DTS , STAT=STATUS); VERIFY_(STATUS)
