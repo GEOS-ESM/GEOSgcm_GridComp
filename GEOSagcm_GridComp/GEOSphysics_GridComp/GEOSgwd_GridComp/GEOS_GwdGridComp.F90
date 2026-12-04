@@ -31,7 +31,7 @@ module GEOS_GwdGridCompMod
 
    use ESMF
    use MAPL
-   use GEOS_ConfigMod, only: jason_on
+   use GEOS_ConfigMod, only: jason_on, lugh_on
 
    use gw_rdg, only : gw_rdg_init
    use gw_oro, only : gw_oro_init
@@ -350,7 +350,7 @@ contains
         call MAPL_GetResource( MAPL, self%GEOS_EFFGWORO, Label="GEOS_EFFGWORO:", default=0.000, _RC)
         call MAPL_GetResource( MAPL, self%NCAR_NRDG,     Label="NCAR_NRDG:",     default=0,  _RC) ! use 0 [1:16] to disable [enable] ridge scheme
         if (self%NCAR_NRDG == 16) then
-           call MAPL_GetResource( MAPL, self%NCAR_EFFGWORO, Label="NCAR_EFFGWORO:", default=0.500, _RC)
+           call MAPL_GetResource( MAPL, self%NCAR_EFFGWORO, Label="NCAR_EFFGWORO:", default=merge(1.000,0.500,lugh_on(MAPL, 'ORO')), _RC)
         else
            call MAPL_GetResource( MAPL, self%NCAR_EFFGWORO, Label="NCAR_EFFGWORO:", default=0.250, _RC)
         endif

@@ -6015,7 +6015,19 @@ contains
        ! initialize diagnosed convective fraction
        CNV_FRC = 0.0
        if( CNV_FRACTION_MAX > CNV_FRACTION_MIN ) then
-         if (CNV_FRACTION_EXP /= 1.0) then
+         if (CNV_FRACTION_EXP < 0.0) then
+            !-----------------------------------------------------------------
+            ! Inverse power law: enhances high CAPE values
+            ! Good for making convective cores brighter while keeping
+            ! cirrus blowoff dim
+            !-----------------------------------------------------------------
+            WHERE (CAPE .ne. MAPL_UNDEF)
+               CNV_FRC = MAX(1.e-6,MIN(1.0,(CAPE-CNV_FRACTION_MIN)/(CNV_FRACTION_MAX-CNV_FRACTION_MIN)))
+            END WHERE
+            ! Apply inverse power: x^(1/|EXP|) makes curve concave
+            CNV_FRC = CNV_FRC**(1.0/ABS(CNV_FRACTION_EXP))
+
+         else if (CNV_FRACTION_EXP /= 1.0) then
             WHERE (CAPE .ne. MAPL_UNDEF)
                CNV_FRC =(MAX(1.e-6,MIN(1.0,(CAPE-CNV_FRACTION_MIN)/(CNV_FRACTION_MAX-CNV_FRACTION_MIN))))
             END WHERE

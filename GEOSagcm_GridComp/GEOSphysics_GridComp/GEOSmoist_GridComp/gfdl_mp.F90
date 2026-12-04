@@ -289,7 +289,7 @@ module gfdl_mp_mod
 
     ! scale evaporation / sublimation of cloud condensate by onemsig**onemsig_evap_pow (0 coarse : 1 fine)
     ! bit mask: 1 = instant evap/subl (pinst), 2 = cloud water evaporation (pcond_pevap), 4 = ice sublimation (pidep_pisub); 0 = off
-    integer :: onemsig_evap_mask = -1   ! < 0: configuration default (LUGH 7, otherwise 0)
+    integer :: onemsig_evap_mask = 0 ! default 0 (off) for every configuration; set 7 in &gfdl_mp_nml to scale all three
     real :: onemsig_evap_pow = 1.0
 
     ! set evaporation / sublimation of cloud condensate exactly to zero (same bits as onemsig_evap_mask; overrides it); 0 = off
@@ -341,6 +341,16 @@ module gfdl_mp_mod
     logical :: do_cond_timescale = .true. ! whether to apply a timescale to condensation
 
     logical :: do_hail = .false. ! use hail parameters instead of graupel
+
+    ! LUGH configuration (set in gfdl_mp_init): namelist defaults and code paths of the N31 tuning
+    logical :: lugh_mp = .false.
+
+    ! switches of the individual processes (.false. = process off)
+    logical :: do_pinst = .true. ! instant evaporation / sublimation / PSC cloud (pinst)
+    logical :: do_pcomp = .true. ! cloud water / ice compensation (pcomp)
+    logical :: do_pidep_pisub = .true. ! cloud ice deposition / sublimation
+    logical :: do_psdep_pssub = .true. ! snow deposition / sublimation
+    logical :: do_pgdep_pgsub = .true. ! graupel deposition / sublimation
 
     logical :: consv_checker = .false. ! turn on energy and water conservation checker
 
@@ -447,6 +457,13 @@ module gfdl_mp_mod
     real :: ql0_max = 2.0e-3 ! maximum cloud water value (autoconverted to rain) (kg/kg)
 
     real :: psaut_qi_crt = 1.0e-4 ! cloud ice to snow autoconversion threshold (kg/m^3)
+    real :: psaut_qi_crt_max = 2.0e-4 ! maximum of the pressure dependent autoconversion threshold (kg/m^3) (LUGH only)
+
+    ! pressure dependent critical QI threshold (LUGH only): tanh transition of the multiplier
+    real, parameter :: PSAUT_LUGH_FACTOR_HIGH = 2.5    ! multiplier at upper levels (p < 300 hPa)
+    real, parameter :: PSAUT_LUGH_FACTOR_LOW  = 0.8    ! multiplier at lower levels (p > 800 hPa)
+    real, parameter :: PSAUT_LUGH_P_MID       = 450.0  ! transition center (hPa)
+    real, parameter :: PSAUT_LUGH_P_WIDTH     = 100.0  ! transition width (hPa)
     real :: pwbf_qi_crt  = 0.8e-4 ! WBF liquid to ice freezing threshold (kg/m^3)
     real :: pgaut_qs_crt = 0.6e-3 ! snow to graupel autoconversion threshold (0.6e-3 in Purdue Lin scheme) (kg/m^3)
  
@@ -462,6 +479,7 @@ module gfdl_mp_mod
     logical :: do_3d_acc_cliq = .true.  ! perform the new 3d accretion for cloud water
     real :: c_psacw = 0.05 ! cloud water to snow (HEAVY aerodynamic reduction required)
     real :: c_pgacw = 0.80 ! cloud water to graupel/hail (Punches through air)
+    real :: c_phacw = 0.40 ! cloud water to hail (Punches through air) (LUGH only)
     real :: c_pracw = 1.00 ! cloud water to rain 
     ! --- Cloud Ice (Frozen) 3D Accretion ---
     ! When .true., these coefficients account for both Aerodynamics AND "Bounce" 
@@ -469,6 +487,7 @@ module gfdl_mp_mod
     logical :: do_3d_acc_cice = .false. ! perform the new 3d accretion for cloud ice
     real :: c_psaci = 0.05 ! cloud ice to snow accretion (Aerodynamics + Low sticking)
     real :: c_pgaci = 0.01 ! cloud ice to graupel accretion (Aerodynamics + Very low sticking)
+    real :: c_phaci = 0.01 ! cloud ice to hail accretion (Aerodynamics + Very low sticking) (LUGH only)
     real :: c_praci = 1.00 ! cloud ice to rain accretion (High sticking to liquid)
     ! --- Standard Macro-Particle Accretion ---
     ! Interactions between precipitation species (Unaffected by 3D cice/cliq flags)
@@ -587,11 +606,11 @@ module gfdl_mp_mod
     namelist / gfdl_mp_nml / &
         t_min, t_sub, tau_r2g, tau_smlt, tau_gmlt, do_ice_pres_scaling, vi_fac_cnv, vi_fac_lsc, vw_min, vi_min, &
         vr_min, vs_min, vg_min, vh_min, ql_mlt, qa_tend, do_cf, cfflag, fix_negative, vw_max, vi_max, vs_max, &
-        vh_max, vg_max, vr_max, qs_mlt, ql0_max, psaut_qi_crt, pwbf_qi_crt, pgaut_qs_crt, ifflag, &
+        vh_max, vg_max, vr_max, qs_mlt, ql0_max, psaut_qi_crt_max, psaut_qi_crt, pwbf_qi_crt, pgaut_qs_crt, ifflag, &
         rh_inc, rh_inr, const_vw, const_vi, const_vs, const_vg, const_vr, rthreshu, rthreshs, &
         ccn_l, ccn_o, igflag, c_paut_scheme, c_paut, tau_imlt, tau_v2l, tau_l2v, tau_i2s, &
         tau_l2r, qi_lim, do_hail, inflag, c_psacw, c_psaci, c_pracs, &
-        c_psacr, c_pgacr, c_pgacs, c_pgacw, c_pgaci, z_slope_liq, z_slope_ice, &
+        c_psacr, c_pgacr, c_pgacs, c_pgacw, c_pgaci, c_phacw, c_phaci, z_slope_liq, z_slope_ice, &
         prog_ccn, c_pracw, c_praci, rad_snow, rad_graupel, rad_rain, cld_min, &
         prog_cin, sedflag, sed_fac, do_sedi_uv, do_sedi_w, do_sedi_heat, icloud_f, &
         irain_f, xr_a, xr_b, xr_c, ntimes, tau_revp, tice_mlt, do_cond_timescale, &
@@ -600,7 +619,8 @@ module gfdl_mp_mod
         rhc_revap, beta, liq_ice_combine, rewflag, reiflag, rerflag, resflag, &
         regflag, rewmin, rewmax, reimin, reimax, rermin, rermax, resmin, &
         resmax, regmin, regmax, fs2g_fac, fi2s_fac, fi2g_fac, do_sedi_melt_qi, do_sedi_melt_qs, do_sedi_melt_qg, &
-        radr_flag, rads_flag, radg_flag, do_wbf, do_psd_water_fall, do_psd_ice_fall, &
+        radr_flag, rads_flag, radg_flag, do_pinst, do_pcomp, do_pidep_pisub, do_psdep_pssub, do_pgdep_pgsub, do_wbf, &
+        do_psd_water_fall, do_psd_ice_fall, &
         n0w_sig, n0i_sig, n0r_sig, n0s_sig, n0g_sig, n0h_sig, n0w_exp, n0i_exp, &
         n0r_exp, n0s_exp, n0g_exp, n0h_exp, muw, mui, mur, mus, mug, muh, &
         alinw, alini, alinr, alins, aling, alinh, blinw, blini, blinr, blins, bling, blinh, &
@@ -616,7 +636,7 @@ contains
 ! GFDL cloud microphysics initialization
 ! =======================================================================
 
-subroutine gfdl_mp_init (hydrostatic,dtm,evap_mask_default)
+subroutine gfdl_mp_init (hydrostatic,dtm,lugh)
 
     implicit none
 
@@ -626,7 +646,7 @@ subroutine gfdl_mp_init (hydrostatic,dtm,evap_mask_default)
 
     logical, intent (in) :: hydrostatic
     real   , intent (in) :: dtm
-    integer, intent (in), optional :: evap_mask_default
+    logical, intent (in), optional :: lugh
 
     character (len = 64) :: fn_nml = 'input.nml'
 
@@ -641,6 +661,28 @@ subroutine gfdl_mp_init (hydrostatic,dtm,evap_mask_default)
     ! update default ntimes
 !!  ntimes = max (ntimes, ceiling (dtm / min (0.5*dtm, mp_time)))
     ntimes = max (ntimes, int (dtm / min (dtm, mp_time)))
+
+    ! -----------------------------------------------------------------------
+    ! LUGH configuration: namelist defaults (a namelist entry still overrides them)
+    ! -----------------------------------------------------------------------
+
+    lugh_mp = .false.
+    if (present(lugh)) lugh_mp = lugh
+    if (lugh_mp) then
+        ifflag = 3
+        n0h_sig = 5.0
+        n0h_exp = 5.0
+        alinh = 0.75
+        blinh = 0.75
+        tau_revp = 300.0
+        rthreshu = 10.0e-6
+        psaut_qi_crt = 0.5e-4
+        psaut_qi_crt_max = 2.0e-4
+        c_phacw = 0.40
+        c_phaci = 0.01
+        c_psaci = 0.02
+        vi_fac_cnv = 1.0
+    endif
 
     ! -----------------------------------------------------------------------
     ! read namelist
@@ -665,11 +707,6 @@ subroutine gfdl_mp_init (hydrostatic,dtm,evap_mask_default)
         if(ios /= 0) stop 'close namelist file gfdl_mp:input.nml failed, bailing out...'
     endif
 #endif
-
-    if (onemsig_evap_mask < 0) then
-        onemsig_evap_mask = 0
-        if (present(evap_mask_default)) onemsig_evap_mask = evap_mask_default
-    endif
 
     ! -----------------------------------------------------------------------
     ! write namelist to log file
@@ -1103,8 +1140,13 @@ subroutine setup_mp
     craci = craci * c_praci
     csacw = csacw * c_psacw
     csaci = csaci * c_psaci
-    cgacw = cgacw * c_pgacw
-    cgaci = cgaci * c_pgaci
+    if (lugh_mp .and. do_hail) then
+        cgacw = cgacw * c_phacw
+        cgaci = cgaci * c_phaci
+    else
+        cgacw = cgacw * c_pgacw
+        cgaci = cgaci * c_pgaci
+    endif
 
     ! -----------------------------------------------------------------------
     ! accretion between cloud water, cloud ice, rain, snow, and graupel or hail, Lin et al. (1983)
@@ -3671,6 +3713,7 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
     real :: ql, qi, qim, qadum, newliq, newice
     real :: tmp, sink, fac_imlt, fac_imlt_loc, fac_frez, fac_frez_loc
     real :: critical_qi_factor
+    real :: pl, p_norm, qi_crt_factor
 
     ! -------------------------------------------------------------------------
     ! Scale-Aware Cloud Ice Threshold (critical_qi_factor)
@@ -3686,6 +3729,7 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
     !   2.0e-4 kg/m³. Grid-scale clouds get a larger ice bucket, allowing 
     !   resolved large-scale ascent to loft and suspend ice normally before
     !   autoconversion to snow occurs.
+    ! LUGH: the threshold is pressure and resolution dependent (see below).
     ! -------------------------------------------------------------------------
     critical_qi_factor = psaut_qi_crt * (0.1 + 1.9 * onemsig)
 
@@ -3728,6 +3772,16 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
                 lcpk (k), icpk (k), tcpk (k), tcp3 (k), 'pimltfrz')
 
         elseif (tz (k) <= tice .and. qlk (k) > qcmin) then
+
+            if (lugh_mp) then
+                ! pressure and resolution dependent threshold, capped at psaut_qi_crt_max
+                pl = den(k) * rdgas * tz(k) * 0.01 ! pressure in hPa
+                p_norm = (pl - PSAUT_LUGH_P_MID) / PSAUT_LUGH_P_WIDTH
+                qi_crt_factor = PSAUT_LUGH_FACTOR_LOW + 0.5 * (PSAUT_LUGH_FACTOR_HIGH - PSAUT_LUGH_FACTOR_LOW) * &
+                               (1.0 - tanh(p_norm))
+                qi_crt_factor = qi_crt_factor * (onemsig + 1.0)
+                critical_qi_factor = min(psaut_qi_crt_max, psaut_qi_crt * qi_crt_factor)
+            endif
 
             ! Use In-Cloud condensates with scale-aware blending
             if (in_cloud_ice) then
@@ -3916,7 +3970,11 @@ subroutine pifr (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm, te
             newice = new_ice_condensate(tmp, ql, qi)
 
             sink = fac_frez * min(ql, newice, (tice - tz (k)) / icpk (k))
-            qim = critical_qi_factor / den (k)
+            if (lugh_mp) then
+                qim = psaut_qi_crt / den (k)
+            else
+                qim = critical_qi_factor / den (k)
+            endif
             tmp = min (sink, dim (qim, qi))
 
             tmp = tmp*qadum
@@ -4066,6 +4124,7 @@ subroutine pgmlt (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, den
     ! it from artificially sweeping out all large-scale cloud liquid water (QL).
     ! -----------------------------------------------------------------------
     oms_cgacw = cgacw * (1.e-2*(1.0-onemsig) + onemsig)
+    if (lugh_mp) oms_cgacw = cgacw ! LUGH: no resolution penalty
 
     do k = ks, ke
 
@@ -4278,6 +4337,15 @@ subroutine psaut (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, den, d
             ! Apply pressure-dependent multiplier to critical threshold
             critical_qi_factor_local = min(critical_qi_factor * p_factor, psaut_qi_crt) 
 
+            if (lugh_mp) then
+                ! LUGH: pressure and resolution dependent threshold, capped at psaut_qi_crt_max
+                p_norm = (pl - PSAUT_LUGH_P_MID) / PSAUT_LUGH_P_WIDTH
+                p_factor = PSAUT_LUGH_FACTOR_LOW + 0.5 * (PSAUT_LUGH_FACTOR_HIGH - PSAUT_LUGH_FACTOR_LOW) * &
+                           (1.0 - tanh(p_norm))
+                p_factor = p_factor * (onemsig + 1.0)
+                critical_qi_factor_local = min(psaut_qi_crt_max, psaut_qi_crt * p_factor)
+            endif
+
             ! Use In-Cloud condensates with scale-aware blending
             if (in_cloud_ice) then
               ! Enforce minimum bound to prevent vanishing values
@@ -4298,7 +4366,11 @@ subroutine psaut (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, den, d
                 else
                     dq = qi - qim
                 endif
-                sink = fac_i2s * exp (0.025 * tc) * dq
+                if (lugh_mp) then
+                    sink = fac_i2s * exp (0.01 * tc) * dq
+                else
+                    sink = fac_i2s * exp (0.025 * tc) * dq
+                endif
             endif
             sink = min (qi, sink) * qadum
             mppas = mppas + sink * dp (k) * convt
@@ -4555,7 +4627,11 @@ subroutine pgaut (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, den, mppag, c
             sink = 0
             qsm = pgaut_qs_crt / den (k)
             if (qs (k) .gt. qsm) then
-                factor = dts * 1.e-3 * exp (0.09 * tc)
+                if (lugh_mp) then
+                    factor = dts * 1.e-3 * exp (0.14 * tc)
+                else
+                    factor = dts * 1.e-3 * exp (0.09 * tc)
+                endif
                 sink = factor / (1. + factor) * (qs (k) - qsm)
             endif
 
@@ -4619,6 +4695,7 @@ subroutine pgacw_pgacr (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te
     ! it from artificially sweeping out all large-scale cloud liquid water (QL).
     ! -----------------------------------------------------------------------
     oms_cgacw = cgacw * (1.e-2*(1.0-onemsig) + onemsig)
+    if (lugh_mp) oms_cgacw = cgacw ! LUGH: no resolution penalty
 
     do k = ks, ke 
             
@@ -4848,7 +4925,11 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
     integer :: k
 
     real :: evap, subl, tin, qpz, rh, dqdt, qsw, qsi, rh_adj
-    real :: dq, factor, fac_l2v, rh_tem
+    real :: dq, factor, fac_l2v, rh_tem, non_cnv_fac
+
+    real, parameter :: qi_scale_psc = 2.0e-6   ! Characteristic PSC ice mixing ratio (kg/kg) (LUGH)
+
+    if (.not. do_pinst) return
 
     fac_l2v = 1. - exp (- dts / tau_l2v)
 
@@ -4859,19 +4940,35 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
         ! Triggers in the ultra-cold winter polar stratosphere before reaching t_min
         ! -----------------------------------------------------------------------
         if (tz(k) .lt. t_psc .and. tz(k) .ge. t_min) then
-            
-            ! Deposit water vapor down to your microphysical minimum
-            subl = dim (qv (k), qcmin)
+
+            if (lugh_mp) then
+                ! Non-convective partition factor (bound between 0.0 and 1.0)
+                non_cnv_fac = 1.0 - cnv_fraction
+                ! Exclude deep convective regions to isolate PSC formation
+                subl = dim (qv (k), qcmin) * non_cnv_fac
+            else
+                ! Deposit water vapor down to your microphysical minimum
+                subl = dim (qv (k), qcmin)
+            endif
             mppd1 = mppd1 + subl * dp (k) * convt
 
             call update_qt (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
                  - subl, 0., 0., subl, 0., 0., te8 (k), cvm (k), tz (k), &
                 lcpk (k), icpk (k), tcpk (k), tcp3 (k), 'pinst')
 
-            ! Force maximum cloud fraction to mimic uniform stratospheric sheets
-            qa (k) = 1.0
-            ! Bypassing the cfmin cloud-clearing filter completely so the 
-            ! ultra-dry stratospheric air doesn't numerically delete the ice.
+            if (lugh_mp) then
+                ! Physical lower bound on cloud fraction from the ice water content,
+                ! gated by non_cnv_fac to avoid overriding convective anvil cloud fractions
+                if (non_cnv_fac > 0.01) then
+                    qa(k) = max(qa(k), min(1.0, (qi(k) / qi_scale_psc) * non_cnv_fac))
+                    qa(k) = max(0.0, min(1.0, qa(k)))
+                end if
+            else
+                ! Force maximum cloud fraction to mimic uniform stratospheric sheets
+                qa (k) = 1.0
+                ! Bypassing the cfmin cloud-clearing filter completely so the 
+                ! ultra-dry stratospheric air doesn't numerically delete the ice.
+            endif
 
         elseif (tz (k) .lt. t_min) then
         ! -----------------------------------------------------------------------
@@ -5073,7 +5170,9 @@ subroutine pcomp (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, lcp
     integer :: k
 
     real :: sink, tc
-                
+
+    if (.not. do_pcomp) return
+
     do k = ks, ke
 
         tc = t_wfr - tz (k)
@@ -5189,7 +5288,12 @@ subroutine pwbf (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, den,
                 ! Resolution-dependent scaling using timescale damping
                 ! As onemsig → 0 (coarse resolution): damping factor → 0 (WBF disabled)
                 ! As onemsig → 1 (fine resolution): damping factor → 1 (WBF fully active)
-                explicit_wbf_rate = explicit_wbf_rate * (onemsig * dts / (tau_wbf + onemsig * dts))
+                if (lugh_mp) then
+                    ! LUGH: standard physical timescale damping (no resolution dependence)
+                    explicit_wbf_rate = explicit_wbf_rate * (dts / (tau_wbf + dts))
+                else
+                    explicit_wbf_rate = explicit_wbf_rate * (onemsig * dts / (tau_wbf + onemsig * dts))
+                endif
 
                 ! Calculate mass sink over the duration of the time step
                 sink = explicit_wbf_rate * dts
@@ -5327,7 +5431,9 @@ subroutine pidep_pisub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
 
     integer :: k
 
-    real :: sink, tin, dqdt, qsi, dq, pidep, tmp, tc, qi_gen, qi_crt, ramp_factor
+    real :: sink, tin, ifrac, dqdt, qsi, dq, pidep, tmp, tc, qi_gen, qi_crt, ramp_factor, qi_gen0
+
+    if (.not. do_pidep_pisub) return
 
     do k = ks, ke
 
@@ -5383,30 +5489,49 @@ subroutine pidep_pisub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             if (dq .gt. 0.) then
                 ! Ice Vapor Deposition (Growth Phase)
                 tc = tice - tz (k)
-                ! Calculate the temperature ramp factor used in most flags
-                ! (This saves recalculating it on every case line)
-                ramp_factor = min(qi_lim, 0.1 * tc) / den(k)
+                if (lugh_mp) then
+                    ! Use observational ice fraction for temperature ramp
+                    ifrac = ice_fraction(tin, cnv_fraction, srf_type)
+                    ramp_factor = min(qi_lim, ifrac) / max(den(k), 0.4)
+                    if (tc > 40.0) ramp_factor = min(ramp_factor, 8.0)
+                    qi_gen0 = 2.466e-7
+                else
+                    ! Calculate the temperature ramp factor used in most flags
+                    ! (This saves recalculating it on every case line)
+                    ramp_factor = min(qi_lim, 0.1 * tc) / den(k)
+                    qi_gen0 = 4.808e-7
+                endif
                 select case (igflag)
                     case (1)
                         ! Requires qi_gen, no temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = qi_gen0 * exp(0.133 * tc)
                         qi_crt = qi_gen / den(k)
                     case (2)
                         ! Requires qi_gen, uses temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = qi_gen0 * exp(0.133 * tc)
                         qi_crt = qi_gen * ramp_factor
                     case (3)
                         ! Bypasses qi_gen entirely (computationally cheapest)
                         qi_crt = 1.82e-6 * ramp_factor
                     case (4)
                         ! Requires qi_gen, bounded by a minimum, uses temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = qi_gen0 * exp(0.133 * tc)
                         qi_crt = max(qi_gen, 1.82e-6) * ramp_factor
                     case default
                         ! Safe fallback just in case an invalid flag is passed
                         qi_crt = 1.82e-6 * ramp_factor
                 end select
-                sink = min (tmp, max (qi_crt - qi (k), pidep), tc / tcpk (k))
+                if (lugh_mp) then
+                    ! Add a density correction:
+                    if (den(k) < 0.5) then  ! Upper troposphere
+                        qi_crt = qi_crt * (den(k) / 0.5)**2  ! Reduces threshold at low density
+                    endif
+                    qi_crt = min(qi_crt, 2.0e-5)  ! Prevent runaway growth at cold temps
+                    ! Only deposit if below threshold
+                    sink = min(tmp, pidep, max(0.0, qi_crt - qi(k)), tc / tcpk(k))
+                else
+                    sink = min (tmp, max (qi_crt - qi (k), pidep), tc / tcpk (k))
+                endif
                 mppdi = mppdi + sink * dp (k) * convt
             else
                 ! Ice Sublimation (Evaporation Phase)
@@ -5463,6 +5588,8 @@ subroutine psdep_pssub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
     integer :: k
 
     real :: sink, tin, dqdt, qsi, qden, t2, dq, pssub
+
+    if (.not. do_psdep_pssub) return
 
     do k = ks, ke
 
@@ -5532,6 +5659,8 @@ subroutine pgdep_pgsub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
     integer :: k
 
     real :: sink, tin, dqdt, qsi, qden, t2, dq, pgsub
+
+    if (.not. do_pgdep_pgsub) return
 
     do k = ks, ke
 
