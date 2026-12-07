@@ -2,13 +2,11 @@
 
 This is DSL port of the GFDL_1M scheme called from `GEOS_GFDL_1M_InterfaceMod.F90`.
 
-Last version ported: v11.11.0+
-
-Note that only the GFDLMPV3 microphysics has been ported.
+Current with GOES version ported: v11.11.0+
 
 Numerical regression tests can be found in `./tests/translate_tests/GFDL_1M` with a script to run them in `./tests/scripts/run_tests`.
 
-All code required for the default v11.11.0+ configuration has been ported. Other branches may occasionally be ported. If an unsupported option is specified, the system will alert the user and prevent execution.
+All code required for the default v11.11.0 configuration has been ported. Other options may occasionally be ported. If an unsupported option is requested, the system will alert the user and prevent execution.
 
 Last updated 2026/12
 
@@ -16,7 +14,7 @@ Last updated 2026/12
 
 All translate tests can be found in `tests/translate_tests/microphysics/gfdl_1m`.
 
-✅: Validates. 🟡: Validates with threshold.  🔴: Doesn't validate. 🟣: Crashes
+✅: Validates. 🟡: Validates with lenient threshold.  🔴: Doesn't validate. 🟣: Crashes
 
 | Test                      | `GT4Py stencil mode` | `DaCe orchestration mode` |
 | ------------------------- | :------------------: | :-----------------------: |
@@ -30,4 +28,4 @@ All translate tests can be found in `tests/translate_tests/microphysics/gfdl_1m`
 | GFDLMPV3_SubgridProcesses |          ✅          |            🔴             |
 | GFDLMPV3_WarmRain         |          ✅          |            🔴             |
 
-Orchestration tested
+All orchestration tests occasionally fail due to a numerical bug in orchestration. Upon repair of this bug, orchestration tests are expected to pass.
