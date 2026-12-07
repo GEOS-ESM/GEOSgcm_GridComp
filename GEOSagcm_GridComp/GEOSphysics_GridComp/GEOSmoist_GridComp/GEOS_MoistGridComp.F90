@@ -27,6 +27,7 @@ module GEOS_MoistGridCompMod
   use GEOS_RAS_InterfaceMod
   use GEOS_GF_InterfaceMod
   use GEOS_UW_InterfaceMod
+  use GEOS_ConfigMod, only: lugh_on, config_cldmicr, config_shoc
 
   use Aer_Actv_Single_Moment
   use Lightning_mod, only: HEMCO_FlashRate
@@ -160,11 +161,13 @@ contains
     _ASSERT( LCONVPAR, 'Unsupported Deep Convection Option' )
     call MAPL_GetResource( CF, SIGMA_DX , Label='SIGMA_DX:' , default=SIGMA_DX , RC=STATUS)
     call MAPL_GetResource( CF, SIGMA_EXP, Label='SIGMA_EXP:', default=SIGMA_EXP, RC=STATUS)
+    call MAPL_GetResource( CF, PDF_WQC_FULL, Label='PDF_WQC_FULL:', default=lugh_on(CF,'TRB'), RC=STATUS)
+    call MAPL_GetResource( CF, PDF_CQ_QSAT,  Label='PDF_CQ_QSAT:',  default=lugh_on(CF,'TRB'), RC=STATUS)
 
 
     ! Inititialize shallow convective parameterizations (Options: UW or NONE)
     !----------------------------------------------------------------------
-    call MAPL_GetResource( CF, SHALLOW_OPTION, Label="SHALLOW_OPTION:",  default="UW", RC=STATUS)
+    call MAPL_GetResource( CF, SHALLOW_OPTION, Label="SHALLOW_OPTION:",  default=merge("NONE","UW  ",lugh_on(CF, "TRB") .and. config_shoc(CF)), RC=STATUS)
     VERIFY_(STATUS)
     LSHALLOW = adjustl(SHALLOW_OPTION)=="UW" .or. &
                adjustl(SHALLOW_OPTION)=="NONE"
@@ -172,7 +175,7 @@ contains
 
     ! Inititialize cloud microphysics (Options: BACM_1M, GFDL_1M, THOM_1M or MGB2_2M)
     !--------------------------------------------------------------
-    call MAPL_GetResource( CF, CLDMICR_OPTION, Label="CLDMICR_OPTION:",  default="BACM_1M", RC=STATUS)
+    call MAPL_GetResource( CF, CLDMICR_OPTION, Label="CLDMICR_OPTION:",  default=config_cldmicr(CF), RC=STATUS)
     VERIFY_(STATUS)
     LCLDMICR = adjustl(CLDMICR_OPTION)=="BACM_1M" .or. &
                adjustl(CLDMICR_OPTION)=="GFDL_1M" .or. &
@@ -821,6 +824,15 @@ contains
 !-srf-gf-scheme
 
     ! !EXPORT STATE:
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'Low_cloud_top_pressure',                                &
+       UNITS      = 'Pa',                                                    &
+       SHORT_NAME = 'LOWCLDTOP',                                             &
+       DIMS       = MAPL_DimsHorzOnly,                                       &
+       VLOCATION  = MAPL_VLocationNone,                                      &
+                                                                  RC=STATUS  )
+    VERIFY_(STATUS)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'HYSTPDF_iterations',                                    &
@@ -6003,7 +6015,19 @@ contains
        ! initialize diagnosed convective fraction
        CNV_FRC = 0.0
        if( CNV_FRACTION_MAX > CNV_FRACTION_MIN ) then
-         if (CNV_FRACTION_EXP /= 1.0) then
+         if (CNV_FRACTION_EXP < 0.0) then
+            !-----------------------------------------------------------------
+            ! Inverse power law: enhances high CAPE values
+            ! Good for making convective cores brighter while keeping
+            ! cirrus blowoff dim
+            !-----------------------------------------------------------------
+            WHERE (CAPE .ne. MAPL_UNDEF)
+               CNV_FRC = MAX(1.e-6,MIN(1.0,(CAPE-CNV_FRACTION_MIN)/(CNV_FRACTION_MAX-CNV_FRACTION_MIN)))
+            END WHERE
+            ! Apply inverse power: x^(1/|EXP|) makes curve concave
+            CNV_FRC = CNV_FRC**(1.0/ABS(CNV_FRACTION_EXP))
+
+         else if (CNV_FRACTION_EXP /= 1.0) then
             WHERE (CAPE .ne. MAPL_UNDEF)
                CNV_FRC =(MAX(1.e-6,MIN(1.0,(CAPE-CNV_FRACTION_MIN)/(CNV_FRACTION_MAX-CNV_FRACTION_MIN))))
             END WHERE
@@ -6629,6 +6653,27 @@ contains
             PTR3D(:,:,L) = MAPL_CP*T(:,:,L) + MAPL_GRAV*(ZL0(:,:,L)+ZLE(:,:,LM))
           enddo
        endif
+
+       call MAPL_GetPointer(EXPORT, PTR2D, 'LOWCLDTOP', RC=STATUS); VERIFY_(STATUS)
+       if (associated(PTR2D)) then
+          PTR2D(:,:) = MAPL_UNDEF
+          do I=1,IM
+             do J=1,JM
+                L = LM
+                do while (PLmb(I,J,L).gt.600.)
+                  L = L-1
+                end do
+                if (MAXVAL(CLCN(I,J,1:L)+CLLS(I,J,1:L)).lt.0.01) then
+                   do while (CLCN(I,J,L)+CLLS(I,J,L).lt.0.001)
+                      L=L+1
+                   end do
+                   if (L.lt.LM) then               ! L is highest level with cloud above threshold
+                      PTR2D(I,J) = PLE(I,J,L-1)    ! upper edge as the cloud top pressure
+                   end if
+                end if
+             end do
+          end do
+       end if
 
        call MAPL_GetPointer(EXPORT, PTR3D, 'RH2', RC=STATUS); VERIFY_(STATUS)
        if (associated(PTR3D)) PTR3D = MAX(MIN( Q/GEOS_QSAT (T, PLmb) , 1.02 ),0.0)

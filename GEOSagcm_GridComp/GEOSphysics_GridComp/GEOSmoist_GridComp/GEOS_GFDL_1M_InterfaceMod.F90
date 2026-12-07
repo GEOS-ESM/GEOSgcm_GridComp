@@ -13,6 +13,7 @@ module GEOS_GFDL_1M_InterfaceMod
   use ESMF
   use MAPL
   use GEOS_UtilsMod
+  use GEOS_ConfigMod, only: config_pdfshape, jason_on, lugh_on
   use GEOS_RadarMod
   use GEOSmoist_Process_Library
   use Aer_Actv_Single_Moment
@@ -62,11 +63,14 @@ module GEOS_GFDL_1M_InterfaceMod
   logical :: LMELTFRZ_CLDMACRO
   logical :: LMELTFRZ_CLDMICRO
   real    :: GFDL_MP_KLID
+  real    :: GFDL_MP_PLID   ! hPa: GFDL-MP is off above the first layer with mid-pressure >= PLID (used if KLID is not set)
+  logical :: KLID_REPORTED = .false.
 
   logical :: REPORT_GFDL_1M_NEGATIVES
 
   logical :: GFDL_MP3
   logical :: USE_PYMOIST_GFDL1M
+  logical :: LUGH_CLD = .false. ! CLD configuration is LUGH (set in Initialize)
 
   public :: GFDL_1M_Setup, GFDL_1M_Initialize, GFDL_1M_Run, GFDL_1M_Finalize
 
@@ -271,11 +275,15 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     type (ESMF_TimeInterval)            :: TINT
     real(ESMF_KIND_R8)                  :: DT_R8
     real                                :: DT_MOIST
+    integer                             :: LM
 
     real, pointer, dimension(:,:,:)     :: Q, QLLS, QLCN, QILS, QICN, QRAIN, QSNOW, QGRAUPEL
 
     CHARACTER(len=ESMF_MAXSTR) :: errmsg
 
+    call MAPL_Get(MAPL, LM=LM, RC=STATUS ); VERIFY_(STATUS)
+    LUGH_CLD = lugh_on(MAPL,'CLD',LM)
+    if (LUGH_CLD) call set_lugh_process_library()
     call MAPL_Get(MAPL, RUNALARM=ALARM, RC=STATUS );VERIFY_(STATUS)
     call ESMF_AlarmGet(ALARM, RingInterval=TINT, RC=STATUS); VERIFY_(STATUS)
     call ESMF_TimeIntervalGet(TINT,   S_R8=DT_R8,RC=STATUS); VERIFY_(STATUS)
@@ -311,7 +319,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     if (DT_R8 <= 150.0) do_sedi_melt_qg = .true.
 
     if (GFDL_MP3) then
-      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST)
+      call gfdl_mp_init(LHYDROSTATIC,DT_MOIST,lugh=LUGH_CLD)
       call WRITE_PARALLEL ("INITIALIZED GFDL_1M gfdl_mp v3 in non-generic GC INIT")
       call MAPL_GetResource( MAPL, do_ref, Label="DO_GFDL_REFLECTIVITY:",  default=.TRUE., RC=STATUS); VERIFY_(STATUS)
     else  
@@ -345,14 +353,16 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     !   - MIN_RH_UNSTABLE : Target RHCRIT at PBL top for unstable regimes (e.g., Trade Cumulus).
     !   - MIN_RH_STABLE   : Target RHCRIT at PBL top for highly stable regimes (e.g., Stratocumulus).
     !   - MIN_RH_CRIT     : Absolute floor [fraction] reached in the heterogeneous free troposphere.
+    !                       (MIN_RH_FREE: is accepted as the default of MIN_RH_CRIT)
     !   - TURNRHCRIT_TOP  : Height [m] at which the profile fully relaxes to the MIN_RH_CRIT floor.
     call MAPL_GetResource( MAPL, TURNRHCRIT_SFC  , 'TURNRHCRIT_SFC:'  , DEFAULT= -1.   , RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MAX_RH_CRIT     , 'MAX_RH_CRIT:'     , DEFAULT= 0.9900, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MIN_RH_UNSTABLE , 'MIN_RH_UNSTABLE:' , DEFAULT= 0.9750, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, MIN_RH_STABLE   , 'MIN_RH_STABLE:'   , DEFAULT= 0.8750, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, MIN_RH_CRIT     , 'MIN_RH_CRIT:'     , DEFAULT= 0.7250, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, MIN_RH_STABLE   , 'MIN_RH_STABLE:'   , DEFAULT= merge(0.8250, 0.8750, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, MIN_RH_CRIT     , 'MIN_RH_FREE:'     , DEFAULT= 0.7250, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, MIN_RH_CRIT     , 'MIN_RH_CRIT:'     , DEFAULT= MIN_RH_CRIT, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, TURNRHCRIT_TOP  , 'TURNRHCRIT_TOP:'  , DEFAULT= 3250. , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, PDFSHAPE        , 'PDFSHAPE:'        , DEFAULT= 1     , RC=STATUS); VERIFY_(STATUS)
+    PDFSHAPE = nint(config_pdfshape(MAPL))
 
     ! -----------------------------------------------------------------------------------------
     ! ICE SETTLING & FALL SPEED MULTIPLIERS
@@ -397,6 +407,8 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     call MAPL_GetResource( MAPL, FAC_RL          , 'FAC_RL:'          , DEFAULT= 1.0   , RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MIN_RL          , 'MIN_RL:'          , DEFAULT= 5.0e-6, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MAX_RL          , 'MAX_RL:'          , DEFAULT=60.0e-6, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, LIQ_RAD3_DISP   , 'LIQ_RAD3_DISP:'   , DEFAULT= 1.3   , RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, ICE_RAD3_DISP   , 'ICE_RAD3_DISP:'   , DEFAULT= 0.5   , RC=STATUS); VERIFY_(STATUS)
 
     ! -----------------------------------------------------------------------------------------
     ! GRID-SCALE EVAPORATION / SUBLIMATION EFFICIENCIES [s^-1]
@@ -415,8 +427,10 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     ! -----------------------------------------------------------------------------------------
     ! Diagnoses macrophysical convective area fraction derived from Convective Available Potential 
     ! Energy (CAPE). Scales linearly from 0.0 at MIN to 1.0 at MAX.
-    call MAPL_GetResource( MAPL, CNV_FRACTION_MIN, 'CNV_FRACTION_MIN:', DEFAULT=  500.0, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, CNV_FRACTION_MAX, 'CNV_FRACTION_MAX:', DEFAULT= 1500.0, RC=STATUS); VERIFY_(STATUS)
+    ! CNV_FRACTION_EXP : Exponent applied to the CAPE based fraction (1.0 = linear, < 0 = inverse power).
+    call MAPL_GetResource( MAPL, CNV_FRACTION_MIN, 'CNV_FRACTION_MIN:', DEFAULT= merge( 300.0,  500.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, CNV_FRACTION_MAX, 'CNV_FRACTION_MAX:', DEFAULT= merge(2000.0, 1500.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, CNV_FRACTION_EXP, 'CNV_FRACTION_EXP:', DEFAULT= merge(   0.7,    1.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
 
     ! -----------------------------------------------------------------------------------------
     ! MACROPHYSICS & PHASE SWITCHES
@@ -426,7 +440,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     ! USE_BERGERON            : Activates macrophysical Wegener-Bergeron-Findeisen logic 
     !                           (e.g., modifying mixed-phase cloud fraction and phase overlap). 
     !                           Note: Microphysical WBF mass transfer is controlled separately.
-    call MAPL_GetResource( MAPL, ICE_FRACTION_POLYNOMIAL, Label="ICE_FRACTION_POLYNOMIAL:",  default=V12_ICE_POLYNOMIAL, RC=STATUS) ; VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, ICE_FRACTION_POLYNOMIAL, Label="ICE_FRACTION_POLYNOMIAL:",  default=merge(RAW_MODIS_POLYNOMIAL, V12_ICE_POLYNOMIAL, LUGH_CLD), RC=STATUS) ; VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, USE_AEROSOL_NN , 'USE_AEROSOL_NN:'  , DEFAULT=USE_AEROSOL_NN, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, USE_BERGERON   , 'USE_BERGERON:'    , DEFAULT=.FALSE., RC=STATUS); VERIFY_(STATUS)
 
@@ -467,6 +481,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     endif
 
     call MAPL_GetResource( MAPL, GFDL_MP_KLID    , 'GFDL_MP_KLID:'    , DEFAULT= -999.0, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, GFDL_MP_PLID    , 'GFDL_MP_PLID:'    , DEFAULT= merge(-999.0, 30.0, jason_on(MAPL, 'CLD', LM)), RC=STATUS); VERIFY_(STATUS)
 
 end subroutine GFDL_1M_Initialize
 
@@ -691,8 +706,20 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     KLCL     = FIND_KLCL( T, Q, PLmb, IM, JM, LM )
     if (GFDL_MP_KLID > 0.0) then
         KLID = GFDL_MP_KLID
+    else if (GFDL_MP_PLID > 0.0) then
+        KLID = LM
+        do L = 1, LM
+           if (minval(PLmb(:,:,L)) >= GFDL_MP_PLID) then
+              KLID = L
+              exit
+           endif
+        end do
     else
         KLID = 1
+    endif
+    if (.not. KLID_REPORTED) then
+        KLID_REPORTED = .true.
+        if (MAPL_AM_I_ROOT()) print '(A,I4,A,F8.2,A)', ' CONFIG: GFDL-MP top limit KLID =', KLID, '  (GFDL_MP_PLID =', GFDL_MP_PLID, ' hPa)'
     endif
 
     ! Export and/or scratch Variable
@@ -856,7 +883,7 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
         !$OMP parallel do default(none) &
         !$OMP shared(IM, JM, EIS, SRF_TYPE, MIN_RH_UNSTABLE, MIN_RH_STABLE, &
         !$OMP        TURNRHCRIT_SFC, ZL0, KPBLSC, facEIS_2d, minrhcrit_2d, &
-        !$OMP        turnrhcrit_2d, min_rh_free_2d, MIN_RH_CRIT) &
+        !$OMP        turnrhcrit_2d, min_rh_free_2d, MIN_RH_CRIT, LUGH_CLD) &
         !$OMP private(I, J)
         do J=1,JM
           do I=1,IM
@@ -864,9 +891,13 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
              facEIS_2d(I,J) = get_fac_eis(EIS(I,J),SRF_TYPE(I,J))
              minrhcrit_2d(I,J) = MIN_RH_UNSTABLE*(1.0-facEIS_2d(I,J)) + MIN_RH_STABLE*facEIS_2d(I,J)
 
-             min_rh_free_2d(I,J) = MIN(minrhcrit_2d(I,J), MIN_RH_CRIT + 0.05)
-             
-             minrhcrit_2d(I,J) = max(0.7, minrhcrit_2d(I,J))
+             if (LUGH_CLD) then
+                minrhcrit_2d(I,J) = max(0.7, minrhcrit_2d(I,J))
+                min_rh_free_2d(I,J) = MIN(minrhcrit_2d(I,J), MIN_RH_CRIT)
+             else
+                min_rh_free_2d(I,J) = MIN(minrhcrit_2d(I,J), MIN_RH_CRIT + 0.05)
+                minrhcrit_2d(I,J) = max(0.7, minrhcrit_2d(I,J))
+             endif
     
              if (TURNRHCRIT_SFC <= 0.0) then
                 turnrhcrit_2d(I,J) = ZL0(I, J, NINT(KPBLSC(I,J)))

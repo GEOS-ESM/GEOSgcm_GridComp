@@ -18,6 +18,7 @@ module GEOS_PhysicsGridCompMod
   use ESMF
   use MAPL
   use stoch_module
+  use GEOS_ConfigMod, only: config_of, CFG_KROK
 
   use GEOS_SurfaceGridCompMod,    only : SurfSetServices      => SetServices
   use GEOS_MoistGridCompMod,      only : MoistSetServices     => SetServices
@@ -74,6 +75,8 @@ module GEOS_PhysicsGridCompMod
   integer ::        RAD
 
 contains
+
+
 
 !BOP
 
@@ -1315,9 +1318,9 @@ contains
                                                         _RC)
 
     call MAPL_AddConnectivity ( GC,                                &
-         SHORT_NAME  = [character(len=6) ::                        &
+         SHORT_NAME  = [character(len=7) ::                        &
                          'QV','QLTOT','QITOT','QRTOT','QSTOT','QGTOT','FCLD', &
-                         'WTHV2','WQT_DC','EIS'],                  &
+                         'WTHV2','WQT_DC','EIS','CNV_FRC'],        &
          DST_ID      = TURBL,                                      &
          SRC_ID      = MOIST,                                      &
                                                         _RC)
@@ -2394,8 +2397,9 @@ contains
     call MAPL_GetResource(STATE, DEBUG_PHYINC, Label="DEBUG_PHYINC:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DOPHYSICS, 'DOPHYSICS:', DEFAULT= 1.0, _RC)
                     HGT_SURFACE = 50.0
-    if (LM .eq. 72) HGT_SURFACE =  0.0
-    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= HGT_SURFACE, _RC)
+    if (config_of(STATE, 'SFC', LM) /= CFG_KROK) HGT_SURFACE =  0.0
+    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= HGT_SURFACE, RC=STATUS)
+    VERIFY_(STATUS)
 
 
 ! Pointers to Imports

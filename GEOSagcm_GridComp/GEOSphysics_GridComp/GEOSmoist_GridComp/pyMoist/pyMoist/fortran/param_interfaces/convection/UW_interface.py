@@ -16,6 +16,25 @@ from pyMoist.fortran.memory_factory import MAPLMemoryRepository
 from pyMoist.fortran.moist_workarounds import MOIST_WORKAROUNDS
 
 
+
+def jason_uw_setting(MAPLPy, mapl_state, nz) -> bool:
+    """Does the UW token resolve to the JASON settings? Same rules as GEOS_ConfigMod (MODEL_CONFIG, JASON_CONFIG, KROK_CONFIG, LUGH_CONFIG)."""
+
+    def tokens(key):
+        value = str(MAPLPy.get_resource(key, mapl_state, default="UNSET")).strip().upper()
+        return [] if value == "UNSET" else value.replace(",", "_").split("_")
+
+    model = str(MAPLPy.get_resource("MODEL_CONFIG:", mapl_state, default="KROK")).strip().upper()
+    level = "JASON" if nz == 72 else model
+    for name in ("JASON", "KROK", "LUGH"):
+        if "MST" in tokens(name + "_CONFIG:"):
+            level = name
+    for name in ("JASON", "KROK", "LUGH"):
+        if "UW" in tokens(name + "_CONFIG:"):
+            level = name
+    return level == "JASON"
+
+
 class UWGEOSInterface(UserCode):
     def __init__(self, name: str) -> None:
         # these must be defined during the first run call because they require the number of convection tracers
@@ -30,16 +49,10 @@ class UWGEOSInterface(UserCode):
 
         # Initialize the configuration for UW
         if self.config is None:
-            if ndsl_stack.quantity_factory.sizer.nz == 72:
-                jason_uw = MAPLPy.get_resource("JASON_UW:", mapl_state, default=True)
-                jason_mfd_sc = MAPLPy.get_resource("JASON_MFD_SC:", mapl_state, default=True)
-            else:
-                jason_uw = MAPLPy.get_resource("JASON_UW:", mapl_state, default=False)
-                jason_mfd_sc = MAPLPy.get_resource("JASON_MFD_SC:", mapl_state, default=True)
+            jason_uw = jason_uw_setting(MAPLPy, mapl_state, ndsl_stack.quantity_factory.sizer.nz)
 
         self.config = UWConfiguration(
-            JASON=True if ndsl_stack.quantity_factory.sizer.nz == 72 else False,
-            JASON_MFD_SC=True if ndsl_stack.quantity_factory.sizer.nz == 72 else False,
+            JASON_UW=jason_uw,
             REPORT_UW_NEGATIVES=MAPLPy.get_resource("REPORT_UW_NEGATIVES:", mapl_state, default=False),
             USE_EIS=MAPLPy.get_resource("UW_USE_EIS:", mapl_state, default=False if jason_uw else True),
             NCNST=0,  # will be updated during first run call, once tracer packet is built in fortran
