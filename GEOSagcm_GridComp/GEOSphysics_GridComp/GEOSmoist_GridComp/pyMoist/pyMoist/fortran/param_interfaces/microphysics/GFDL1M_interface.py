@@ -23,6 +23,7 @@ class GFDL1MInterface(UserCode):
         ndsl_stack = get_NDSL_physics(mapl_state)
         lid = maplpy.get_resource("GFDL_MP_KLID:", mapl_state, default=Float(-999.0))
 
+        # some parameters (e.g. USE_BERGERON) have default values in pyMoist.shared.constants, but a static value is used here instead
         config = GFDL1MConfig(
             ANV_ICEFALL=maplpy.get_resource("ANV_ICEFALL:", mapl_state, default=Float(1.0)),
             CCI_EVAP_EFF=maplpy.get_resource("CCI_EVAP_EFF:", mapl_state, default=Float(4.0e-3)),
