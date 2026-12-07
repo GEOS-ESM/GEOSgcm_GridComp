@@ -44,6 +44,7 @@ class StencilBackendCompilerOverride:
         self.no_op = self.config.is_dace_orchestrated() or self.comm.Get_size() == 1
 
         # We abuse the DaCe build system
+        # Dev NOTE: refactor when NDSL exposes a public API for distribute caching and/or reworks it's build system.
         if not self.no_op:
             original_orchestrate = config._orchestrate
             config._orchestrate = DaCeOrchestration.Build
