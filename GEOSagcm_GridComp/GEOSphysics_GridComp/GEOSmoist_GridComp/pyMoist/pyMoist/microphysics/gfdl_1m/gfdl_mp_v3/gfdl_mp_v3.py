@@ -1064,11 +1064,6 @@ class GFDLMPV3(NDSLRuntime):
         check_param_in("GFDLMPV3NamelistConfig.IFFLAG", namelist.IFFLAG, [1, 2, 3, 4])
         check_param_in("GFDLMPV3NamelistConfig.SEDFLAG", namelist.SEDFLAG, [1, 2, 3, 4], implemented=[1])
 
-        # Threshold checks
-        # if config_dependent_constants.DTS >= 300.0:
-        #     # checking against a "expected" string will always fail, but this ensures the system prints the correct value in the error
-        #     failures.append({"parameter": "DTS", "actual": config_dependent_constants.DTS, "expected": "< 300.0"})
-
         if failures:
             formatted_failures = "\n".join(f"  - Parameter: {f['parameter']}, Actual: {f['actual']}, Expected: {f['expected']}" for f in failures)
             raise ValueError(f"One or more namelist parameters do not meet expected values:\n{formatted_failures}")

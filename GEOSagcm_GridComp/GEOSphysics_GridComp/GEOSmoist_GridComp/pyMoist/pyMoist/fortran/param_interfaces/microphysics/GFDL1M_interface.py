@@ -268,17 +268,6 @@ class GFDL1MInterface(UserCode):
         self._managed_state.register("fill_negative_tendency_cloud_micro.snow", "DQSDT_FILL_CLDMICRO", export_repository)
         self._managed_state.register("fill_negative_tendency_cloud_micro.vapor", "DQVDT_FILL_CLDMICRO", export_repository)
 
-        # system to alert that radar diag is requested, but not yet implemented. remove when implemented
-        # do_radar_diagnostic = (
-        #     export_repository.associated("DBZ")
-        #     or export_repository.associated("DBZ_MAX")
-        #     or export_repository.associated("DBZ_1KM")
-        #     or export_repository.associated("DBZ_TOP")
-        #     or export_repository.associated("DBZ_M10C")
-        # )
-
-        # self._get_code().post_init(do_radar_diagnostic)
-
     def run(
         self,
         mapl_state: CVoidPointer,
