@@ -140,8 +140,9 @@ def saturation_specific_humidity(t, p, esx, use_dqsat_order=False):
     else:
         dd = 1.0 / (p - (1.0 - ESFAC) * qsat)
         qsat = ESFAC * qsat * dd
-        # Match the selected Fortran entry point's evaluation order. A few ULPs
-        # in this derivative can change a PDF equilibrium iteration's outcome.
+        # Porting NOTE: Fortran has two different versions of the same function
+        # which differ only in execution order/use of intermediate variables.
+        # Conditional added to allow users to use the desired order.
         if use_dqsat_order:
             dqsat = (ESFAC * DEGSUBS) * dq * p * (dd * dd)
         else:
