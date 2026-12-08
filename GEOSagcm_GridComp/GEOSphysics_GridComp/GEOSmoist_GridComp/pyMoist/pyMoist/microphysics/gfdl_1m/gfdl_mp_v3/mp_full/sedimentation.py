@@ -145,7 +145,9 @@ def compute_terminal_fall(
     with computation(FORWARD), interval(1, None):
         if precip_fall:
             if SEDFLAG == 1:
-                internal_condensate_modified = (internal_condensate + internal_condensate_modified[0, 0, -1] * internal_dd[0, 0, -1]) / (internal_dz + internal_dd)
+                internal_condensate_modified = (internal_condensate + internal_condensate_modified[0, 0, -1] * internal_dd[0, 0, -1]) / (  # type: ignore[index]
+                    internal_dz + internal_dd
+                )
 
     with computation(PARALLEL), interval(...):
         if precip_fall:

@@ -699,7 +699,7 @@ def hydrostatic_pdf(
             iteration_method_internal: IntFieldIJ = iteration_method
         else:
             # default value
-            iteration_method_internal: IntFieldIJ = 1
+            iteration_method_internal: IntFieldIJ = 1  # type: ignore[no-redef]
 
     with computation(PARALLEL), interval(...):
         inverse_convective_cloud_fraction = 0.0

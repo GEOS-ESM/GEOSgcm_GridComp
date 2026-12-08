@@ -29,7 +29,7 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
             "HYDROSTATIC": {},
             "DT": {},
         }
-        self.out_vars = {
+        self.out_vars: dict = {
             # GFDLMPV3NamelistConfig parameters
             "NTIMES": {},
             "NCONDS": {},
