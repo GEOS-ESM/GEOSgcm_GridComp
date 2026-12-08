@@ -3,7 +3,7 @@ build-backend = "setuptools.build_meta"
 requires = ["setuptools >= 80", "setuptools-scm>=8"]
 
 [project]
-authors = [{name = "NASA", email = "florian.g.deconinck@nasa.gov"}]
+authors = [{ name = "NASA", email = "florian.g.deconinck@nasa.gov" }]
 classifiers = [
   "Development Status :: 2 - Pre-Alpha",
   "Intended Audience :: Science/Research",
@@ -32,7 +32,7 @@ license-files = ["LICENSE.txt"]
 name = "pyMoist"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
-urls = {Repository = "https://github.com/GEOS-ESM/GEOSgcm_GridComp/GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/pyMoist"}
+urls = { Repository = "https://github.com/GEOS-ESM/GEOSgcm_GridComp/GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/pyMoist" }
 version = "2026.dev"
 
 [project.optional-dependencies]
