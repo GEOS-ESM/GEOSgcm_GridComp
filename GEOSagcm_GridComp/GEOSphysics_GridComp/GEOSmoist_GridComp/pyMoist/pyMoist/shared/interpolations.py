@@ -19,11 +19,11 @@ def cs_prof(
     near sharp peaks and dips to avoid introducing new extremes.
 
     Args:
-        center_values: Input values at layer centers.
-        layer_thickness: Positive thickness of each vertical layer.
-        edge_values: Output values at layer interfaces; also used as temporary
+        center_values (FloatField): Input values at layer centers.
+        layer_thickness (FloatField): Positive thickness of each vertical layer.
+        edge_values (FloatField): Output values at layer interfaces; also used as temporary
             storage while the reconstruction is calculated.
-        recurrence_coefficient: Temporary workspace for the reconstruction.
+        recurrence_coefficient (FloatField): Temporary workspace for the reconstruction.
     """
     with computation(FORWARD), interval(0, 1):
         grid_ratio = layer_thickness[0, 0, 1] / layer_thickness
@@ -85,17 +85,17 @@ def cs_interpolator(
     reconstructed_edges should first be calculated from center_values
     with cs_prof. For a target between two interfaces, this routine
     evaluates the smooth parabolic curve through that layer. If the target is
-    above or below the supplied profile, it uses the nearest endpoint value
+    above or below the supplied vertical range, it uses the nearest endpoint value
     instead. The returned value is never less than lower_bound.
 
     Args:
-        center_values: Input field values at layer centers.
-        reconstructed_edges: Values at the layer interfaces, typically from
+        center_values (FloatField): Input field values at layer centers.
+        reconstructed_edges (FloatField): Values at the layer interfaces, typically from
             :func:`cs_prof`.
-        edge_height: Height above the surface for each layer interface.
-        target_height: Height at which to estimate the field.
-        interpolated_value: Output field containing one value per column.
-        lower_bound: Minimum allowed output value.
+        edge_height (FloatField): Height above the surface for each layer interface.
+        target_height (Float): Height at which to estimate the field.
+        interpolated_value (FloatFieldIJ): Output field containing one value per column.
+        lower_bound (Float): Minimum allowed output value.
     """
     with computation(FORWARD), interval(0, 1):
         found: BoolFieldIJ = False

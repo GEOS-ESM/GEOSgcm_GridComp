@@ -10,24 +10,32 @@ from pyMoist.shared.constants import SIGMA_DX, SIGMA_EXP
 
 
 @function
-def air_density(PL: Float, TE: Float) -> Float:
-    """
-    Calculate air density [kg/m^3]
+def air_density(p: Float, t: Float) -> Float:
+    """Calculate air density from pressure and temperature.
 
-    Parameters:
-    PL (Float): Pressure level.
-    TE (Float): Temperature.
+    Args:
+        p (Float): Pressure in millibars.
+        t (Float): Temperature in kelvin.
 
     Returns:
-    Float: Calculated air density.
+        Air density.
     """
-    air_density = (100.0 * PL) / (MAPL_RGAS * TE)
+    air_density = (100.0 * p) / (MAPL_RGAS * t)
     return air_density
 
 
 @function
 def sigma(dx, custom_dx: Float = SIGMA_DX, custom_exp: Float = SIGMA_EXP) -> Float:
-    """Arakawa 2011 based sigma function"""
+    """Compute the Arakawa (2011) scale-dependence factor.
+
+    Args:
+        dx: Grid spacing used to evaluate the factor.
+        custom_dx (Float): Reference grid spacing.
+        custom_exp (Float): Exponent applied to the factor.
+
+    Returns:
+        Scale-dependence factor.
+    """
     sigma = (1.0 - 0.9839 * exp(-0.09835 * (dx / custom_dx))) ** custom_exp
 
     return sigma
@@ -35,6 +43,17 @@ def sigma(dx, custom_dx: Float = SIGMA_DX, custom_exp: Float = SIGMA_EXP) -> Flo
 
 @function
 def compute_estimated_inversion_strength_factor(estimated_inversion_strength) -> Float:
+    """Map estimated inversion strength to a bounded stability factor.
+
+    Values at or below zero map to zero; values at or above ten map to one,
+    with a quadratic transition between them.
+
+    Args:
+        estimated_inversion_strength: Estimated inversion strength.
+
+    Returns:
+        Stability factor between zero and one.
+    """
     if estimated_inversion_strength >= 10.0:
         # Very stable regime
         eis_factor = 1.0
@@ -56,15 +75,18 @@ def dissipative_kinetic_energy_heating(
     dv: FloatField,
     dt: FloatField,
 ):
-    """Dissapate kinetic energy into heat
+    """Convert kinetic-energy loss from wind tendencies into a heating tendency.
+
+    The column-integrated loss is distributed across levels in proportion to
+    wind-tendency magnitude and air mass.
 
     Args:
-        mass (FloatField)
-        u (FloatField)
-        v (FloatField)
-        du (FloatField)
-        dv (FloatField)
-        dt (FloatField)
+        mass (FloatField): Air mass represented by each level.
+        u (FloatField): Zonal wind before the tendency is applied.
+        v (FloatField): Meridional wind before the tendency is applied.
+        du (FloatField): Zonal-wind tendency.
+        dv (FloatField): Meridional-wind tendency.
+        dt (FloatField): Output heating tendency.
     """
     # since kinetic energy is being dissipated, add heating accordingly (from ECMWF)
     with computation(FORWARD), interval(0, 1):
@@ -91,13 +113,17 @@ def fill_negative_q(
     mass: FloatField,
     fill_dqdt: Bool,
 ):
-    """Fill negative values of a water species (mixing ratio)
+    """Remove negative water-species values while conserving column water when possible.
+
+    Negative values are set to zero, and the removed amount is redistributed
+    among positive levels in proportion to air mass. Optionally, the change in
+    ``q`` is recorded in ``dqdt``.
 
     Args:
-        q (FloatField): water species/mixing ratio
-        dqdt (FloatField): tendency do to fill - only written if fill_dqdt is True
-        mass (FloatField): mass of the air parcel
-        fill_dqdt (Bool): controls read/write of dqdt
+        q (FloatField): Water-species mixing ratio to adjust.
+        dqdt (FloatField): Output tendency, updated only when ``fill_dqdt`` is true.
+        mass (FloatField): Air mass used to weight the redistribution.
+        fill_dqdt (Bool): Whether to record the adjustment in ``dqdt``.
     """
     from __externals__ import DTIME
 

@@ -32,6 +32,38 @@ def radiation_coupling_scale_aware(
     snow: FloatField,
     vapor: FloatField,
 ):
+    """Prepare cloud, hydrometeor, and effective-radius fields for radiation.
+
+    Combines large-scale and anvil cloud fields, converts condensate to
+    in-cloud values where needed, clears fields in cloud-free conditions, and
+    diagnoses bounded effective radii.
+
+    Args:
+        t (FloatField): Air temperature.
+        p_mb (FloatField): Pressure.
+        cloud_particle_effective_radius_liquid (FloatField): Output effective radius for liquid droplets.
+        cloud_particle_effective_radius_ice (FloatField): Output effective radius for ice particles.
+        concentration_liquid (FloatField): Liquid-particle number concentration.
+        concentration_ice (FloatField): Ice-particle number concentration.
+        convection_fraction (FloatFieldIJ): Fraction associated with convection.
+        radiation_cloud_fraction (FloatField): Output cloud fraction supplied to radiation.
+        radiation_graupel (FloatField): Output in-cloud graupel mixing ratio.
+        radiation_ice (FloatField): Output in-cloud ice mixing ratio.
+        radiation_liquid (FloatField): Output in-cloud liquid mixing ratio.
+        radiation_rain (FloatField): Output in-cloud rain mixing ratio.
+        radiation_snow (FloatField): Output in-cloud snow mixing ratio.
+        radiation_vapor (FloatField): Output water-vapor mixing ratio supplied to radiation.
+        anvil_cloud_fraction (FloatField): Anvil cloud fraction.
+        anvil_ice (FloatField): Anvil ice mixing ratio.
+        anvil_liquid (FloatField): Anvil liquid mixing ratio.
+        large_scale_cloud_fraction (FloatField): Large-scale cloud fraction.
+        large_scale_ice (FloatField): Large-scale ice mixing ratio.
+        large_scale_liquid (FloatField): Large-scale liquid mixing ratio.
+        graupel (FloatField): Total graupel mixing ratio.
+        rain (FloatField): Total rain mixing ratio.
+        snow (FloatField): Total snow mixing ratio.
+        vapor (FloatField): Water-vapor mixing ratio.
+    """
     from __externals__ import FAC_RI, FAC_RL, ICE_RADII_PARAM, LIQ_RADII_PARAM, MAX_RI, MAX_RL, MIN_RI, MIN_RL
 
     with computation(PARALLEL), interval(...):

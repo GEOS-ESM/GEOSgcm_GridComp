@@ -92,29 +92,33 @@ def bergeron_partition(
     lqu: Float,
     needs_preexisting: Bool,
 ):
-    """Partition the new condensates. Follows Barahona et al. GMD. 2014
+    """Diagnose the fraction of a condensate change assigned to ice.
+
+    The partition accounts for vapor deposition onto existing ice and for the
+    relative evaporation rates of liquid and ice. The method follows Barahona
+    et al. (2014, GMD).
 
     Args:
-        DTIME (Float)
-        p_mb (Float)
-        t (Float)
-        vapor (Float)
-        large_scale_ice (Float)
-        large_scale_liquid (Float)
-        convective_ice (Float)
-        convective_liquid (Float)
-        concentration_ice (Float)
-        delta_condensate (Float)
-        convection_fraction (Float)
-        surface_type (Float)
-        ese (GlobalTable_saturation_tables)
-        esw (GlobalTable_saturation_tables)
-        frz (Float)
-        lqu (Float)
-        needs_preexisting (Bool)
+        DTIME (Float): Time step used to integrate the deposition rate.
+        p_mb (Float): Pressure in millibars.
+        t (Float): Temperature in kelvin.
+        vapor (Float): Water-vapor mixing ratio.
+        large_scale_ice (Float): Existing large-scale ice mixing ratio.
+        large_scale_liquid (Float): Existing large-scale liquid mixing ratio.
+        convective_ice (Float): Convective ice mixing ratio.
+        convective_liquid (Float): Convective liquid mixing ratio.
+        concentration_ice (Float): Ice-particle number concentration.
+        delta_condensate (Float): Change in total condensate diagnosed by the cloud closure.
+        convection_fraction (Float): Fraction of the grid cell associated with convection.
+        surface_type (Float): Surface category used by the ice-fraction calculation.
+        ese (GlobalTable_saturation_tables): Saturation table for ice.
+        esw (GlobalTable_saturation_tables): Saturation table for liquid water.
+        frz (Float): Lookup value for the ice saturation calculation.
+        lqu (Float): Lookup value for the liquid-water saturation calculation.
+        needs_preexisting (Bool): Whether ice deposition requires existing large-scale ice.
 
     Returns:
-        None
+        Fraction of the condensate change assigned to ice.
     """
 
     # NDSL can only have one return, this replicates the multi-return mechanics in the source Fortran
@@ -216,31 +220,35 @@ def bergeron_partition(
 
 @function
 def cloud_effective_radius_ice(
-    p: Float,
+    p_mb: Float,
     t: Float,
     ice_mixing_ratio: Float,
     ice_radii_param: Int = ICE_RADII_PARAM,
     ice_concentration: Float = 0.0,
     convection_fraction: Float = 0.0,
 ) -> Float:
-    """Calculate the effective radius of ice particles in clouds
+    """Calculate the effective radius of cloud ice.
+
+    The selected parameterization may use ice concentration and convection
+    fraction in addition to the thermodynamic state.
 
     Arguments:
-        p (in): pressure (millibars)
-        t (in): temperature (Kelvin)
-        ice_mixing_ratio (in): liquid mixing ratio (kg/kg)
-        ice_radii_param (in): ice radius parameter selection. Optional, defaults to ICE_RADII_PARAM constant
-        ice_concentration (in): ice number concentration (m^-3). Optional, defaults to 0.0 (ice_concentration not considered)
-        convection_fraction (in): fraction of convection (dimensionless), Optional, defaults to 0.0 (convection_fraction not considered)
+        p (Float): Pressure in millibars.
+        t (Float): Temperature in kelvin.
+        ice_mixing_ratio (Float): ice mixing ratio (kg/kg).
+        ice_radii_param (Int): ice radius parameter selection. Optional, defaults to ICE_RADII_PARAM constant
+        ice_concentration (Float): ice number concentration. Optional, defaults to 0.0 (ice_concentration not considered)
+        convection_fraction (Float): fraction of convection, Optional, defaults to 0.0 (convection_fraction not considered)
+
 
     Returns:
-        radius (Float): ice particle radius
+        Effective radius of cloud ice.
     """
     # Minimum ice number concentration to consider for number-based ice radius calculation
     min_ice_concentration = 1.0
 
     # air density (kg/m^3)
-    rho = air_density(p, t)
+    rho = air_density(p_mb, t)
     if ice_radii_param == 1:
         # Klaus/Wyser (1998); IWC is in g/m^3.
         ice_water_content = 1.0e3 * rho * ice_mixing_ratio  # air density [g/m3] * ice cloud mixing ratio [kg/kg]
@@ -293,27 +301,30 @@ def cloud_effective_radius_ice(
 
 @function
 def cloud_effective_radius_liquid(
-    pressure: Float,
-    temperature: Float,
+    p_mb: Float,
+    t: Float,
     liquid_mixing_ratio: Float,
     liquid_concentration: Float,
     liquid_radii_param: Int = LIQ_RADII_PARAM,
     convection_fraction: Float = 0.0,
 ) -> Float:
-    """Calculate the effective radius of liquid droplets in clouds
+    """Calculate the effective radius of cloud liquid droplets.
+
+    The selected parameterization may use liquid-particle concentration and
+    convection fraction in addition to the thermodynamic state.
 
     Arguments:
-        pressure (in): pressure (millibars)
-        temperature (in): temperature (Kelvin)
-        liquid_mixing_ratio (in): liquid mixing ratio (kg/kg)
-        liquid_radii_param (in): liquid radius parameter selection. Optional, defaults to LIQ_RADII_PARAM constant
-        liquid_concentration (in): liquid number concentration (m^-3). Optional, defaults to 0.0 (no mathematical effect)
-        convection_fraction (in): fraction of convection (dimensionless), Optional, defaults to 0.0 (no mathematical effect)
+        p (Float): Pressure in millibars.
+        t (Float): Temperature in kelvin.
+        liquid_mixing_ratio (Float): liquid mixing ratio (kg/kg).
+        liquid_radii_param (Int): liquid radius parameter selection. Optional, defaults to LIQ_RADII_PARAM constant
+        liquid_concentration (Float): liquid number concentration (m^-3). Optional, defaults to 0.0 (no mathematical effect)
+        convection_fraction (Float): fraction of convection (dimensionless), Optional, defaults to 0.0 (no mathematical effect)
 
     Returns:
-        radius (Float): liquid droplet radius
+        Effective radius of cloud liquid droplets.
     """
-    rho = air_density(pressure, temperature)
+    rho = air_density(p_mb, t)
     # liquid_concentration is supplied in m-3.
     # Legacy parameterizations below require number concentration in cm-3, hence the factor 1.e-6.
     nnx = max(liquid_concentration * 1.0e-6, 10.0)
@@ -366,6 +377,20 @@ def evaporate(
     concentration_liquid: FloatField,
     saturation_specific_humidity: FloatField,
 ):
+    """Evaporate cloud liquid when humidity falls below the critical value.
+
+    Args:
+        convection_fraction (FloatFieldIJ): Fraction of the grid cell associated with convection.
+        p_mb (FloatField): Pressure in millibars.
+        t (FloatField): Temperature in kelvin.
+        vapor (FloatField): Water-vapor mixing ratio.
+        rh_crit (FloatField): Critical relative humidity for evaporation.
+        liquid (FloatField): Cloud-liquid mixing ratio.
+        ice (FloatField): Cloud-ice mixing ratio.
+        cloud_fraction (FloatField): Cloud fraction affected by evaporation.
+        concentration_liquid (FloatField): Liquid-particle number concentration.
+        saturation_specific_humidity (FloatField): Saturation specific humidity over liquid.
+    """
     from __externals__ import CCW_EVAP_EFF, DTIME, LIQ_RADII_PARAM
 
     # EVAPORATION OF CLOUD WATER - DelGenio et al (1996, J. Clim., 9, 270-303) formulation (Eq.s 15-17)
@@ -414,12 +439,12 @@ def find_lcl_level(
     """
     Find the level of the lifted condensation level (LCL).
 
-    Arguments:
-        t (FloatField): (in) Atmospheric temperature (K)
-        p_mb (FloatField): (in) pressure (mb)
-        vapor (FloatField): (in) water vapor mixing radio (kg/kg)
-        esx (GlobalTable_saturation_tables): (in) saturation vapor pressure table, details unknown
-        lcl_level (IntFieldIJ): (out) LCL level
+    Args:
+        t (FloatField): temperature in kelvin.
+        p_mb (FloatField): Pressure in millibars.
+        vapor (FloatField): Water-vapor mixing-ratio.
+        esx (GlobalTable_saturation_tables): Saturation table using interpolated ice/water surface around 0C
+        lcl_level (IntFieldIJ): Identified LCL level
     """
     from __externals__ import k_end
 
@@ -452,15 +477,14 @@ def find_t_lcl(
     t: Float,
     rh: Float,
 ):
-    """
-    Computes the LCL temperature
+    """Estimate the lifted-condensation-level temperature.
 
     Arguments:
         t (Float): temperature at surface (K)
         rh (Float): relative humidity at surface
 
     Returns:
-        tlcl: LCL temperature
+        Estimated temperature at the lifted condensation level.
     """
     term1 = 1.0 / (t - 55.0)
     term2 = log(max(0.1, rh) / 100.0) / 2840.0
@@ -479,18 +503,21 @@ def fix_up_clouds(
     type_two_liquid: FloatField,
     type_two_cloud_fraction: FloatField,
 ):
-    """Fix up cloud variables to ensure physical consistency.
-    LID_LEVEL determines the level above which clouds are removed (note 0 = TOA). set to a number < 0 to disable
+    """Restore consistency among two cloud categories and the thermodynamic state.
+
+    Removes cloud condensate above the configured lid, or clears negligible
+    cloud fractions and condensate while returning water to vapor and adjusting
+    temperature.
 
     Args:
-        t (FloatField): temperature (Kelvin)
-        vapor (FloatField): water vapor mixing ratio
-        type_one_ice (FloatField): ice mixing ratio (type one, e.g. convective/large scale)
-        type_one_liquid (FloatField): liquid mixing ratio (type one, e.g. convective/large scale)
-        type_one_cloud_fraction (FloatField): cloud fraction (type one, e.g. convective/large scale)
-        type_two_ice (FloatField): ice mixing ratio (type two, e.g. convective/large scale)
-        type_two_liquid (FloatField): liquid mixing ratio (type two, e.g. convective/large scale)
-        type_two_cloud_fraction (FloatField): cloud fraction (type two, e.g. convective/large scale)
+        t (FloatField): Temperature.
+        vapor (FloatField): Water-vapor mixing ratio.
+        type_one_ice (FloatField): Ice mixing ratio for the first cloud category.
+        type_one_liquid (FloatField): Liquid mixing ratio for the first cloud category.
+        type_one_cloud_fraction (FloatField): Cloud fraction for the first cloud category.
+        type_two_ice (FloatField): Ice mixing ratio for the second cloud category.
+        type_two_liquid (FloatField): Liquid mixing ratio for the second cloud category.
+        type_two_cloud_fraction (FloatField): Cloud fraction for the second cloud category.
     """
     from __externals__ import LID_LEVEL
 
@@ -611,47 +638,49 @@ def hydrostatic_pdf(
 ):
     """Apply hydrostatic PDF cloud closure and thermodynamic adjustment.
 
-    The routine isolates the environmental portion of a grid box, diagnoses cloud fraction and condensate from the configured subgrid PDF,
-    iterates temperature and moisture to equilibrium, then updates resolved vapor, liquid water, ice, and temperature in place.
+    The routine isolates the environment from parameterized convection,
+    diagnoses cloud fraction and condensate from the selected subgrid
+    distribution, iterates temperature and moisture toward equilibrium, then
+    updates the cloud, vapor, and thermodynamic fields.
 
     Args:
-        convection_fraction (FloatFieldIJ)
-        surface_type (FloatFieldIJ)
-        p_mb (FloatField)
-        layer_height_above_surface (FloatField)
-        t (FloatField)
-        alpha (FloatField)
-        vapor (FloatField)
-        large_scale_cloud_fraction (FloatField)
-        large_scale_ice (FloatField)
-        large_scale_liquid (FloatField)
-        convective_cloud_fraction (FloatField)
-        convective_ice (FloatField)
-        convective_liquid (FloatField)
-        concentration_ice (FloatField)
-        concentration_liquid (FloatField)
-        liquid_water_static_energy_flux (FloatField)
-        liquid_water_static_energy_variance (FloatField)
-        liquid_water_static_energy_third_moment (FloatField)
-        total_water_flux (FloatField)
-        total_water_variance (FloatField)
-        total_water_third_moment (FloatField)
-        covariance_liquid_water_static_energy_and_total_water_specific_humidity (FloatField)
-        vertical_motion_variance (FloatField)
-        vertical_motion_third_moment (FloatField)
-        pdf_first_plume_fractional_area (FloatField)
-        hydrostatic_pdf_iterations (FloatField)
-        buoyancy_flux (FloatField)
-        liquid_water_flux (FloatField)
-        bergeron_needs_preexisting (Bool): option for bergeron partition; True will end the partitioning early
-        use_sc_ice (Bool): controls sub-grid ice supersaturation scaling
-        sc_ice (FloatField): sub-grid ice supersaturation numerical input field, only read when use_sc_ice is true
-        iteration_method (Int): controls execution method, set to -999 to use default
-        esx (GlobalTable_saturation_tables)
-        ese (GlobalTable_saturation_tables)
-        esw (GlobalTable_saturation_tables)
-        estfrz (Float)
-        estlqu (Float)
+        convection_fraction (FloatFieldIJ): Fraction associated with parameterized convection.
+        surface_type (FloatFieldIJ): Surface category used by phase partitioning.
+        p_mb (FloatField): Pressure in millibars.
+        layer_height_above_surface (FloatField): Height above the surface.
+        t (FloatField): Temperature in kelvin.
+        alpha (FloatField): Parameter controlling the subgrid distribution width.
+        vapor (FloatField): Water-vapor mixing ratio.
+        large_scale_cloud_fraction (FloatField): Large-scale cloud fraction, updated by the closure.
+        large_scale_ice (FloatField): Large-scale ice mixing ratio, updated by the closure.
+        large_scale_liquid (FloatField): Large-scale liquid mixing ratio, updated by the closure.
+        convective_cloud_fraction (FloatField): Convective cloud fraction.
+        convective_ice (FloatField): Convective ice mixing ratio.
+        convective_liquid (FloatField): Convective liquid mixing ratio.
+        concentration_ice (FloatField): Ice-particle number concentration.
+        concentration_liquid (FloatField): Liquid-particle number concentration.
+        liquid_water_static_energy_flux (FloatField): Flux used by the double-Gaussian closure.
+        liquid_water_static_energy_variance (FloatField): Variance used to construct the subgrid distribution.
+        liquid_water_static_energy_third_moment (FloatField): Third moment used to construct the subgrid distribution.
+        total_water_flux (FloatField): Total-water flux used by the double-Gaussian closure.
+        total_water_variance (FloatField): Total-water variance used to construct the subgrid distribution.
+        total_water_third_moment (FloatField): Total-water third moment used to construct the subgrid distribution.
+        covariance_liquid_water_static_energy_and_total_water_specific_humidity (FloatField): Covariance between liquid-water static energy and total water.
+        vertical_motion_variance (FloatField): Vertical-motion variance used to construct the subgrid distribution.
+        vertical_motion_third_moment (FloatField): Vertical-motion third moment used to construct the subgrid distribution.
+        pdf_first_plume_fractional_area (FloatField): Fractional area used by the first plume in the double-Gaussian distribution.
+        hydrostatic_pdf_iterations (FloatField): Output number of closure iterations.
+        buoyancy_flux (FloatField): Output buoyancy flux for the double-Gaussian closure.
+        liquid_water_flux (FloatField): Output liquid-water flux for the double-Gaussian closure.
+        bergeron_needs_preexisting (Bool): Whether ice deposition requires existing large-scale ice.
+        use_sc_ice (Bool): Whether to apply the subgrid ice-supersaturation adjustment.
+        sc_ice (FloatField): Supersaturation adjustment used when ``use_sc_ice`` is true.
+        iteration_method (Int): Selects the temperature iteration method; ``-999`` uses the default.
+        ese (GlobalTable_saturation_tables): Saturation table for ice.
+        esw (GlobalTable_saturation_tables): Saturation table for liquid water.
+        esx (GlobalTable_saturation_tables): Saturation table used by the cloud closure.
+        estfrz (Float): Lookup value for the ice saturation calculation.
+        estlqu (Float): Lookup value for the liquid-water saturation calculation.
     """
     from __externals__ import DTIME, PDFSHAPE, USE_BERGERON
 
@@ -903,12 +932,12 @@ def ice_fraction(
     """Determine the ice/liquid fraction.
 
     Args:
-        t (Float): temperature (Kelvin)
-        convection_fraction (Float): convection fraction within the column
-        surface_type (Float): surface type
+        t (Float): Temperature in kelvin.
+        convection_fraction (Float): Fraction of the grid cell associated with convection.
+        surface_type (Float): Surface category used by the selected parameterization.
 
     Returns:
-        ice_fraction (Float): ice fraction
+        Fraction of condensate assigned to ice.
     """
     # save an integer copy of surface type for comparisons
     surface_type_int = int(round_away_from_zero(surface_type))
@@ -1029,14 +1058,17 @@ def melt_freeze(
     liquid: FloatField,
     ice: FloatField,
 ):
-    """_summary_
+    """Convert cloud liquid to ice or ice to liquid according to temperature.
+
+    The phase change is limited by the available condensate and the latent-heat
+    adjustment needed to keep temperature on the appropriate side of freezing.
 
     Args:
-        convection_fraction (FloatFieldIJ): _description_
-        surface_type (FloatFieldIJ): _description_
-        t (FloatField): _description_
-        liquid (FloatField): _description_
-        ice (FloatField): _description_
+        convection_fraction (FloatFieldIJ): Fraction of the grid cell associated with convection.
+        surface_type (FloatFieldIJ): Surface category used to diagnose the ice fraction.
+        t (FloatField): Temperature in kelvin, updated for latent heating or cooling.
+        liquid (FloatField): Cloud-liquid mixing ratio, updated by phase change.
+        ice (FloatField): Cloud-ice mixing ratio, updated by phase change.
     """
 
     from __externals__ import DTIME
@@ -1114,26 +1146,26 @@ def partition_double_gaussian_2(
     qsat: float32,
     dqsat: float32,
 ):
-    """Partition condensate using the double gaussian PDF. All parameters (input and output) andinternals are expected to be 32 bit precision.
+    """Diagnose condensate, cloud fraction, and liquid-water flux from a double-Gaussian distribution.
 
     Args:
-        exner (float32)
-        a (float32)
-        beta (float32)
-        rtqt (float32)
-        t1pert (float32)
-        t2pert (float32)
-        sigt1 (float32)
-        sigt2 (float32)
-        qtbar (float32)
-        qt1 (float32)
-        qt2 (float32)
-        sigqt1 (float32)
-        sigqt2 (float32)
-        w1 (float32)
-        w2 (float32)
-        qsat (float32)
-        dqsat (float32)
+        exner (float32): Exner function.
+        a (float32): Area weight used to combine the two plume distributions.
+        beta (float32): Thermodynamic coefficient for the saturation adjustment.
+        rtqt (float32): Correlation between temperature and total-water perturbations.
+        t1pert (float32): Temperature perturbation for the first plume.
+        t2pert (float32): Temperature perturbation for the second plume.
+        sigt1 (float32): Temperature spread for the first plume.
+        sigt2 (float32): Temperature spread for the second plume.
+        qtbar (float32): Mean total-water mixing ratio.
+        qt1 (float32): Total-water perturbation for the first plume.
+        qt2 (float32): Total-water perturbation for the second plume.
+        sigqt1 (float32): Total-water spread for the first plume.
+        sigqt2 (float32): Total-water spread for the second plume.
+        w1 (float32): Vertical velocity associated with the first plume.
+        w2 (float32): Vertical velocity associated with the second plume.
+        qsat (float32): Saturation specific humidity.
+        dqsat (float32): Temperature sensitivity of saturation specific humidity.
 
     Returns:
         condensate (float32): cloud water content
@@ -1200,24 +1232,24 @@ def partition_double_gaussian_2(
 @function
 def pdfcondensate(
     pdfshape: Int,
-    qtmean: Float,
+    total_water_mean: Float,
     sigmaqt1: Float,
     sigmaqt2: Float,
     qstar: Float,
 ):
-    """Quantify new condensate
+    """Compute mean condensate implied by a selected subgrid distribution.
 
     Args:
-        pdfshape (Int)
-        qtmean (Float)
-        sigmaqt1 (Float)
-        sigmaqt2 (Float)
-        qstar (Float)
+        pdfshape (Int): Selector for the subgrid distribution.
+        total_water_mean (Float): Mean total-water mixing ratio.
+        sigmaqt1 (Float): First distribution width.
+        sigmaqt2 (Float): Second distribution width.
+        qstar (Float): Saturation threshold used to determine condensate.
 
     Returns:
-        Float: condensate
+        Mean condensate.
     """
-    qtmean_64: float64 = qtmean
+    qtmean_64: float64 = total_water_mean
     sigmaqt1_64: float64 = sigmaqt1
     sigmaqt2_64: float64 = sigmaqt2
     qstar_64: float64 = qstar
@@ -1261,33 +1293,33 @@ def pdfcondensate(
 @function
 def pdffrac(
     pdfshape: Int,
-    qtmean: Float,
+    total_water_mean: Float,
     sigmaqt1: Float,
     sigmaqt2: Float,
     qstar: Float,
 ):
-    """Determine cloud fraction
+    """Compute cloud fraction implied by a selected subgrid distribution.
 
     Args:
-        pdfshape (Int)
-        qtmean (Float)
-        sigmaqt1 (Float)
-        sigmaqt2 (Float)
-        qstar (Float)
+        pdfshape (Int): Selector for the subgrid distribution.
+        total_water_mean (Float): Mean total-water mixing ratio.
+        sigmaqt1 (Float): First distribution width.
+        sigmaqt2 (Float): Second distribution width.
+        qstar (Float): Saturation threshold used to determine cloud.
 
     Returns:
-        Float: cloud_fraction
+        Fraction of the distribution above the saturation threshold.
     """
     if pdfshape == 1:
-        if (qtmean + sigmaqt1) < qstar:
+        if (total_water_mean + sigmaqt1) < qstar:
             cloud_fraction = 0.0
         else:
             if sigmaqt1 > 0.0:
-                cloud_fraction = min(qtmean + sigmaqt1 - qstar, 2.0 * sigmaqt1) / (2.0 * sigmaqt1)
+                cloud_fraction = min(total_water_mean + sigmaqt1 - qstar, 2.0 * sigmaqt1) / (2.0 * sigmaqt1)
             else:
                 cloud_fraction = 1.0
     elif pdfshape == 2:
-        qtmode = qtmean + (sigmaqt1 - sigmaqt2) / 3.0
+        qtmode = total_water_mean + (sigmaqt1 - sigmaqt2) / 3.0
         qtmin = max(qtmode - sigmaqt1, 0.0)
         qtmax = qtmode + sigmaqt2
         if qtmax <= qstar:
@@ -1316,14 +1348,14 @@ def precalculate_double_gaussian_pdf(
     """Calculate double Gaussian PDF parameters. All parameters (input and output) and internals are expected to be 32 bit precision.
 
     Args:
-        a (float32)
-        tbar (float32)
-        t2bar (float32)
-        t3bar (float32)
-        qt2bar (float32)
-        qt3bar (float32)
-        w2bar (float32)
-        w3bar (float32)
+        a (float32): Fractional area assigned to the first plume.
+        tbar (float32): Mean temperature.
+        t2bar (float32): Temperature variance.
+        t3bar (float32): Temperature third moment.
+        qt2bar (float32): Total-water variance.
+        qt3bar (float32): Total-water third moment.
+        w2bar (float32): Vertical-motion variance.
+        w3bar (float32): Vertical-motion third moment.
 
     Returns:
         beta, rwqt, rwth, rtqt, t1, t2, sigt1, sigt2, qt1, qt2, sigqt1, sigqt2, w1, w2, sigw1, sigw2
@@ -1415,20 +1447,27 @@ def redistribute_clouds_function(
     t: Float,
     vapor: Float,
 ):
-    """Ensure physical values for all in-cloud quantities.
+    """Redistribute updated cloud condensate between two cloud categories.
+
+    Preserves the convective share during growth, redistributes losses
+    proportionally, and returns condensate to vapor if a cloud category becomes
+    empty.
 
     Args:
-        cloud_fraction (Float)
-        convective_cloud_fraction (Float)
-        convective_ice (Float)
-        convective_liquid (Float)
-        ice (Float)
-        large_scale_cloud_fraction (Float)
-        large_scale_ice (Float)
-        large_scale_liquid (Float)
-        liquid (Float)
-        t (Float)
-        vapor (Float)
+        cloud_fraction (Float): Updated total cloud fraction.
+        convective_cloud_fraction (Float): Convective cloud fraction.
+        convective_ice (Float): Convective ice mixing ratio.
+        convective_liquid (Float): Convective liquid mixing ratio.
+        ice (Float): Updated total ice mixing ratio.
+        large_scale_cloud_fraction (Float): Large-scale cloud fraction.
+        large_scale_ice (Float): Large-scale ice mixing ratio.
+        large_scale_liquid (Float): Large-scale liquid mixing ratio.
+        liquid (Float): Updated total liquid mixing ratio.
+        t (Float): Temperature, adjusted if condensate is returned to vapor.
+        vapor (Float): Water-vapor mixing ratio, adjusted if condensate is returned.
+
+    Returns:
+        Updated cloud fractions, condensate, temperature, and vapor in argument order.
     """
     # internal parameter
     epsilon = 1.0e-15
@@ -1532,6 +1571,23 @@ def sublimate(
     saturation_specific_humidity: FloatField,
     concentration_ice: FloatField,
 ):
+    """Sublimate cloud ice when humidity falls below the critical value.
+
+    Updates vapor, ice, temperature, and cloud fraction to account for the
+    sublimated condensate.
+
+    Args:
+        convection_fraction (FloatFieldIJ): Fraction of the grid cell associated with convection.
+        p_mb (FloatField): Pressure in millibars.
+        t (FloatField): Temperature in kelvin.
+        vapor (FloatField): Water-vapor mixing ratio.
+        rh_crit (FloatField): Critical relative humidity for sublimation.
+        liquid (FloatField): Cloud-liquid mixing ratio.
+        ice (FloatField): Cloud-ice mixing ratio.
+        cloud_fraction (FloatField): Cloud fraction affected by sublimation.
+        saturation_specific_humidity (FloatField): Saturation specific humidity over ice.
+        concentration_ice (FloatField): Ice-particle number concentration.
+    """
     from __externals__ import CCI_EVAP_EFF, DTIME, ICE_RADII_PARAM
 
     # SUBLIMATION OF CLOUD WATER - DelGenio et al (1996, J. Clim., 9, 270-303) formulation (Eq.s 15-17)
