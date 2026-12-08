@@ -1,10 +1,10 @@
 site_name: pyMoist Documentation
 exclude_docs: |
-  /microphysics/GFDL_1M/driver/
-  /microphysics/GFDL_1M/PhaseChange/
-  /microphysics/GFDL_1M/finalize.md
-  /microphysics/GFDL_1M/radiation_coupling.md
-  /microphysics/GFDL_1M/shared_stencils.md
+  /microphysics/gfdl_1m/driver/
+  /microphysics/gfdl_1m/PhaseChange/
+  /microphysics/gfdl_1m/finalize.md
+  /microphysics/gfdl_1m/radiation_coupling.md
+  /microphysics/gfdl_1m/shared_stencils.md
   /shared/gt4py_workarounds.md
   /shared/numerical_recipes.md
 theme:
@@ -84,11 +84,11 @@ nav:
       - "saturation_specific_humidity_functions": saturation_tables/saturation_specific_humidity_functions.md
       - "types": saturation_tables/types.md
   - GFDL One Moment Microphysics (GFDL_1M):
-      - "config": microphysics/GFDL_1M/config.md
-      - "GFDL_1M": microphysics/GFDL_1M/GFDL_1M.md
-      - "locals": microphysics/GFDL_1M/locals.md
-      - "setup": microphysics/GFDL_1M/setup.md
-      - "state": microphysics/GFDL_1M/state.md
+      - "config": microphysics/gfdl_1m/config.md
+      - "GFDL_1M": microphysics/gfdl_1m/gfdl_1m.md
+      - "locals": microphysics/gfdl_1m/locals.md
+      - "setup": microphysics/gfdl_1m/setup.md
+      - "state": microphysics/gfdl_1m/state.md
   - University of Washington Shallow Convection (UW):
       - "compute_uwshcu": convection/UW/compute_uwshcu.md
       - "config": convection/UW/config.md
