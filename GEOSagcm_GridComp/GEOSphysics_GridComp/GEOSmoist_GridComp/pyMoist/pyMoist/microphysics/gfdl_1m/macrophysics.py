@@ -27,10 +27,10 @@ def compute_macrophysics_factors(
     Args:
         estimated_inversion_strength (FloatFieldIJ)
         surface_type (IntFieldIJ)
-        layer_height_above_surface (FloatField)
-        boundary_layer_level_for_uw_shallow_conv (FloatFieldIJ)
-        min_rh_crit (FloatFieldIJ)
-        turn_rh_crit (FloatFieldIJ)
+        layer_height_above_surface (FloatField): Input field for height above the surface.
+        boundary_layer_level_for_uw_shallow_conv (FloatFieldIJ): Input field for UW shallow-convection boundary-layer level.
+        min_rh_crit (FloatFieldIJ): Output field for minimum critical relative humidity.
+        turn_rh_crit (FloatFieldIJ): Output field for critical-relative-humidity transition height.
     """
     from __externals__ import MIN_RH_STABLE, MIN_RH_UNSTABLE, TURNRHCRIT_SFC
 
@@ -58,14 +58,13 @@ def compute_critical_relative_humidity(
     """Compute the critical relative humidity based on area, pressure, and threshold values.
 
     Args:
-        area (FloatFieldIJ)
-        p_mb (FloatField)
-        p_interface_mb (FloatField)
-        min_rh_crit (FloatFieldIJ)
-        turn_rh_crit (FloatFieldIJ)
-        rh_crit (FloatField)
-        alpha (FloatField)
-        one_minus_alpha (FloatField)
+        area (FloatFieldIJ): Input field for horizontal grid-cell area.
+        layer_height_above_surface (FloatField): Input field for height above the surface.
+        min_rh_crit (FloatFieldIJ): Input field for minimum critical relative humidity.
+        turn_rh_crit (FloatFieldIJ): Input field for critical-relative-humidity transition height.
+        rh_crit (FloatField): Output field for critical relative humidity.
+        alpha (FloatField): Output field for subgrid distribution parameter.
+        one_minus_alpha (FloatField): Output field for complement of the subgrid distribution parameter.
     """
     from __externals__ import MAX_RH_CRIT, MIN_RH_CRIT, TURNRHCRIT_TOP
 
@@ -93,6 +92,16 @@ def compute_critical_relative_humidity(
 
 
 def relative_humidity_after_pdf(t: FloatField, p_mb: FloatField, vapor: FloatField, esx: GlobalTable_saturation_tables, rh: FloatField):
+    """Diagnose relative humidity from vapor mixing ratio and saturation specific humidity.
+
+    Args:
+        t (FloatField): Input field for air temperature.
+        p_mb (FloatField): Input field for pressure in millibars.
+        vapor (FloatField): Input field for water-vapor mixing ratio.
+        esx (GlobalTable_saturation_tables)
+        rh (FloatField): Output field for relative humidity.
+    """
+
     with computation(PARALLEL), interval(...):
         qsat, dqsat = saturation_specific_humidity(t, p_mb * 100.0, esx)
         rh = vapor / qsat
@@ -113,6 +122,8 @@ def update_output_by_dt(input: FloatField, output: FloatField):
 
 @dataclasses.dataclass
 class GFDL1MMacrophysicsLocals(LocalState):
+    """Temporary fields for relative humidity profiles and the macrophysical cloud calculations."""
+
     min_rh_crit: Local = dataclasses.field(
         metadata={
             "name": "min_rh_crit",
@@ -172,12 +183,11 @@ class GFDL1MMacrophysicsLocals(LocalState):
 
 
 class GFDL1MMacrophysics(NDSLRuntime):
-    """GFDL 1M Macrophysics
+    """Apply macrophysical cloud and phase-change processes to GFDL 1M state.
 
-    This class implements the macrophysics component of the GFDL 1M scheme. It includes a hydrostatic PDF solver,
-    critical relative humidity calculations, and phase change evaluations.
-
-    NDSL integration: Kropiewnicki September 2026
+    Computes critical-relative-humidity fields, evolves cloud fraction and
+    condensate with the hydrostatic PDF, applies configured evaporation,
+    sublimation, and melt/freeze processes, and records macrophysics tendencies.
     """
 
     def __init__(

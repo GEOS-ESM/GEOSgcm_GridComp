@@ -7,6 +7,8 @@ from ndsl.dsl.typing import Float
 
 @dataclasses.dataclass
 class GFDL1MState(State):
+    """Model inputs, hydrometeor state, tendencies, and diagnostics used by GFDL 1M."""
+
     area: Quantity = dataclasses.field(
         metadata={
             "name": "area",
@@ -282,6 +284,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class VerticalMotion:
+        """Vertical velocity, variance, and third moment."""
+
         velocity: Quantity = dataclasses.field(
             metadata={
                 "name": "velocity",
@@ -309,6 +313,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class MixingRatio:
+        """Water-vapor and hydrometeor mixing ratios, separated by cloud regime where needed."""
+
         vapor: Quantity = dataclasses.field(
             metadata={
                 "name": "vapor",
@@ -376,6 +382,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class CloudFraction:
+        """Large-scale and convective cloud fractions."""
+
         large_scale: Quantity = dataclasses.field(
             metadata={
                 "name": "large_scale_cloud_fraction",
@@ -395,6 +403,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class Concentration:
+        """Cloud-droplet and ice-crystal number concentrations."""
+
         liquid: Quantity = dataclasses.field(
             metadata={
                 "name": "liquid",
@@ -484,6 +494,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class RadiationField:
+        """Combined cloud and hydrometeor fields prepared for radiation coupling."""
+
         cloud_fraction: Quantity = dataclasses.field(
             metadata={
                 "name": "cloud_fraction",
@@ -543,6 +555,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class CloudParticleEffectiveRadius:
+        """Effective radii of cloud ice and liquid droplets."""
+
         ice: Quantity = dataclasses.field(
             metadata={
                 "name": "ice",
@@ -562,6 +576,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class PrecipitationAtSurface:
+        """Surface precipitation rates, including species and convective/anvil partitions."""
+
         water: Quantity = dataclasses.field(
             metadata={
                 "name": "water",
@@ -653,6 +669,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class NonAnvilLargeScale:
+        """Grid-scale precipitation, evaporation, sublimation, and interface fluxes outside anvils."""
+
         precip: Quantity = dataclasses.field(
             metadata={
                 "name": "precip",
@@ -728,6 +746,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class Anvil:
+        """Liquid and ice precipitation fluxes attributed to convective anvils."""
+
         liquid_precip_flux: Quantity = dataclasses.field(
             metadata={
                 "name": "liquid_precip_flux",
@@ -747,6 +767,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class Tendencies:
+        """Macrophysical and microphysical tendencies for water species, clouds, winds, and temperature."""
+
         dcloud_fraction_dt_macro: Quantity = dataclasses.field(
             metadata={
                 "name": "dcloud_fraction_dt_macro",
@@ -918,6 +940,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class Radar:
+        """Radar reflectivity and echo-top diagnostics, including GFDL-specific outputs."""
+
         height_echo_top: Quantity | None = dataclasses.field(
             metadata={
                 "name": "height_echo_top",
@@ -1024,6 +1048,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class MassFraction:
+        """Suspended precipitation-species mass fractions exported for coupling."""
+
         suspended_graupel: Quantity | None = dataclasses.field(
             metadata={
                 "name": "suspended_graupel",
@@ -1051,6 +1077,8 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class FallSpeed:
+        """Terminal fall speeds for ice, rain, snow, and graupel."""
+
         graupel: Quantity = dataclasses.field(
             metadata={
                 "name": "graupel",
@@ -1086,6 +1114,7 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class FillNegativeTendencyCloudMacro:
+        """Optional tendency outputs for negative-value corrections during macrophysics."""
 
         graupel: Quantity | None = dataclasses.field(
             metadata={
@@ -1154,6 +1183,7 @@ class GFDL1MState(State):
 
     @dataclasses.dataclass
     class FillNegativeTendencyCloudMicro:
+        """Optional tendency outputs for negative-value corrections during microphysics."""
 
         graupel: Quantity | None = dataclasses.field(
             metadata={

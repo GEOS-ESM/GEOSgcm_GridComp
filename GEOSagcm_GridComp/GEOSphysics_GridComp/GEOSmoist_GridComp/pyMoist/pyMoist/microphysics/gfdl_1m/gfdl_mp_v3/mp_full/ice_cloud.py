@@ -57,6 +57,35 @@ def p_graupel_accretion_to_cloud_water_and_rain(
     ACC: GFDLMPV3TableL20,
     ACCO: GFDLMPV3TableL3xL10,
 ):
+    """Transfer cloud water and rain to graupel through the configured accretion relationships.
+
+    Args:
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
+        cloud_fraction (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
+        total_energy (FloatField64)
+        terminal_velocity_graupel (FloatField)
+        terminal_velocity_liquid (FloatField)
+        terminal_velocity_rain (FloatField)
+        mpprg (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
+        ACC (GFDLMPV3TableL20)
+        ACCO (GFDLMPV3TableL3xL10)
+    """
+
     from __externals__ import (
         BLING,
         BLINH,
@@ -215,16 +244,16 @@ def p_graupel_accretion_to_ice(
     """graupel accretion with cloud ice, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
         terminal_velocity_graupel (FloatField)
         terminal_velocity_ice (FloatField)
@@ -314,15 +343,15 @@ def p_graupel_accretion_to_snow(
     """graupel accretion with snow, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
         terminal_velocity_graupel (FloatField)
         terminal_velocity_snow (FloatField)
@@ -402,32 +431,33 @@ def p_graupel_melt(
     """graupel melting (includes graupel accretion with cloud water and rain) to form rain Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Input/output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Input/output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         terminal_velocity_graupel (FloatField)
         terminal_velocity_liquid (FloatField)
         terminal_velocity_rain (FloatField)
-        mppmg (FloatField)
-        one_minus_sigma (FloatFieldIJ)
+        mppmg (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
         ACC (GFDLMPV3TableL20)
         ACCO (GFDLMPV3TableL3xL10)
         CGMLT (GFDLMPV3TableL4)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
 
     from __externals__ import (
@@ -615,26 +645,26 @@ def p_ice_melt_freeze(
     and cloud water homogeneous freezing to form cloud ice and snow, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppfw (FloatFieldIJ)
         mppmi (FloatFieldIJ)
-        one_minus_sigma (FloatFieldIJ)
-        convection_fraction (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
+        convection_fraction (FloatFieldIJ): Input field for convective fraction.
         surface_type (FloatFieldIJ)
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DT, IN_CLOUD_ICE, LI00, LI20, LV00, PSAUT_QI_CRT, QL_MLT, T_WFR, TAU_FREZ, TAU_IMLT
@@ -775,19 +805,19 @@ def p_ice_to_snow_autoconversion(
     """cloud ice to snow autoconversion, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        dice (FloatField)
+        dice (FloatField): Input field for tendency of cloud-ice mixing ratio.
         mppas (FloatFieldIJ)
-        one_minus_sigma (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
     """
     from __externals__ import CONV_FACTOR, DT, IN_CLOUD_ICE, PSAUT_QI_CRT, TAU_I2S
 
@@ -894,16 +924,16 @@ def p_snow_accretion_to_ice(
     """snow accretion with cloud ice, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
         terminal_velocity_ice (FloatField)
         terminal_velocity_snow (FloatField)
@@ -990,25 +1020,25 @@ def p_snow_accretion_to_rain_and_graupel(
     """now accretion with rain and rain freezing to form graupel, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         terminal_velocity_rain (FloatField)
         terminal_velocity_snow (FloatField)
-        mppfr (FloatFieldIJ)
+        mppfr (FloatFieldIJ): Input/output field for graupel correction accumulator.
         mpprs (FloatFieldIJ)
         ACC (GFDLMPV3TableL20)
         ACCO (GFDLMPV3TableL3xL10)
@@ -1116,22 +1146,22 @@ def p_snow_melt(
     """snow melting (includes snow accretion with cloud water and rain) to form cloud water and rain Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Input/output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Input/output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         terminal_velocity_liquid (FloatField)
         terminal_velocity_rain (FloatField)
@@ -1140,9 +1170,8 @@ def p_snow_melt(
         ACC (GFDLMPV3TableL20)
         ACCO (GFDLMPV3TableL3xL10)
         CSMLT (GFDLMPV3TableL4)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
-
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import (
         BLINS,
@@ -1301,15 +1330,15 @@ def p_snow_to_graupel_autoconversion(
     """snow to graupel autoconversion, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
         mppag (FloatFieldIJ)
     """
@@ -1347,6 +1376,8 @@ def p_snow_to_graupel_autoconversion(
 
 @dataclasses.dataclass
 class IceCloudLocals(LocalState):
+    """Intermediate fields for ice-cloud deposition, sublimation, accretion, and phase changes."""
+
     cvm: Local = dataclasses.field(
         metadata={
             "name": "cvm",
@@ -1422,6 +1453,8 @@ class IceCloudLocals(LocalState):
 
 
 class IceCloud(NDSLRuntime):
+    """Apply MP3 ice-cloud processes, including deposition, sublimation, and hydrometeor interactions."""
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

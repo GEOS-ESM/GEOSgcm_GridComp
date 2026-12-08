@@ -16,7 +16,15 @@ def accretion_2d(
     blin: Float,
     mu: Float,
 ):
-    """accretion function, Lin et al. (1983)"""
+    """accretion function, Lin et al. (1983)
+
+    Args:
+        condensate_x_density (Float): Input value for the product of hydrometeor condensate amount and air density.
+        density_factor (Float): Input value for air-density correction factor.
+        c (Float): Input value for the accretion coefficient.
+        blin (Float): Input value for fall-speed exponent.
+        mu (Float): Input value for particle-size distribution shape parameter.
+    """
     return density_factor * c * exp((2 + mu + blin) / (mu + 3) * log(6 * condensate_x_density))
 
 
@@ -34,7 +42,21 @@ def accretion_3d(
     acco_column: Int,
     VDIFFFLAG: Int,
 ):
-    """accretion function, Lin et al. (1983)"""
+    """accretion function, Lin et al. (1983)
+
+    Args:
+        v1 (Float): Input value for the terminal velocity of the first hydrometeor species.
+        v2 (Float): Input value for the terminal velocity of the second hydrometeor species.
+        condensate_1 (Float): Input value for the condensate amount of the first hydrometeor species.
+        condensate_2 (Float): Input value for the condensate amount of the second hydrometeor species.
+        density (Float): Input value for air density.
+        c (Float): Input value for the accretion coefficient.
+        acc1 (Float): Input value for the accretion exponent of the first hydrometeor species.
+        acc2 (Float): Input value for the accretion exponent of the second hydrometeor species.
+        acco (GFDLMPV3TableL3xL10): Input value for the accretion lookup table.
+        acco_column (Int): Input value for the column index in the accretion lookup table.
+        VDIFFFLAG (Int): Input value for the terminal-velocity difference calculation flag.
+    """
 
     t1 = exp(1.0 / (acc1 + 3) * log(6 * condensate_1 * density))
     t2 = exp(1.0 / (acc2 + 3) * log(6 * condensate_2 * density))
@@ -65,6 +87,16 @@ def calc_effective_diameter(
     eda: Float64,
     edb: Float64,
 ):
+    """Calculate mass-weighted effective diameter from condensate and particle-distribution parameters.
+
+    Args:
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        eda (Float64): Input value for effective-diameter numerator coefficient.
+        edb (Float64): Input value for effective-diameter denominator coefficient.
+    """
+
     return eda / edb * exp(1.0 / (mu + 3) * log(6 * density * condensate))
 
 
@@ -77,6 +109,17 @@ def calc_mass_weighted_terminal_velocity(
     tvb: Float64,
     blin: Float,
 ):
+    """Calculate mass-weighted terminal velocity from condensate and fall-speed parameters.
+
+    Args:
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        tva (Float64): Input value for terminal-velocity numerator coefficient.
+        tvb (Float64): Input value for terminal-velocity denominator coefficient.
+        blin (Float): Input value for fall-speed exponent.
+    """
+
     return tva / tvb * exp(blin / (mu + 3) * log(6 * density * condensate))
 
 
@@ -103,13 +146,13 @@ def calc_mhc_lhc(
     """Calculate moist heat capacities and latent heat coefficients at 0 C - function form
 
     Args:
-        t (Float64)
-        vapor (Float)
-        ice (Float)
-        liquid (Float)
-        graupel (Float)
-        rain (Float)
-        snow (Float)
+        t (Float64): Input value for air temperature.
+        vapor (Float): Input value for water-vapor mixing ratio.
+        ice (Float): Input value for cloud-ice mixing ratio.
+        liquid (Float): Input value for cloud-liquid mixing ratio.
+        graupel (Float): Input value for graupel mixing ratio.
+        rain (Float): Input value for rain mixing ratio.
+        snow (Float): Input value for snow mixing ratio.
         C1_VAP (Float64)
         C1_LIQ (Float64)
         C1_ICE (Float64)
@@ -124,7 +167,7 @@ def calc_mhc_lhc(
         total_liquid (Float): total liquid water content (liquid + rain)
         total_solid (Float): total solid water content (ice + snow + graupel)
         cvm (Float64): moist heat capacity
-        total_energy (Float64): total energy
+        total_energy (Float64)
         lcpk (Float64): latent heat coefficient for liquid
         icpk (Float64): latent heat coefficient for ice
         tcpk (Float64): combined ice + vapor latent heat coefficient
@@ -166,21 +209,21 @@ def calc_mhc_lhc_wrapper(
     """Calculate moist heat capacities and latent heat coefficients at 0 C - stencil form
 
     Args:
-        t (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        vapor (FloatField): Input field for water-vapor mixing ratio.
+        ice (FloatField): Input field for cloud-ice mixing ratio.
+        liquid (FloatField): Input field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input field for graupel mixing ratio.
+        rain (FloatField): Input field for rain mixing ratio.
+        snow (FloatField): Input field for snow mixing ratio.
         total_liquid (FloatField)
         total_solid (FloatField)
-        cvm (FloatField)
-        total_energy (FloatField)
-        lcpk (FloatField)
-        icpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        total_energy (FloatField64)
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        icpk (FloatField): Output field for ice latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, D1_ICE, D1_VAP, LI00, LI20, LV00, T_WFR
 
@@ -213,6 +256,16 @@ def calc_optical_extinction(
     oea: Float64,
     oeb: Float64,
 ):
+    """Calculate the optical-extinction moment for a hydrometeor size distribution.
+
+    Args:
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        oea (Float64): Input value for optical-extinction numerator coefficient.
+        oeb (Float64): Input value for optical-extinction denominator coefficient.
+    """
+
     return oea / oeb * exp((mu + 2) / (mu + 3) * log(6 * density * condensate))
 
 
@@ -224,6 +277,16 @@ def calc_particle_concentration(
     pca: Float64,
     pcb: Float64,
 ):
+    """Calculate particle number concentration from condensate and distribution parameters.
+
+    Args:
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        pca (Float64): Input value for particle-concentration numerator coefficient.
+        pcb (Float64): Input value for particle-concentration denominator coefficient.
+    """
+
     return pca / pcb * exp(mu / (mu + 3) * log(6 * density * condensate))
 
 
@@ -235,6 +298,16 @@ def calc_reflectivity_factor(
     rra: Float64,
     rrb: Float64,
 ):
+    """Calculate the radar-reflectivity moment for a hydrometeor size distribution.
+
+    Args:
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        rra (Float64): Input value for reflectivity numerator coefficient.
+        rrb (Float64): Input value for reflectivity denominator coefficient.
+    """
+
     return rra / rrb * exp((mu + 6) / (mu + 3) * log(6 * density * condensate))
 
 
@@ -248,8 +321,8 @@ def linear_prof(
 
     Args:
         precipitate (FloatField)
-        dm (FloatField)
-        h_var (FloatField)
+        dm (FloatField): Output field for tendency of m.
+        h_var (FloatField): Input field for horizontal moisture variance.
     """
     from __externals__ import Z_SLOPE
 
@@ -287,19 +360,50 @@ def linear_prof(
 
 @function
 def moist_heat_capacity_3(vapor: Float, total_liquid: Float, total_solid: Float, C1_VAP: Float64, C1_LIQ: Float64, C1_ICE: Float64):
-    """moist heat capacity, three input variables"""
+    """moist heat capacity, three input variables
+
+    Args:
+        vapor (Float): Input value for water-vapor mixing ratio.
+        total_liquid (Float): Input value for total liquid water content (liquid + rain).
+        total_solid (Float): Input value for total solid water content (ice + snow + graupel).
+        C1_VAP (Float64)
+        C1_LIQ (Float64)
+        C1_ICE (Float64)
+    """
     return float64(ONE_R8 + vapor * C1_VAP + total_liquid * C1_LIQ + total_solid * C1_ICE)
 
 
 @function
 def moist_heat_capacity_4(dry: Float64, vapor: Float, total_liquid: Float, total_solid: Float, C1_VAP: Float64, C1_LIQ: Float64, C1_ICE: Float64):
-    """moist heat capacity, four input variables"""
+    """moist heat capacity, four input variables
+
+    Args:
+        dry (Float64): Input value for tendency of dry air.
+        vapor (Float): Input value for water-vapor mixing ratio.
+        total_liquid (Float): Input value for total liquid water content (liquid + rain).
+        total_solid (Float): Input value for total solid water content (ice + snow + graupel).
+        C1_VAP (Float64)
+        C1_LIQ (Float64)
+        C1_ICE (Float64)
+    """
     return float64(dry + vapor * C1_VAP + total_liquid * C1_LIQ + total_solid * C1_ICE)
 
 
 @function
 def moist_heat_capacity_6(vapor: Float, ice: Float, liquid: Float, graupel: Float, rain: Float, snow: Float, C1_VAP: Float64, C1_LIQ: Float64, C1_ICE: Float64):
-    """moist heat capacity, six input variables"""
+    """moist heat capacity, six input variables
+
+    Args:
+        vapor (Float): Input value for water-vapor mixing ratio.
+        ice (Float): Input value for cloud-ice mixing ratio.
+        liquid (Float): Input value for cloud-liquid mixing ratio.
+        graupel (Float): Input value for graupel mixing ratio.
+        rain (Float): Input value for rain mixing ratio.
+        snow (Float): Input value for snow mixing ratio.
+        C1_VAP (Float64)
+        C1_LIQ (Float64)
+        C1_ICE (Float64)
+    """
     total_liquid = liquid + rain
     total_solid = ice + snow + graupel
     return moist_heat_capacity_3(vapor, total_liquid, total_solid, C1_VAP, C1_LIQ, C1_ICE)
@@ -307,6 +411,24 @@ def moist_heat_capacity_6(vapor: Float, ice: Float, liquid: Float, graupel: Floa
 
 @function
 def moist_total_energy(t, vapor, liquid, rain, ice, snow, graupel, dp, C_AIR: Float, C1_VAP: Float64, C1_LIQ: Float64, C1_ICE: Float64, moist_q: Bool = False):
+    """Calculate pressure-weighted moist thermal and latent energy for the model state.
+
+    Args:
+        t (object): Input value for air temperature.
+        vapor (object): Input value for water-vapor mixing ratio.
+        liquid (object): Input value for cloud-liquid mixing ratio.
+        rain (object): Input value for rain mixing ratio.
+        ice (object): Input value for cloud-ice mixing ratio.
+        snow (object): Input value for snow mixing ratio.
+        graupel (object): Input value for graupel mixing ratio.
+        dp (object): Input value for pressure thickness.
+        C_AIR (Float)
+        C1_VAP (Float64)
+        C1_LIQ (Float64)
+        C1_ICE (Float64)
+        moist_q (Bool): Input value for moist-specific heat-capacity option.
+    """
+
     total_liquid = liquid + rain
     total_solid = ice + snow + graupel
     total_condensates = total_liquid + total_solid
@@ -326,6 +448,16 @@ def new_ice_condensate(
     convection_fraction: Float,
     surface_type: Float,
 ):
+    """Calculate liquid condensate that must freeze to match the diagnosed ice fraction.
+
+    Args:
+        t (Float): Input value for air temperature.
+        liquid (Float): Input value for cloud-liquid mixing ratio.
+        ice (Float): Input value for cloud-ice mixing ratio.
+        convection_fraction (Float): Input value for convective fraction.
+        surface_type (Float)
+    """
+
     ifrac = ice_fraction(t, convection_fraction, surface_type)
     new_ice_condensate = min(max(0.0, ifrac * (liquid + ice) - ice), liquid)
     return new_ice_condensate
@@ -339,6 +471,16 @@ def new_liquid_condensate(
     convection_fraction: Float,
     surface_type: Float,
 ):
+    """Calculate ice condensate that must melt to match the diagnosed liquid fraction.
+
+    Args:
+        t (Float): Input value for air temperature.
+        liquid (Float): Input value for cloud-liquid mixing ratio.
+        ice (Float): Input value for cloud-ice mixing ratio.
+        convection_fraction (Float): Input value for convective fraction.
+        surface_type (Float)
+    """
+
     ifrac = ice_fraction(t, convection_fraction, surface_type)
     new_liq_condensate = min(max(0.0, (1.0 - ifrac) * (liquid + ice) - liquid), ice)
     return new_liq_condensate
@@ -367,22 +509,22 @@ def p_bigg(
     """Bigg freezing mechanism, Bigg (1953)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        ccn (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        ccn (FloatField): Output field for cloud-condensation-nuclei concentration.
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppfw (FloatFieldIJ)
     """
@@ -457,20 +599,20 @@ def p_complete_freezing(
     """enforce complete freezing below t_wfr, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppfw (FloatFieldIJ)
     """
@@ -540,28 +682,28 @@ def p_graupel_deposition_and_sublimation(
     """graupel deposition and sublimation, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Input/output field for moist-air heat capacity.
+        icpk (FloatField): Output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Input/output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppdg (FloatFieldIJ)
         mppsg (FloatFieldIJ)
         CGSUB (GFDLMPV3TableL5)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import BLING, BLINH, C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DO_HAIL, DT, GS_FAC, LI00, LI20, LV00, MUG, MUH, T_SUB, T_WFR
 
@@ -669,29 +811,29 @@ def p_ice_deposition_and_sublimation(
     """cloud ice deposition and sublimation, Hong et al. (2004)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cin (FloatField)
+        cin (FloatField): Output field for ice-nuclei concentration.
         rsubl (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Input/output field for moist-air heat capacity.
+        icpk (FloatField): Output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Input/output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
-        one_minus_sigma (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
         mppdi (FloatFieldIJ)
         mppsi (FloatFieldIJ)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import (
         C1_ICE,
@@ -818,6 +960,24 @@ def p_melt(
     cvm: Float64,
     c: GFDLMPV3TableL4,
 ):
+    """Evaluate the MP3 melting tendency using thermodynamic and particle-size lookup terms.
+
+    Args:
+        t (Float): Input value for air temperature.
+        dcondensate (Float): Input value for tendency of hydrometeor condensate amount.
+        condensate_x_density (Float)
+        pxacw (Float)
+        pxacr (Float)
+        density (Float): Input value for air density.
+        density_factor (Float): Input value for air-density correction factor.
+        blin (Float): Input value for fall-speed exponent.
+        mu (Float): Input value for particle-size distribution shape parameter.
+        lcpk (Float): Input value for liquid latent-heat coefficient.
+        icpk (Float): Input value for ice latent-heat coefficient.
+        cvm (Float64): Input value for moist-air heat capacity.
+        c (GFDLMPV3TableL4)
+    """
+
     return float32(
         (c.A[0] / (icpk * cvm) * t / density - c.A[1] * lcpk / icpk * dcondensate)
         * exp((1 + mu) / (mu + 3) * log(6 * condensate_x_density))
@@ -854,28 +1014,28 @@ def p_snow_deposition_and_sublimation(
     """snow deposition and sublimation, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Input/output field for moist-air heat capacity.
+        icpk (FloatField): Output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Input/output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppds (FloatFieldIJ)
         mppss (FloatFieldIJ)
         CSSUB (GFDLMPV3TableL5)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import BLINS, C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DT, LI00, LI20, LV00, MUS, SS_FAC, T_SUB, T_WFR
 
@@ -956,15 +1116,15 @@ def p_sublimation(
 
     Args:
         t_squared (Float)
-        dcondensate (Float)
+        dcondensate (Float): Input value for tendency of hydrometeor condensate amount.
         condensate_x_density (Float)
         saturation_specific_humidity (Float)
-        density (Float)
-        density_factor (Float)
-        blin (Float)
-        mu (Float)
+        density (Float): Input value for air density.
+        density_factor (Float): Input value for air-density correction factor.
+        blin (Float): Input value for fall-speed exponent.
+        mu (Float): Input value for particle-size distribution shape parameter.
         cpk (Float)
-        cvm (Float)
+        cvm (Float): Input value for moist-air heat capacity.
         c (GFDLMPV3TableL5)
 
     Returns:
@@ -1008,28 +1168,28 @@ def p_wbf(
     """Wegener Bergeron Findeisen process, Storelvmo and Tan (2015)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Input/output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
-        one_minus_sigma (FloatFieldIJ)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
         mppfw (FloatFieldIJ)
-        table_0 (GFDLMPV3SaturationTable)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_0 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        table_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, DO_WBF, DT, IN_CLOUD_ICE, LI00, LI20, LV00, T_WFR, TAU_WBF
 
@@ -1111,13 +1271,13 @@ def terminal_velocity_graupel_rain_snow(
     """terminal velocity for rain, snow, and graupel, Lin et al. (1983) - function form
 
     Args:
-        condensate (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        tva (Float64)
-        tvb (Float64)
-        blin (Float)
-        mu (Float)
+        condensate (Float): Input value for hydrometeor condensate amount.
+        density (Float): Input value for air density.
+        density_factor (Float): Input value for air-density correction factor.
+        tva (Float64): Input value for terminal-velocity numerator coefficient.
+        tvb (Float64): Input value for terminal-velocity denominator coefficient.
+        blin (Float): Input value for fall-speed exponent.
+        mu (Float): Input value for particle-size distribution shape parameter.
         v_min (Float)
         v_max (Float)
         v_fac (Float)
@@ -1153,14 +1313,14 @@ def compute_terminal_velocity_graupel_rain_snow_wrapper(
     """terminal velocity for rain, snow, and graupel, Lin et al. (1983) - stencil form
 
     Args:
-        condensate (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        terminal_velocity (FloatField)
-        tva (Float64)
-        tvb (Float64)
-        blin (Float)
-        mu (Float)
+        condensate (FloatField): Input field for hydrometeor condensate amount.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        terminal_velocity (FloatField): Output field for hydrometeor terminal velocity.
+        tva (Float64): Input value for terminal-velocity numerator coefficient.
+        tvb (Float64): Input value for terminal-velocity denominator coefficient.
+        blin (Float): Input value for fall-speed exponent.
+        mu (Float): Input value for particle-size distribution shape parameter.
         v_min (Float)
         v_max (Float)
         v_fac (Float)
@@ -1198,6 +1358,23 @@ def update_hydrometeors(
     drain: Float,
     dsnow: Float,
 ):
+    """Apply hydrometeor mixing-ratio increments and adjust cloud fraction for condensate changes.
+
+    Args:
+        cloud_fraction (Float)
+        vapor (Float): Input/output value for water-vapor mixing ratio.
+        ice (Float): Input/output value for cloud-ice mixing ratio.
+        liquid (Float): Input/output value for cloud-liquid mixing ratio.
+        graupel (Float): Input/output value for graupel mixing ratio.
+        rain (Float): Input/output value for rain mixing ratio.
+        snow (Float): Input/output value for snow mixing ratio.
+        dvapor (Float): Input value for tendency of water-vapor mixing ratio.
+        dice (Float): Input value for tendency of cloud-ice mixing ratio.
+        dliquid (Float): Input value for tendency of cloud-liquid mixing ratio.
+        dgraupel (Float): Input value for tendency of graupel mixing ratio.
+        drain (Float): Input value for tendency of rain mixing ratio.
+        dsnow (Float): Input value for tendency of snow mixing ratio.
+    """
 
     # save previous total condensate
     initial_condensate = max(liquid + ice, QCMIN)
@@ -1244,6 +1421,35 @@ def update_hydrometeors_and_temperature(
     C1_LIQ: Float64,
     C1_ICE: Float64,
 ):
+    """Apply hydrometeor increments and recover temperature consistently with total energy.
+
+    Args:
+        cloud_fraction (Float)
+        vapor (Float): Input/output value for water-vapor mixing ratio.
+        ice (Float): Input/output value for cloud-ice mixing ratio.
+        liquid (Float): Input/output value for cloud-liquid mixing ratio.
+        graupel (Float): Input/output value for graupel mixing ratio.
+        rain (Float): Input/output value for rain mixing ratio.
+        snow (Float): Input/output value for snow mixing ratio.
+        dvapor (Float): Input value for tendency of water-vapor mixing ratio.
+        dice (Float): Input value for tendency of cloud-ice mixing ratio.
+        dliquid (Float): Input value for tendency of cloud-liquid mixing ratio.
+        dgraupel (Float): Input value for tendency of graupel mixing ratio.
+        drain (Float): Input value for tendency of rain mixing ratio.
+        dsnow (Float): Input value for tendency of snow mixing ratio.
+        t (Float64): Output value for air temperature.
+        total_energy (Float64)
+        D1_VAP (Float64)
+        D1_ICE (Float64)
+        LI00 (Float64)
+        LI20 (Float64)
+        LV00 (Float64)
+        T_WFR (Float)
+        C1_VAP (Float64)
+        C1_LIQ (Float64)
+        C1_ICE (Float64)
+    """
+
     initial_condensate = max(liquid + ice, QCMIN)
 
     vapor = vapor + dvapor

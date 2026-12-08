@@ -11,7 +11,11 @@ from pyMoist.saturation_tables import get_saturation_vapor_pressure_table
 
 
 class GFDL1M(NDSLRuntime):
-    """GFDL single-moment microphysics composed from four runtime components."""
+    """Coordinate the four stages of a GFDL 1M microphysics timestep.
+
+    Each call prepares derived fields, applies macrophysics and cloud microphysics,
+    then computes diagnostics. See subclasses for more details on each stage.
+    """
 
     def __init__(
         self,

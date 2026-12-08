@@ -37,6 +37,31 @@ def compute_terminal_fall(
     w: FloatField,
     mode: Int,
 ):
+    """Sediment hydrometeors, updating fall fluxes, surface precipitation, and optional energy and momentum.
+
+    Args:
+        t (FloatField64): Input/output field for air temperature.
+        ze (FloatField): Input field for edge height.
+        zs (FloatFieldIJ): Input field for surface height.
+        zt (FloatField): Input field for sedimentation trajectory height.
+        dz (FloatField): Input field for thickness.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        vapor (FloatField): Input field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
+        terminal_velocity (FloatField): Input field for hydrometeor terminal velocity.
+        precip_at_surface (FloatFieldIJ): Input/output field for surface precipitation flux.
+        precip (FloatField): Output field for precipitation accumulation.
+        dtotal_energy (FloatFieldIJ64): Input/output field for tendency of total energy.
+        u (FloatField): Input/output field for zonal wind.
+        v (FloatField): Input/output field for meridional wind.
+        w (FloatField): Input/output field for vertical wind.
+        mode (Int)
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_SEDI_HEAT, DO_SEDI_UV, DO_SEDI_W, DT, SEDFLAG
 
     with computation(FORWARD), interval(0, 1):
@@ -246,11 +271,11 @@ def compute_terminal_velocity_ice(
     """terminal velocity for cloud ice
 
     Args:
-        t (FloatField64)
-        ice (FloatField)
-        density (FloatField)
+        t (FloatField64): Input field for air temperature.
+        ice (FloatField): Input field for cloud-ice mixing ratio.
+        density (FloatField): Input field for air density.
         terminal_velocity_ice (FloatField)
-        convection_fraction (FloatFieldIJ)
+        convection_fraction (FloatFieldIJ): Input field for convective fraction.
     """
     from __externals__ import (
         CONST_VI,
@@ -332,6 +357,12 @@ def compute_terminal_velocity_ice(
 
 
 def ensure_non_negative_at_toa(field: FloatField):
+    """Prevent negative hydrometeor values at the top model level.
+
+    Args:
+        field (FloatField)
+    """
+
     with computation(FORWARD), interval(0, 1):
         field = max(0.0, field)
 
@@ -343,6 +374,16 @@ def set_heights(
     dz: FloatField,
     terminal_velocity: FloatField,
 ):
+    """Compute edge and time-centered heights used by sedimentation.
+
+    Args:
+        ze (FloatField): Output field for edge height.
+        zs (FloatFieldIJ): Output field for surface height.
+        zt (FloatField): Output field for sedimentation trajectory height.
+        dz (FloatField): Input field for thickness.
+        terminal_velocity (FloatField): Input field for hydrometeor terminal velocity.
+    """
+
     from __externals__ import DT
 
     with computation(FORWARD), interval(1, None):
@@ -368,6 +409,8 @@ def set_heights(
 
 @dataclasses.dataclass
 class SedimentationLocals(LocalState):
+    """Temporary thermodynamic and geometric fields for the sedimentation calculation."""
+
     cvm: Local = dataclasses.field(
         metadata={
             "name": "cvm",
@@ -459,6 +502,8 @@ class SedimentationLocals(LocalState):
 
 
 class Sedimentation(NDSLRuntime):
+    """Calculate hydrometeor fall speeds and sedimentation tendencies for one MP3 substep."""
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

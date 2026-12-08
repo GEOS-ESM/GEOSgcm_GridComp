@@ -47,8 +47,7 @@ def calculate_derived_states(
     v: FloatField,
     v_unmodified: FloatField,
 ):
-    """
-    Computes derived state fields required for the rest of the GFDL single moment
+    """Computes derived state fields required for the rest of the GFDL single moment
     microphysics module.
 
     Stencil MUST be built using K_INTERFACE_DIM to function properly
@@ -56,21 +55,27 @@ def calculate_derived_states(
     Args:
         p_interface (FloatField)
         p_interface_mb (FloatField)
-        p_mb (FloatField)
+        p_mb (FloatField): Output field for pressure in millibars.
         geopotential_height_interface (FloatField)
         edge_height_above_surface (FloatField)
-        layer_height_above_surface (FloatField)
-        layer_thickness (FloatField)
-        dp (FloatField)
+        layer_height_above_surface (FloatField): Output field for height above the surface.
+        layer_thickness (FloatField): Output field for thickness.
+        dp (FloatField): Output field for pressure thickness.
         mass (FloatField)
         mass_inverse (FloatField)
-        t (FloatField)
+        t (FloatField): Input field for air temperature.
         esx (GlobalTable_saturation_tables)
         sat (FloatField)
-        dsat (FloatField)
-        u (FloatField)
+        dsat (FloatField): Output field for tendency of sat.
+        esw (GlobalTable_saturation_tables)
+        lqu (Float)
+        ese (GlobalTable_saturation_tables)
+        frz (Float)
+        sat_liquid (FloatField)
+        sat_ice (FloatField)
+        u (FloatField): Input field for zonal wind.
         u_unmodified (FloatField)
-        v (FloatField)
+        v (FloatField): Input field for meridional wind.
         v_unmodified (FloatField)
     """
     from __externals__ import k_end
@@ -95,12 +100,11 @@ def calculate_derived_states(
 
 
 def set_value_2d_int(field: IntFieldIJ, value: Int) -> None:
-    """
-    Sets every element of a field to a single value.
+    """Sets every element of a field to a single value.
 
     Args:
-        field: output field
-        value: value of Int type
+        field (IntFieldIJ)
+        value (Int): Input value. value of Int type
     """
     with computation(FORWARD), interval(0, 1):
         field = value
@@ -124,6 +128,8 @@ def update_precipitation(
 
 @dataclasses.dataclass
 class GFDL1MSetupLocals(LocalState):
+    """Temporary workspace used while deriving GFDL 1M input fields."""
+
     temporary_3d: Local = dataclasses.field(
         metadata={
             "name": "temporary_3d",
@@ -135,12 +141,11 @@ class GFDL1MSetupLocals(LocalState):
 
 
 class GFDL1MSetup(NDSLRuntime):
-    """
-    Conglomeration of small stencils required to setup the main macro/micro physics schemes within the GFDL1M module. Contains the following stencils:
+    """Prepare derived fields and initialize outputs used by the GFDL 1M stages.
 
-    prepare_tendencies: preloads macrophysics tendencies for post-phase_change calculations
-    calculate_derived_states: computes fields required for the module but not provided by the model
-    update_precipitation (conditional): updates precipitation (rain and snow) using shallow convection values
+    Each call derives pressure, height, mass, saturation quantities, and the LCL;
+    initializes selected precipitation and macrophysics-tendency fields; and adds
+    shallow-convection precipitation when it is available.
     """
 
     def __init__(

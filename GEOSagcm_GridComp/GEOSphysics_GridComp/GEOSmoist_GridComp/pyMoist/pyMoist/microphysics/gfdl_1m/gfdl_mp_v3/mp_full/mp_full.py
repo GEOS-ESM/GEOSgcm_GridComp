@@ -37,6 +37,31 @@ def update_precip_fluxes(
     non_anvil_large_scale_rain_precip_flux: FloatField,
     non_anvil_large_scale_snow_precip_flux: FloatField,
 ):
+    """Accumulate surface precipitation and map precipitation into interface fluxes.
+
+    Args:
+        surface_precip_ice (FloatFieldIJ)
+        surface_precip_liquid (FloatFieldIJ)
+        surface_precip_graupel (FloatFieldIJ)
+        surface_precip_rain (FloatFieldIJ)
+        surface_precip_snow (FloatFieldIJ)
+        internal_surface_precip_ice (FloatFieldIJ)
+        internal_surface_precip_liquid (FloatFieldIJ)
+        internal_surface_precip_graupel (FloatFieldIJ)
+        internal_surface_precip_rain (FloatFieldIJ)
+        internal_surface_precip_snow (FloatFieldIJ)
+        internal_precip_ice (FloatField)
+        internal_precip_liquid (FloatField)
+        internal_precip_graupel (FloatField)
+        internal_precip_rain (FloatField)
+        internal_precip_snow (FloatField)
+        non_anvil_large_scale_ice_precip_flux (FloatField)
+        non_anvil_large_scale_liquid_precip_flux (FloatField)
+        non_anvil_large_scale_graupel_precip_flux (FloatField)
+        non_anvil_large_scale_rain_precip_flux (FloatField)
+        non_anvil_large_scale_snow_precip_flux (FloatField)
+    """
+
     from __externals__ import CONV_FACTOR
 
     with computation(FORWARD), interval(0, 1):
@@ -56,6 +81,13 @@ def update_precip_fluxes(
 
 
 class MPFull(NDSLRuntime):
+    """Run one complete microphysics substep.
+
+    Coordinates sedimentation and precipitation-flux updates, warm-rain and
+    ice-cloud processes, and the optional subgrid-process calculations. Repeats
+    the sequence according to the MP3 namelist's ``NTIMES`` value.
+    """
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

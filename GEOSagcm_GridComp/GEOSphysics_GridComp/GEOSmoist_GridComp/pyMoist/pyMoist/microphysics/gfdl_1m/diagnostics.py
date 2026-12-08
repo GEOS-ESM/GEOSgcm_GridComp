@@ -19,7 +19,16 @@ def compute_ice_water_path(
     mass: FloatField,
     ice_water_path: FloatFieldIJ,
 ):
-    """Compute ice water path throughout a column."""
+    """Compute ice water path throughout a column.
+
+    Args:
+        convective_ice (FloatField)
+        large_scale_ice (FloatField)
+        graupel (FloatField): Input field for graupel mixing ratio.
+        snow (FloatField): Input field for snow mixing ratio.
+        mass (FloatField)
+        ice_water_path (FloatFieldIJ)
+    """
     with computation(FORWARD), interval(0, 1):
         ice_water_path = 0.0
 
@@ -34,7 +43,15 @@ def compute_liquid_water_path(
     mass: FloatField,
     liquid_water_path: FloatFieldIJ,
 ):
-    """Compute liquid water path throughout a column."""
+    """Compute liquid water path throughout a column.
+
+    Args:
+        convective_liquid (FloatField)
+        large_scale_liquid (FloatField)
+        rain (FloatField): Input field for rain mixing ratio.
+        mass (FloatField)
+        liquid_water_path (FloatFieldIJ)
+    """
     with computation(FORWARD), interval(0, 1):
         liquid_water_path = 0.0
 
@@ -43,7 +60,12 @@ def compute_liquid_water_path(
 
 
 class GFDL1MDiagnostics(NDSLRuntime):
-    """Compute GFDL 1M tendencies and state diagnostics."""
+    """Compute diagnostic products from the GFDL 1M state and tendencies.
+
+    Runs radar diagnostics and fills enabled outputs for dissipative heating,
+    large-scale rainwater sources, suspended precipitation mass fractions, and
+    ice and liquid water paths.
+    """
 
     def __init__(
         self,

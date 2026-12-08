@@ -19,10 +19,12 @@ from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 class GFDLMPV3(NDSLRuntime):
-    """GFDL Cloud Microphysics Package (GFDL MP) Version 3
-    The algorithms are originally derived from Lin et al. (1983).
-    Most of the key elements have been simplified / improved.
-    This code at this stage bears little to no similarity to the original Lin MP in ZETAC.
+    """NDSL runtime wrapper for GFDL cloud microphysics version 3 (MP3).
+
+    Initializes the MP3 namelist, cloud-microphysics configuration, and
+    saturation tables, then delegates each call to the MP3 driver using the
+    GFDL 1M state and workspace.
+
     Developers: Linjiong Zhou and the GFDL FV3 Team
     References:
     Version 0: Chen and Lin (2011 doi: 10.1029/2011GL047629, 2013 doi: 10.1175/JCLI-D-12-00061.1)

@@ -54,31 +54,31 @@ def p_instant(
     """instant processes (include deposition, evaporation, and sublimation)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        h_var (FloatField)
-        cvm (FloatField64)
-        icpk (FloatField)
-        lcpk (FloatField)
-        tcpk (FloatField)
-        tcp3 (FloatField)
+        h_var (FloatField): Input field for horizontal moisture variance.
+        cvm (FloatField64): Output field for moist-air heat capacity.
+        icpk (FloatField): Output field for ice latent-heat coefficient.
+        lcpk (FloatField): Output field for liquid latent-heat coefficient.
+        tcpk (FloatField): Output field for temperature-dependent phase-change coefficient.
+        tcp3 (FloatField): Output field for third temperature coefficient.
         total_energy (FloatField64)
         mppd1 (FloatFieldIJ)
         mppe1 (FloatFieldIJ)
         mpps1 (FloatFieldIJ)
-        one_minus_sigma (FloatFieldIJ)
-        table_0 (GFDLMPV3SaturationTable)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_0 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        one_minus_sigma (FloatFieldIJ): Input field for scale-dependence factor.
+        table_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        table_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
+        dtable_2 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import (
         C1_ICE,
@@ -262,6 +262,8 @@ def p_instant(
 
 @dataclasses.dataclass
 class SubgridProcessesLocals(LocalState):
+    """Intermediate heat-capacity, latent-heat, and energy fields for MP3 subgrid processes."""
+
     cvm: Local = dataclasses.field(
         metadata={
             "name": "cvm",
@@ -329,6 +331,8 @@ class SubgridProcessesLocals(LocalState):
 
 
 class SubgridProcesses(NDSLRuntime):
+    """Apply MP3 subgrid deposition, evaporation, sublimation, and related phase-change processes."""
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

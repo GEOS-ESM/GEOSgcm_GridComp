@@ -5,6 +5,8 @@ from ndsl.dsl.typing import Bool, Float, Int
 
 @dataclass
 class GFDL1MConfig:
+    """Configuration values used by the GFDL 1M setup, macrophysics, and microphysics."""
+
     ANV_ICEFALL: Float
     """Linear multiplier on convective-anvil cloud-ice fall speed (legacy scheme)."""
     CCI_EVAP_EFF: Float

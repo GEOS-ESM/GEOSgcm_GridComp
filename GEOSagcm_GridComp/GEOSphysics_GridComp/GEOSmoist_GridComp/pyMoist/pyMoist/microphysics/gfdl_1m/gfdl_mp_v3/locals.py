@@ -7,6 +7,8 @@ from ndsl.dsl.typing import Float, Float64
 
 @dataclasses.dataclass
 class GFDLMPV3Locals(State):
+    """Working fields shared by the GFDL MP3 driver and its process components."""
+
     ccn: Quantity = dataclasses.field(
         metadata={
             "name": "ccn",
@@ -450,6 +452,8 @@ class GFDLMPV3Locals(State):
 
     @dataclasses.dataclass
     class MixingRatio:
+        """MP3 working mixing ratios for vapor and each hydrometeor species."""
+
         vapor: Quantity = dataclasses.field(
             metadata={
                 "name": "vapor",
@@ -501,6 +505,8 @@ class GFDLMPV3Locals(State):
 
     @dataclasses.dataclass
     class TotalEnergy:
+        """Per-level and column accumulators used by total-energy conservation."""
+
         b_beg_d: Quantity = dataclasses.field(
             metadata={
                 "name": "b_beg_d",
@@ -592,6 +598,8 @@ class GFDLMPV3Locals(State):
 
     @dataclasses.dataclass
     class TotalWater:
+        """Per-level and column accumulators used by total-water conservation."""
+
         b_beg_d: Quantity = dataclasses.field(
             metadata={
                 "name": "b_beg_d",

@@ -7,8 +7,12 @@ from ndsl.dsl.typing import Float
 
 @dataclasses.dataclass
 class MPFullLocals(State):
+    """Workspace fields shared by sedimentation and the MP3 cloud-process components."""
+
     @dataclasses.dataclass
     class Precip(State):
+        """Per-level precipitation accumulators for each hydrometeor species."""
+
         ice: Quantity = dataclasses.field(
             metadata={
                 "name": "ice",
@@ -52,6 +56,8 @@ class MPFullLocals(State):
 
     @dataclasses.dataclass
     class SurfacePrecip(State):
+        """Surface precipitation accumulators separated by hydrometeor species."""
+
         ice: Quantity = dataclasses.field(
             metadata={
                 "name": "ice",
@@ -95,6 +101,8 @@ class MPFullLocals(State):
 
     @dataclasses.dataclass
     class TerminalVelocity(State):
+        """Terminal velocities used by sedimentation and particle interactions."""
+
         ice: Quantity = dataclasses.field(
             metadata={
                 "name": "ice",

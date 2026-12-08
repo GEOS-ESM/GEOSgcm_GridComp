@@ -14,10 +14,10 @@ def saturation_specific_humidity(t: Float, density: Float, table: GFDLMPV3Satura
     table_2/dtable_2 considers water and ice: it is not designed for mixed-phase cloud microphysics. used for ice microphysics (< 0C) or warm rain microphysics (> 0 C)
 
     Args:
-        t (Float): temperature
-        density (Float): air density
-        table (GFDLMPV3SaturationTable): saturation table
-        dtable (GFDLMPV3SaturationTable): derivative of the saturation table
+        t (Float): Input value. temperature
+        density (Float): Input value. air density
+        table (GFDLMPV3SaturationTable): Input lookup table. saturation table
+        dtable (GFDLMPV3SaturationTable): Input lookup table. derivative of the saturation table
     """
     ap1 = float32(RDELT * max(t - SATURATION_TABLE_TMIN, 0.0) + 1.0)
     ap1 = min(SATURATION_TABLE_LENGTH, ap1)
@@ -40,11 +40,11 @@ def saturation_specific_humidity_no_density(t: Float, p: Float, vapor: Float, ta
     table_2/dtable_2 considers water and ice: it is not designed for mixed-phase cloud microphysics. used for ice microphysics (< 0C) or warm rain microphysics (> 0 C)
 
     Args:
-        t (Float): temperature
-        p (Float): air pressure
-        vapor (Float): water vapor mixing ratio
-        table (GFDLMPV3SaturationTable): saturation table
-        dtable (GFDLMPV3SaturationTable): derivative of the saturation table
+        t (Float): Input value. temperature
+        p (Float): Input value. air pressure
+        vapor (Float): Input value. water vapor mixing ratio
+        table (GFDLMPV3SaturationTable): Input lookup table. saturation table
+        dtable (GFDLMPV3SaturationTable): Input lookup table. derivative of the saturation table
     """
 
     density = p / (RDGAS * t * (1.0 + ZVIR * vapor))
@@ -61,9 +61,9 @@ def saturation_water_pressure(t: Float, table: GFDLMPV3SaturationTable, dtable: 
     table_2/dtable_2 considers water and ice: it is not designed for mixed-phase cloud microphysics. used for ice microphysics (< 0C) or warm rain microphysics (> 0 C)
 
     Args:
-        t (Float): temperature
-        table (GFDLMPV3SaturationTable): saturation table
-        dtable (GFDLMPV3SaturationTable): derivative of the saturation table
+        t (Float): Input value. temperature
+        table (GFDLMPV3SaturationTable): Input lookup table. saturation table
+        dtable (GFDLMPV3SaturationTable): Input lookup table. derivative of the saturation table
     """
     ap1 = float32(RDELT * max(t - SATURATION_TABLE_TMIN, 0.0) + 1.0)
     ap1 = min(SATURATION_TABLE_LENGTH, ap1)

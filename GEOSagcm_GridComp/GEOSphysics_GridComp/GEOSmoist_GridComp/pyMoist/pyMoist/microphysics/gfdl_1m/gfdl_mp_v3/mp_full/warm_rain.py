@@ -47,23 +47,23 @@ def evaporation(
     """rain evaporation to form water vapor, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input/output field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        h_var (FloatField)
+        h_var (FloatField): Input field for horizontal moisture variance.
         revap (FloatField)
         mpper (FloatFieldIJ)
         CREVP (GFDLMPV3TableL5)
-        table_0 (GFDLMPV3SaturationTable)
-        dtable_0 (GFDLMPV3SaturationTable)
+        table_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table values.
+        dtable_0 (GFDLMPV3SaturationTable): Input lookup table for saturation-table difference values.
     """
     from __externals__ import (
         BLINR,
@@ -238,16 +238,16 @@ def accretion(
     """rain accretion with cloud water, Lin et al. (1983)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        density_factor (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        density_factor (FloatField): Input field for air-density correction factor.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
         terminal_fall_liquid (FloatField)
         terminal_fall_rain (FloatField)
@@ -309,6 +309,15 @@ def autoconversion_part_1(
     cloud_fraction: FloatField,
     cloud_fraction_internal: FloatField,
 ):
+    """Convert grid-mean cloud liquid to in-cloud liquid using the selected cloud-fraction treatment.
+
+    Args:
+        liquid (FloatField): Input field for cloud-liquid mixing ratio.
+        liquid_internal (FloatField)
+        cloud_fraction (FloatField)
+        cloud_fraction_internal (FloatField)
+    """
+
     from __externals__ import IN_CLOUD_LIQ
 
     with computation(PARALLEL), interval(...):
@@ -344,20 +353,23 @@ def autoconversion_part_2(
     """cloud water to rain autoconversion, Hong et al. (2004)
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
+        t (FloatField64): Input field for air temperature.
+        dry_dp (FloatField): Input field for dry-air pressure thickness.
+        density (FloatField): Input field for air density.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
         cloud_fraction (FloatField)
-        ccn (FloatField)
+        liquid_internal (FloatField)
+        dliquid_internal (FloatField): Input/output field for tendency of liquid internal.
+        cloud_fraction_internal (FloatField)
+        ccn (FloatField): Output field for cloud-condensation-nuclei concentration.
         mppar (FloatFieldIJ)
-        cpaut (FloatFieldIJ)
-        factor_rc (FloatFieldIJ)
+        cpaut (FloatFieldIJ): Input field for autoconversion rate.
+        factor_rc (FloatFieldIJ): Input field for autoconversion threshold factor.
     """
     from __externals__ import C_PAUT_SCHEME, CCN_EXPONENT, CONV_FACTOR, DO_PSD_WATER_NUM, DT, IRAIN_F, LIQUID_EXPONENT, MUW, PCAW, PCBW, QL0_MAX, T_WFR
 
@@ -439,6 +451,8 @@ def autoconversion_part_2(
 
 @dataclasses.dataclass
 class WarmRainLocals(LocalState):
+    """Temporary in-cloud liquid and cloud-fraction fields for the warm-rain calculations."""
+
     cloud_fraction_internal: Local = dataclasses.field(
         metadata={
             "name": "cloud_fraction_internal",
@@ -466,6 +480,8 @@ class WarmRainLocals(LocalState):
 
 
 class WarmRain(NDSLRuntime):
+    """Apply MP3 warm-rain conversion and accretion processes."""
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

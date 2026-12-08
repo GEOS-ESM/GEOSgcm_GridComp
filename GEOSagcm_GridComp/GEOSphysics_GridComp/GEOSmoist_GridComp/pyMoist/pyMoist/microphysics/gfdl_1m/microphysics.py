@@ -15,17 +15,36 @@ from pyMoist.shared.radiation_coupling import radiation_coupling_scale_aware
 
 
 def convert_mm_per_day_to_kg_per_m2_per_s(field: FloatField):
-    """Convert a field from mm day^-1 to kg m^-2 s^-1."""
+    """Convert a field from mm day^-1 to kg m^-2 s^-1.
+
+    Args:
+        field (FloatField)
+    """
     with computation(PARALLEL), interval(...):
         field = field * (1.0 / 86400.0)
 
 
 def flip_sign(input: FloatField, output: FloatField):
+    """Copy a field to the output with its sign reversed.
+
+    Args:
+        input (FloatField)
+        output (FloatField)
+    """
+
     with computation(PARALLEL), interval(...):
         output = -1.0 * input
 
 
 def combine_cloud_fractions(large_scale: FloatField, convective: FloatField, combined: FloatField):
+    """Combine large-scale and convective cloud fractions, bounded to [0, 1].
+
+    Args:
+        large_scale (FloatField)
+        convective (FloatField)
+        combined (FloatField)
+    """
+
     with computation(PARALLEL), interval(...):
         combined = large_scale + convective - (convective * large_scale)
         combined = min(max(combined, 0.0), 1.0)
@@ -39,6 +58,17 @@ def negative_adjustment(
     snow: FloatField,
     vapor: FloatField,
 ):
+    """Redistribute negative hydrometeor amounts among species, then enforce nonnegative values.
+
+    Args:
+        graupel (FloatField): Input/output field for graupel mixing ratio.
+        ice (FloatField): Input/output field for cloud-ice mixing ratio.
+        liquid (FloatField): Input/output field for cloud-liquid mixing ratio.
+        rain (FloatField): Input/output field for rain mixing ratio.
+        snow (FloatField): Input/output field for snow mixing ratio.
+        vapor (FloatField): Input/output field for water-vapor mixing ratio.
+    """
+
     with computation(FORWARD), interval(0, 1):
         n_solid_fix = 0
         n_liquid_fix = 0
@@ -118,7 +148,29 @@ def post_microphysics_calculations(
     t: FloatField,
     vapor: FloatField,
 ):
-    """Update radiation cloud fraction, redistribute clouds, and update water fields."""
+    """Update radiation cloud fraction, redistribute clouds, and update water fields.
+
+    Args:
+        convective_cloud_fraction (FloatField)
+        convective_ice (FloatField)
+        convective_liquid (FloatField)
+        dcloud_fraction_dt (FloatField): Input field for tendency of cloud fraction dt.
+        graupel (FloatField): Output field for graupel mixing ratio.
+        large_scale_cloud_fraction (FloatField)
+        large_scale_ice (FloatField)
+        large_scale_liquid (FloatField)
+        radiation_cloud_fraction (FloatField)
+        radiation_graupel (FloatField)
+        radiation_ice (FloatField)
+        radiation_liquid (FloatField)
+        radiation_rain (FloatField)
+        radiation_snow (FloatField)
+        radiation_vapor (FloatField)
+        rain (FloatField): Output field for rain mixing ratio.
+        snow (FloatField): Output field for snow mixing ratio.
+        t (FloatField): Input/output field for air temperature.
+        vapor (FloatField): Output field for water-vapor mixing ratio.
+    """
     from __externals__ import DT
 
     with computation(PARALLEL), interval(...):
@@ -170,7 +222,19 @@ def precip_diagnostics(
     precip_at_surface_snow: FloatFieldIJ,
     precip_at_surface_water: FloatFieldIJ,
 ):
-    """Fill output precipitation diagnostic fields."""
+    """Fill output precipitation diagnostic fields.
+
+    Args:
+        freezing_rainfall (FloatFieldIJ)
+        icefall (FloatFieldIJ)
+        non_anvil_large_scale_precip (FloatFieldIJ)
+        non_anvil_large_scale_snow (FloatFieldIJ)
+        precip_at_surface_graupel (FloatFieldIJ): Input/output field for precipitation at surface graupel.
+        precip_at_surface_ice (FloatFieldIJ): Input/output field for precipitation at surface ice.
+        precip_at_surface_rain (FloatFieldIJ): Input/output field for precipitation at surface rain.
+        precip_at_surface_snow (FloatFieldIJ): Input/output field for precipitation at surface snow.
+        precip_at_surface_water (FloatFieldIJ): Input/output field for precipitation at surface water.
+    """
     with computation(FORWARD), interval(0, 1):
         precip_at_surface_graupel = max(precip_at_surface_graupel * (1.0 / 86400), 0.0)
         precip_at_surface_ice = max(precip_at_surface_ice * (1.0 / 86400), 0.0)
@@ -197,7 +261,21 @@ def redistribute_precipitation_fluxes(
     radiation_ice: FloatField,
     radiation_liquid: FloatField,
 ):
-    """Redistribute precipitation fluxes for chemistry."""
+    """Redistribute precipitation fluxes for chemistry.
+
+    Args:
+        anvil_ice_precip_flux (FloatField)
+        anvil_liquid_precip_flux (FloatField)
+        convective_ice (FloatField)
+        convective_liquid (FloatField)
+        non_anvil_large_scale_graupel_precip_flux (FloatField)
+        non_anvil_large_scale_ice_precip_flux (FloatField)
+        non_anvil_large_scale_liquid_precip_flux (FloatField)
+        non_anvil_large_scale_rain_precip_flux (FloatField)
+        non_anvil_large_scale_snow_precip_flux (FloatField)
+        radiation_ice (FloatField)
+        radiation_liquid (FloatField)
+    """
     with computation(PARALLEL), interval(1, None):
         tmp_val = min(1.0, max(convective_liquid[0, 0, -1] / max(radiation_liquid[0, 0, -1], 1.0e-8), 0.0))
         anvil_liquid_precip_flux = (non_anvil_large_scale_liquid_precip_flux + non_anvil_large_scale_rain_precip_flux) * tmp_val
@@ -235,7 +313,33 @@ def update_microphysics_tendencies(
     t: FloatField,
     vapor: FloatField,
 ):
-    """Update microphysics tendencies from the final fields."""
+    """Update microphysics tendencies from the final fields.
+
+    Args:
+        dcloud_fraction_dt_micro (FloatField): Input/output field for tendency of cloud fraction dt micro.
+        dgraupel_dt_micro (FloatField): Input/output field for tendency of graupel dt micro.
+        dice_dt_micro (FloatField): Input/output field for tendency of ice dt micro.
+        dliquid_dt_micro (FloatField): Input/output field for tendency of liquid dt micro.
+        drain_dt_micro (FloatField): Input/output field for tendency of rain dt micro.
+        dsnow_dt_micro (FloatField): Input/output field for tendency of snow dt micro.
+        du_dt_micro (FloatField): Input/output field for tendency of u dt micro.
+        dv_dt_micro (FloatField): Input/output field for tendency of v dt micro.
+        dt_dt_micro (FloatField): Input/output field for tendency of t dt micro.
+        dvapor_dt_micro (FloatField): Input/output field for tendency of vapor dt micro.
+        convective_cloud_fraction (FloatField)
+        convective_ice (FloatField)
+        convective_liquid (FloatField)
+        large_scale_cloud_fraction (FloatField)
+        large_scale_ice (FloatField)
+        large_scale_liquid (FloatField)
+        graupel (FloatField): Input field for graupel mixing ratio.
+        rain (FloatField): Input field for rain mixing ratio.
+        snow (FloatField): Input field for snow mixing ratio.
+        u (FloatField): Input field for zonal wind.
+        v (FloatField): Input field for meridional wind.
+        t (FloatField): Input field for air temperature.
+        vapor (FloatField): Input field for water-vapor mixing ratio.
+    """
     from __externals__ import DT
 
     with computation(PARALLEL), interval(...):
@@ -252,7 +356,12 @@ def update_microphysics_tendencies(
 
 
 class GFDL1MMicrophysics(NDSLRuntime):
-    """GFDL 1M cloud microphysics, including precipitation diagnostics and output tendencies."""
+    """Apply GFDL 1M hydrometeor microphysics and update related diagnostics.
+
+    When enabled, delegates the cloud-microphysics calculation to MP3; then
+    updates radiation fields, corrects negative species, diagnoses precipitation,
+    and records microphysics tendencies.
+    """
 
     def __init__(
         self,

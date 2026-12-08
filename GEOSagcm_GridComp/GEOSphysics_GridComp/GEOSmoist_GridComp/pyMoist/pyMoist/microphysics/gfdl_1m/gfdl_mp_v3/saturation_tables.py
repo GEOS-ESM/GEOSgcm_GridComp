@@ -14,6 +14,12 @@ GFDLMPV3SaturationTable = GlobalTable[(Float, (int(SATURATION_TABLE_LENGTH)))]
 def compute_table_0(
     table_0: FloatField,
 ):
+    """Fill the saturation-vapor-pressure lookup table over liquid water.
+
+    Args:
+        table_0 (FloatField): Output field for saturation-table values.
+    """
+
     with computation(FORWARD), interval(...):
         # ensure all temporaries are 64 bit
         tem: float64 = 0.0
@@ -34,6 +40,14 @@ def compute_table_core(
     do_smith_table: Bool,
     table: FloatField,
 ):
+    """Build the saturation lookup table over ice, water, and their mixed-phase blend.
+
+    Args:
+        n_blend (Int)
+        do_smith_table (Bool): Input value for tendency of o smith table.
+        table (FloatField)
+    """
+
     from __externals__ import N_MIN, k_end
 
     with computation(PARALLEL), interval(...):
@@ -117,6 +131,13 @@ def compute_table_core(
 
 
 def compute_dtable(table: FloatField, dtable: FloatField):
+    """Compute nonnegative vertical differences between adjacent saturation-table entries.
+
+    Args:
+        table (FloatField)
+        dtable (FloatField): Output field for tendency of table.
+    """
+
     from __externals__ import k_end
 
     with computation(FORWARD), interval(0, -1):

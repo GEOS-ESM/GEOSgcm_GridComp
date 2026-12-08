@@ -58,6 +58,20 @@ def calculate_base_total_energy(
     snow: FloatField,
     total_energy: FloatField,
 ):
+    """Initialize the energy field from temperature and hydrometeors when energy conservation is enabled.
+
+    Args:
+        t (FloatField64): Input temperature.
+        dp (FloatField): Input pressure thickness.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        total_energy (FloatField): Output pressure-weighted total-energy field.
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, CONSV_TE, HYDROSTATIC
 
     with computation(PARALLEL), interval(...):
@@ -80,6 +94,20 @@ def calculate_total_energy_change(
     snow: FloatField,
     total_energy: FloatField,
 ):
+    """Accumulate the temperature and moisture contribution to total energy.
+
+    Args:
+        t (FloatField64): Input temperature.
+        dp (FloatField): Input pressure thickness.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        total_energy (FloatField): Input/output accumulated pressure-weighted total energy.
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, CONSV_TE, HYDROSTATIC
 
     with computation(PARALLEL), interval(...):
@@ -109,25 +137,25 @@ def cloud_fraction(
     dtable_0: GFDLMPV3SaturationTable,
     dtable_2: GFDLMPV3SaturationTable,
 ):
-    """cloud fraction diagnostic
+    """Diagnose cloud fraction from thermodynamic state and saturation tables.
 
     Args:
-        t (FloatField64)
-        p (FloatField)
-        density (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
-        cloud_fraction (FloatField)
-        area (FloatFieldIJ)
-        h_var (FloatField)
-        table_0 (GFDLMPV3SaturationTable)
-        table_2 (GFDLMPV3SaturationTable)
-        dtable_0 (GFDLMPV3SaturationTable)
-        dtable_2 (GFDLMPV3SaturationTable)
+        t (FloatField64): Input air temperature.
+        p (FloatField): Input pressure.
+        density (FloatField): Input air density.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        cloud_fraction (FloatField): Output diagnosed cloud fraction.
+        area (FloatFieldIJ): Input horizontal grid-cell area.
+        h_var (FloatField): Input horizontal subgrid moisture variance.
+        table_0 (GFDLMPV3SaturationTable): Input saturation vapor pressure over liquid water.
+        table_2 (GFDLMPV3SaturationTable): Input saturation vapor pressure over ice/water blend.
+        dtable_0 (GFDLMPV3SaturationTable): Input liquid-table pressure differences.
+        dtable_2 (GFDLMPV3SaturationTable): Input blended-table pressure differences.
     """
     from __externals__ import (
         C1_ICE,
@@ -323,6 +351,13 @@ def cloud_fraction(
 
 
 def compute_one_minus_sigma(one_minus_sigma: FloatFieldIJ, area: FloatFieldIJ):
+    """Compute the scale-dependence factor from cell area, or set it to one when disabled.
+
+    Args:
+        one_minus_sigma (FloatFieldIJ): Output horizontal scale-dependence factor.
+        area (FloatFieldIJ): Input horizontal grid-cell area.
+    """
+
     from __externals__ import DO_SCALE_DEP
 
     with computation(FORWARD), interval(0, 1):
@@ -342,6 +377,19 @@ def convert_temperature_start(
     rain: FloatField,
     snow: FloatField,
 ):
+    """Convert model temperature to the internal microphysics temperature when inline physics is enabled.
+
+    Args:
+        t_state (FloatField): Input model temperature.
+        t_local (FloatField64): Output internal microphysics temperature.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+    """
+
     from __externals__ import DO_INLINE_MP
 
     with computation(PARALLEL), interval(...):
@@ -365,6 +413,22 @@ def convert_temperature_end(
     total_liquid: FloatField,
     total_solid: FloatField,
 ):
+    """Return internal temperature changes to the model state with the configured heat-capacity correction.
+
+    Args:
+        t_state (FloatField): Input/output model temperature.
+        t_local (FloatField64): Input internal microphysics temperature.
+        dz (FloatField): Input/output thickness used by the heating correction.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        total_liquid (FloatField): Input/output total liquid condensate.
+        total_solid (FloatField): Input/output total solid condensate.
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, CP_HEATING, DO_INLINE_MP
 
     with computation(PARALLEL), interval(...):
@@ -405,6 +469,19 @@ def compute_total_energy_change(
     snow: FloatField,
     rain: FloatField,
 ):
+    """Recompute the conserved-energy contribution for the current temperature and hydrometeor state.
+
+    Args:
+        total_energy (FloatField): Output conserved-energy field.
+        t_local (FloatField): Input internal temperature.
+        dp (FloatField): Input pressure thickness.
+        vapor (FloatField): Input water-vapor mixing ratio.
+        ice (FloatField): Input cloud-ice mixing ratio.
+        liquid (FloatField): Input cloud-liquid mixing ratio.
+        graupel (FloatField): Input graupel mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+    """
 
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, CONSV_TE, HYDROSTATIC
 
@@ -423,6 +500,16 @@ def eis_factor_and_rates(
     factor_rc: FloatFieldIJ,
     cpaut: FloatFieldIJ,
 ) -> FloatField:
+    """Adjust autoconversion rate and threshold using inversion strength and convective fraction.
+
+    Args:
+        estimated_inversion_strength (FloatFieldIJ): Input estimated inversion strength.
+        convection_fraction (FloatFieldIJ): Input convective fraction.
+        factor_eis (FloatFieldIJ): Output stability factor derived from inversion strength.
+        factor_rc (FloatFieldIJ): Output convective-fraction-scaled autoconversion threshold.
+        cpaut (FloatFieldIJ): Output stability-adjusted autoconversion rate.
+    """
+
     from __externals__ import CPAUT0, RTHRESHS, RTHRESHU
 
     with computation(FORWARD), interval(0, 1):
@@ -454,6 +541,22 @@ def fix_negative_water_species(
     mppcw: FloatFieldIJ,
     mppfr: FloatFieldIJ,
 ):
+    """Correct negative hydrometeor mixing ratios while accounting for their thermodynamic energy change.
+
+    Args:
+        t (FloatField64): Input/output temperature, adjusted for energy-conserving transfers.
+        dry_dp (FloatField): Input dry-air pressure thickness used for mass weighting.
+        vapor (FloatField): Input/output water-vapor mixing ratio.
+        ice (FloatField): Input/output cloud-ice mixing ratio.
+        liquid (FloatField): Input/output cloud-liquid mixing ratio.
+        graupel (FloatField): Input/output graupel mixing ratio.
+        rain (FloatField): Input/output rain mixing ratio.
+        snow (FloatField): Input/output snow mixing ratio.
+        cloud_fraction (FloatField): Input/output cloud fraction adjusted with condensate.
+        mppcw (FloatFieldIJ): Input/output column accumulator for vapor-to-cloud-water corrections.
+        mppfr (FloatFieldIJ): Input/output column accumulator for rain-to-graupel corrections.
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, CONV_FACTOR, D1_ICE, D1_VAP, LI00, LI20, LV00, T_WFR
 
     with computation(PARALLEL), interval(...):
@@ -628,6 +731,17 @@ def generate_particle_nuclei(
     density: FloatField,
     surface_geopotential_height: FloatFieldIJ,
 ):
+    """Set cloud condensation and ice nuclei from prognostic concentrations or configured surface values.
+
+    Args:
+        ccn (FloatField): Output cloud-condensation-nuclei mixing ratio.
+        cin (FloatField): Output ice-nuclei mixing ratio.
+        concentration_liquid (FloatField): Input liquid-particle number concentration.
+        concentration_ice (FloatField): Input ice-particle number concentration.
+        density (FloatField): Input air density used to convert concentration to mixing ratio.
+        surface_geopotential_height (FloatFieldIJ): Input surface geopotential height for prescribed CCN.
+    """
+
     from __externals__ import CCN_L, CCN_O, PROG_CCN, PROG_CIN
 
     with computation(FORWARD), interval(0, 1):
@@ -649,6 +763,13 @@ def generate_particle_nuclei(
 
 
 def horizontal_subgrid_variation(h_var: FloatField, critical_relative_humidity_for_pdf: FloatField):
+    """Estimate and cap horizontal moisture variance from the critical relative-humidity field.
+
+    Args:
+        h_var (FloatField): Output horizontal moisture-variance field.
+        critical_relative_humidity_for_pdf (FloatField): Input critical relative humidity.
+    """
+
     with computation(PARALLEL), interval(...):
         h_var = min(0.30, 1.0 - critical_relative_humidity_for_pdf)
 
@@ -684,6 +805,40 @@ def pressure_derived_fields_mixing_ratio_conversion_copy_state(
     w: FloatField,
     local_w: FloatField,
 ):
+    """Prepare pressure-coordinate microphysics inputs and copy host state into the MP3 working fields.
+
+    Args:
+        vapor (FloatField): Input host-model water-vapor mixing ratio.
+        ice (FloatField): Input host-model cloud-ice mixing ratio.
+        liquid (FloatField): Input host-model cloud-liquid mixing ratio.
+        graupel (FloatField): Input host-model graupel mixing ratio.
+        rain (FloatField): Input host-model rain mixing ratio.
+        snow (FloatField): Input host-model snow mixing ratio.
+        cloud_fraction (FloatField): Input host-model cloud fraction.
+        local_vapor (FloatField): Output dry-air water-vapor mixing ratio.
+        local_ice (FloatField): Output dry-air cloud-ice mixing ratio.
+        local_liquid (FloatField): Output dry-air cloud-liquid mixing ratio.
+        local_graupel (FloatField): Output dry-air graupel mixing ratio.
+        local_rain (FloatField): Output dry-air rain mixing ratio.
+        local_snow (FloatField): Output dry-air snow mixing ratio.
+        local_cloud_fraction (FloatField): Output working copy of cloud fraction.
+        local_t (FloatField64): Input working temperature used to diagnose pressure.
+        dp (FloatField): Input moist pressure thickness.
+        local_moist_dp_original (FloatField): Output saved moist pressure thickness.
+        local_dry_dp (FloatField): Output dry-air pressure thickness.
+        dz (FloatField): Input thickness.
+        local_dz (FloatField): Output working copy of thickness.
+        local_density (FloatField): Output dry-air density.
+        local_density_factor (FloatField): Output density correction factor for particle fall speeds.
+        local_p (FloatField): Output pressure diagnosed from dry-air density.
+        u (FloatField): Input zonal wind.
+        local_u (FloatField): Output working copy of zonal wind.
+        v (FloatField): Input meridional wind.
+        local_v (FloatField): Output working copy of meridional wind.
+        w (FloatField): Input vertical wind, used for nonhydrostatic runs.
+        local_w (FloatField): Output working copy of vertical wind for nonhydrostatic runs.
+    """
+
     from __externals__ import DO_INLINE_MP, HYDROSTATIC
 
     # initialize 64 bit internal field
@@ -756,16 +911,16 @@ def radar_reflectivity(
     snow: FloatField,
     dbz: FloatField,
 ):
-    """compute radar reflectivity
+    """Compute radar reflectivity from rain, snow, and graupel.
 
     Args:
-        t (FloatField64)
-        density (FloatField)
-        density_factor (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
-        dbz (FloatField)
+        t (FloatField64): Input air temperature.
+        density (FloatField): Input air density.
+        density_factor (FloatField): Input density correction for hydrometeor fall speeds.
+        graupel (FloatField): Input graupel or hail mixing ratio.
+        rain (FloatField): Input rain mixing ratio.
+        snow (FloatField): Input snow mixing ratio.
+        dbz (FloatField): Output radar reflectivity in dBZ.
     """
     from __externals__ import (
         BLING,
@@ -1001,31 +1156,31 @@ def restore_and_update_humidities(
     """Use dry_dp (dry mass) and moist_dp_original (initial total mass) to return safely to specific humidities consistent with the host model's current timestep.
 
     Args:
-        t (FloatField64)
-        dry_dp (FloatField)
-        moist_dp_end (FloatField)
-        moist_dp_original (FloatField)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
-        cloud_fraction (FloatField)
-        local_vapor (FloatField)
-        local_ice (FloatField)
-        local_liquid (FloatField)
-        local_graupel (FloatField)
-        local_rain (FloatField)
-        local_snow (FloatField)
-        local_cloud_fraction (FloatField)
-        output_reflectivity (FloatField)
-        local_reflectivity (FloatField)
-        dcloud_fraction_dt (FloatField)
-        local_condensate (FloatField)
-        local_kappa (FloatField)
-        local_total_liquid (FloatField)
-        local_total_solid (FloatField)
+        t (FloatField64): Input model temperature associated with the microphysics state.
+        dry_dp (FloatField): Input dry-air pressure thickness.
+        moist_dp_end (FloatField): Output updated moist pressure thickness.
+        moist_dp_original (FloatField): Input moist pressure thickness before microphysics.
+        vapor (FloatField): Output water-vapor specific humidity restored to the host state.
+        ice (FloatField): Output cloud-ice specific humidity restored to the host state.
+        liquid (FloatField): Output cloud-liquid specific humidity restored to the host state.
+        graupel (FloatField): Output graupel specific humidity restored to the host state.
+        rain (FloatField): Output rain specific humidity restored to the host state.
+        snow (FloatField): Output snow specific humidity restored to the host state.
+        cloud_fraction (FloatField): Input/output host cloud fraction.
+        local_vapor (FloatField): Input/output working dry-air vapor mixing ratio.
+        local_ice (FloatField): Input/output working dry-air ice mixing ratio.
+        local_liquid (FloatField): Input/output working dry-air liquid mixing ratio.
+        local_graupel (FloatField): Input/output working dry-air graupel mixing ratio.
+        local_rain (FloatField): Input/output working dry-air rain mixing ratio.
+        local_snow (FloatField): Input/output working dry-air snow mixing ratio.
+        local_cloud_fraction (FloatField): Input working cloud fraction from microphysics.
+        output_reflectivity (FloatField): Output reflectivity field for the host model.
+        local_reflectivity (FloatField): Input reflectivity diagnosed by microphysics.
+        dcloud_fraction_dt (FloatField): Output cloud-fraction tendency.
+        local_condensate (FloatField): Output total condensate when condensate coupling is enabled.
+        local_kappa (FloatField): Output moist thermodynamic kappa when enabled.
+        local_total_liquid (FloatField): Output total liquid condensate.
+        local_total_solid (FloatField): Output total solid condensate.
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DO_INLINE_MP, DT_INVERSE, MOIST_KAPPA, QA_TEND, USE_COND
 
@@ -1111,20 +1266,20 @@ def sedi_momentum_part_1(
     v: FloatField,
     local_v: FloatField,
 ):
-    """update t based on u and v from sedimentation
+    """Adjust temperature for the kinetic-energy change associated with sedimentation of horizontal winds.
 
     Args:
-        t (FloatField64)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
-        u (FloatField)
-        local_u (FloatField)
-        v (FloatField)
-        local_v (FloatField)
+        t (FloatField64): Input/output temperature.
+        vapor (FloatField): Input water-vapor mixing ratio for heat capacity.
+        ice (FloatField): Input cloud-ice mixing ratio for heat capacity.
+        liquid (FloatField): Input cloud-liquid mixing ratio for heat capacity.
+        graupel (FloatField): Input graupel mixing ratio for heat capacity.
+        rain (FloatField): Input rain mixing ratio for heat capacity.
+        snow (FloatField): Input snow mixing ratio for heat capacity.
+        u (FloatField): Input zonal wind after sedimentation.
+        local_u (FloatField): Input zonal wind before sedimentation.
+        v (FloatField): Input meridional wind after sedimentation.
+        local_v (FloatField): Input meridional wind before sedimentation.
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR
 
@@ -1150,18 +1305,18 @@ def sedi_momentum_part_2(
     w: FloatField,
     local_w: FloatField,
 ):
-    """update t based on w from sedimentation
+    """Adjust temperature for the kinetic-energy change associated with sedimentation of vertical wind.
 
     Args:
-        t (FloatField64)
-        vapor (FloatField)
-        ice (FloatField)
-        liquid (FloatField)
-        graupel (FloatField)
-        rain (FloatField)
-        snow (FloatField)
-        w (FloatField)
-        local_w (FloatField)
+        t (FloatField64): Input/output temperature.
+        vapor (FloatField): Input water-vapor mixing ratio for heat capacity.
+        ice (FloatField): Input cloud-ice mixing ratio for heat capacity.
+        liquid (FloatField): Input cloud-liquid mixing ratio for heat capacity.
+        graupel (FloatField): Input graupel mixing ratio for heat capacity.
+        rain (FloatField): Input rain mixing ratio for heat capacity.
+        snow (FloatField): Input snow mixing ratio for heat capacity.
+        w (FloatField): Input vertical wind after sedimentation.
+        local_w (FloatField): Input vertical wind before sedimentation.
     """
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR
 
@@ -1177,12 +1332,11 @@ def sedi_momentum_part_2(
 
 
 def set_value_2d_64_bit(field: FloatFieldIJ64, value: Float64) -> None:
-    """
-    Sets every element of a field to a single value.
+    """Sets every element of a field to a single value.
 
     Args:
-        field: output field
-        value: value of Float type
+        field (FloatFieldIJ64)
+        value (Float64): Input value. value to assign to each element of the Float64 field.
     """
     with computation(FORWARD), interval(0, 1):
         field = value
@@ -1217,6 +1371,38 @@ def total_energy_and_water(
     save_te_loss: Bool,
     total_energy_loss: FloatFieldIJ64,
 ):
+    """Diagnose total energy and water, boundary accumulations, and optional sedimentation energy loss.
+
+    Args:
+        t_local (FloatField64): Input internal temperature.
+        total_energy (FloatField64): Output total energy.
+        dtotal_energy (FloatFieldIJ64): Input column energy change from microphysics.
+        total_water (FloatField64): Output total water.
+        total_energy_b (FloatFieldIJ64): Output boundary energy accumulation.
+        total_water_b (FloatFieldIJ64): Output boundary water accumulation.
+        u (FloatField): Input zonal wind.
+        v (FloatField): Input meridional wind.
+        w (FloatField): Input vertical wind, used for nonhydrostatic energy.
+        dp (FloatField): Input pressure thickness.
+        cloud_vapor (FloatField): Input cloud vapor mixing ratio.
+        cloud_ice (FloatField): Input cloud ice mixing ratio.
+        cloud_liquid (FloatField): Input cloud liquid mixing ratio.
+        cloud_rain (FloatField): Input cloud rain mixing ratio.
+        cloud_snow (FloatField): Input cloud snow mixing ratio.
+        cloud_graupel (FloatField): Input cloud graupel mixing ratio.
+        precip_vapor (FloatFieldIJ): Input column vapor precipitation flux.
+        precip_ice (FloatFieldIJ): Input column ice precipitation flux.
+        precip_liquid (FloatFieldIJ): Input column liquid precipitation flux.
+        precip_rain (FloatFieldIJ): Input column rain precipitation flux.
+        precip_snow (FloatFieldIJ): Input column snow precipitation flux.
+        precip_graupel (FloatFieldIJ): Input column graupel precipitation flux.
+        sen (FloatFieldIJ): Input surface sensible-heat flux.
+        stress (FloatFieldIJ): Input surface stress work.
+        moist_q (Bool): Input value. whether to use the moist-specific heat-capacity formulation.
+        save_te_loss (Bool): Input value. whether to save the sedimentation energy change.
+        total_energy_loss (FloatFieldIJ64): Output sedimentation energy-loss accumulator.
+    """
+
     from __externals__ import C1_ICE, C1_LIQ, C1_VAP, C_AIR, DT, HYDROSTATIC, LI00, LV00
 
     # initialize 64 bit internal fields
@@ -1253,6 +1439,8 @@ def total_energy_and_water(
 
 
 class GFDLMPV3Driver(NDSLRuntime):
+    """Coordinate GFDL MP3 thermodynamic preparation, cloud microphysics, and diagnostic updates."""
+
     def __init__(
         self,
         stencil_factory: StencilFactory,

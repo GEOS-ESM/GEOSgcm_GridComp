@@ -7,6 +7,8 @@ from ndsl.dsl.typing import Float, Int
 
 @dataclasses.dataclass
 class GFDL1MLocals(State):
+    """Workspace fields shared by the GFDL 1M setup, macrophysics, and microphysics."""
+
     dcloud_fraction_dt: Quantity = dataclasses.field(
         metadata={
             "name": "dcloud_fraction_dt",
