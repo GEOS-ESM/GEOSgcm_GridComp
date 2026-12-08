@@ -8,13 +8,12 @@ set(srcs
   DynVec_GridComp.F90)
 
 if (BUILD_WITH_PYMLINC)
+  if (NOT TARGET MAPL.python_call)
+    message(FATAL_ERROR "BUILD_WITH_PYMLINC needs MAPL built with MAPL_ENABLE_PYTHON=ON")
+  endif ()
   add_compile_definitions(-DHAS_PYMLINC)
-  set(pymlinc_srcs
-    pyMLINC/interface/interface.f90
-    pyMLINC/interface/interface.c)
-  list(APPEND srcs ${pymlinc_srcs})
   include(pyMLINC.cmake)
-  set(dependencies pyMLINC_interface_py)
+  set(dependencies MAPL.python_call)
 endif ()
 
 set(dependencies
