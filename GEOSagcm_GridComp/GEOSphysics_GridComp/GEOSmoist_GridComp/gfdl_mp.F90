@@ -289,7 +289,7 @@ module gfdl_mp_mod
 
     ! scale evaporation / sublimation of cloud condensate by onemsig**onemsig_evap_pow (0 coarse : 1 fine)
     ! bit mask: 1 = instant evap/subl (pinst), 2 = cloud water evaporation (pcond_pevap), 4 = ice sublimation (pidep_pisub); 0 = off
-    integer :: onemsig_evap_mask = 0 ! default 0 (off) for every configuration; set 7 in &gfdl_mp_nml to scale all three
+    integer :: onemsig_evap_mask = 7 ! default 0 (off) for every configuration; set 7 in &gfdl_mp_nml to scale all three
     real :: onemsig_evap_pow = 1.0
 
     ! set evaporation / sublimation of cloud condensate exactly to zero (same bits as onemsig_evap_mask; overrides it); 0 = off
@@ -508,7 +508,7 @@ module gfdl_mp_mod
     logical :: do_ice_pres_scaling = .false.  ! optional pressure scaling to accelerate ice settling in the upper troposphere
 
     real :: vw_fac = 1.0
-    real :: vi_fac_cnv = 1.15
+    real :: vi_fac_cnv = 1.0
     real :: vi_fac_lsc = 1.0
     real :: vs_fac = 1.0
     real :: vg_fac = 1.0
@@ -669,7 +669,7 @@ subroutine gfdl_mp_init (hydrostatic,dtm,lugh)
     lugh_mp = .false.
     if (present(lugh)) lugh_mp = lugh
     if (lugh_mp) then
-        ifflag = 3
+        ifflag = 4
         n0h_sig = 5.0
         n0h_exp = 5.0
         alinh = 0.75
@@ -681,7 +681,6 @@ subroutine gfdl_mp_init (hydrostatic,dtm,lugh)
         c_phacw = 0.40
         c_phaci = 0.01
         c_psaci = 0.02
-        vi_fac_cnv = 1.0
     endif
 
     ! -----------------------------------------------------------------------

@@ -34,7 +34,7 @@ MODULE ConvPar_GF2020
             cum_fadj_massflx, cum_use_excess, adv_trigger, &
             evap_fix, output_sound, use_cloud_dissipation, &
             use_smooth_tend, use_inv_layers, beta_sh, use_linear_subcl_mf, &
-            CUM_AVE_LAYER, sequential_plumes, z_cloud_top_max_md, evap_bcb_limit
+            CUM_AVE_LAYER, sequential_plumes, evap_bcb_limit
 
   !=============================================================================
   ! 1. GENERAL SCHEME TOGGLES & NUMERICS
@@ -47,7 +47,6 @@ MODULE ConvPar_GF2020
   LOGICAL :: USE_INV_LAYERS      = .FALSE. ! Turn ON/OFF inversion layer capping for mid clouds
   INTEGER :: USE_SMOOTH_TEND     = 0       ! 0 = OFF, >0 averages tendencies (e.g., 1=avg(k-1,k,k+1))
   LOGICAL :: SEQUENTIAL_PLUMES   = .FALSE. ! True: shal -> mid -> deep sequential state update (LUGH default .TRUE.)
-  REAL    :: Z_CLOUD_TOP_MAX_MD  = 6000.   ! Congestus cloud-top limit [m] (LUGH default 5000.)
   LOGICAL :: EVAP_BCB_LIMIT      = .TRUE.  ! True: limit below-cloud rain evaporation to the available precip (LUGH default .FALSE.)
   REAL    :: MAX_TQ_TEND         = 100.    ! Max T,Q tendency allowed (K/day)
   INTEGER :: OUTPUT_SOUND        = 0       ! Diagnostic profile output flag
@@ -1475,7 +1474,7 @@ CONTAINS
 
     CASE('mid')
        z_cloud_top_min = 2000.  ! Mid-level cloud
-       z_cloud_top_max = Z_CLOUD_TOP_MAX_MD  ! Allow congestus to reach ~500 hPa to build missing mid-level liquid (ql)
+       z_cloud_top_max = 5000.  ! Allow congestus to reach ~500 hPa to build missing mid-level liquid (ql)
        depth_min       = 1000.  ! Noticeable mid-layer depth
        zkbmax          = 4500.  ! MUST be <= (z_cloud_top_max - depth_min)
        zcutdown        = 4000.  ! Shifted upward to fit the new, deeper congestus profile
