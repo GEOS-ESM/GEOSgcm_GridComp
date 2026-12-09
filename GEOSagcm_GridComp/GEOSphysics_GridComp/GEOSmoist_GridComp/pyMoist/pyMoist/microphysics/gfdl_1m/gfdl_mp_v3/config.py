@@ -586,30 +586,31 @@ class GFDLMPV3NamelistConfig:
         mp_nml = full_nml.get("gfdl_mp_nml", {})
         if mp_nml:
             ndsl_log.info(f"[GFDL1M Microphysics] overwriting parameters with values from namelist: {', '.join(mp_nml.keys())}")
-            # Validate that all namelist keys exist in the configuration
-            valid_keys = {f.name.lower() for f in dataclasses.fields(cls)}
-            unknown_keys = set(mp_nml.keys()) - valid_keys
-
-            if unknown_keys:
-                msg = f"[GFDL1M Microphysics] Unknown parameter(s) in namelist: " f"{', '.join(sorted(unknown_keys))}"
-                ndsl_log.error(msg)
-                raise KeyError(msg)
-
-            # Construct the set of keyword arguments to initialize the dataclass instance
-            kwargs = {}
-            if dt is not None:
-                # update default ntimes
-                kwargs["NTIMES"] = Int(max(1, int(dt / min(dt, float(cls.MP_TIME)))))
-            for field in dataclasses.fields(cls):
-                name = field.name
-                key = name.lower()
-
-                if key in mp_nml:
-                    # Value came from the namelist file - cast to the declared field type
-                    value = mp_nml[key]
-                    kwargs[name] = field.type(value)  # type: ignore[operator]
         else:
             ndsl_log.info("[GFDL1M Microphysics] no relevant parameters present in the namelist file, using default value for all parameters")
+
+        # Validate that all namelist keys exist in the configuration
+        valid_keys = {f.name.lower() for f in dataclasses.fields(cls)}
+        unknown_keys = set(mp_nml.keys()) - valid_keys
+
+        if unknown_keys:
+            msg = f"[GFDL1M Microphysics] Unknown parameter(s) in namelist: " f"{', '.join(sorted(unknown_keys))}"
+            ndsl_log.error(msg)
+            raise KeyError(msg)
+
+        # Construct the set of keyword arguments to initialize the dataclass instance
+        kwargs = {}
+        if dt is not None:
+            # update default ntimes
+            kwargs["NTIMES"] = Int(max(1, int(dt / min(dt, float(cls.MP_TIME)))))
+        for field in dataclasses.fields(cls):
+            name = field.name
+            key = name.lower()
+
+            if key in mp_nml:
+                # Value came from the namelist file - cast to the declared field type
+                value = mp_nml[key]
+                kwargs[name] = field.type(value)  # type: ignore[operator]
 
         # Fields not overridden by the namelist retain their dataclass defaults.
         return cls(**kwargs)
