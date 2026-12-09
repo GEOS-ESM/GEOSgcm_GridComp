@@ -20,6 +20,7 @@ module GEOS_mkiauGridCompMod
 ! use GEOS_RemapMod, only: myremap => remap
   use MAPL_CubedSphereGridFactoryMod
   use m_set_eta, only: set_eta
+  use mkiau_taper, only: taper_weight
 #ifdef HAS_PYMLINC
   use pyMLINC_interface_mod, only: pyMLINC_interface_init_f, pyMLINC_interface_run_f
   use ieee_exceptions, only: ieee_get_halting_mode, ieee_set_halting_mode, ieee_all
@@ -234,6 +235,16 @@ contains
          RC=STATUS  )
     VERIFY_(STATUS)
 
+    call MAPL_AddImportSpec ( gc,                                  &
+         SHORT_NAME = 'AREA',                                      &
+         LONG_NAME  = 'agrid_cell_area',                           &
+         UNITS      = 'm+2',                                       &
+         DIMS       = MAPL_DimsHorzOnly,                           &
+         VLOCATION  = MAPL_VLocationNone,                          &
+         RESTART    = MAPL_RestartSkip,                            &
+         RC=STATUS  )
+    VERIFY_(STATUS)
+
     call MAPL_AddImportSpec(GC,                               &
          SHORT_NAME = 'QV',                                        &
          LONG_NAME  = 'water_vapor_specific_humdity',              &
@@ -375,6 +386,14 @@ contains
          SHORT_NAME = 'DTSDT',                                     &
          LONG_NAME  = 'skin_temparature_increment',                &
          UNITS      = 'K',                                         &
+         DIMS       = MAPL_DimsHorzOnly,                           &
+         VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec ( gc,                                  &
+         SHORT_NAME = 'REPLAY_TAPER_WEIGHT',                       &
+         LONG_NAME  = 'replay_increment_horizontal_taper_weight',  &
+         UNITS      = '1',                                         &
          DIMS       = MAPL_DimsHorzOnly,                           &
          VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
     VERIFY_(STATUS)
@@ -614,6 +633,8 @@ subroutine RUN ( GC, IMPORT, EXPORT, CLOCK, RC )
   real, pointer, dimension(:,:,:)     ::  o3_bkg, do3
   real, pointer, dimension(:,:,:)     :: ple_bkg, dple
   real, pointer, dimension(:,:)       ::  ts_bkg, dts
+  real, pointer, dimension(:,:)       ::  area, wtaper
+  real, allocatable, dimension(:,:)   ::  taper
   real, pointer, dimension(:,:)       ::  ps_bkg
   real, pointer, dimension(:,:)       ::phis_bkg
   real, pointer, dimension(:)         ::  ak,bk
@@ -728,6 +749,8 @@ subroutine RUN ( GC, IMPORT, EXPORT, CLOCK, RC )
   real                                :: DAMPBEG, DAMPEND
   logical                             :: BLEND_AT_PBL
   logical                             :: BLEND_QV_AT_TP
+  real                                :: TAPER_DXMIN, TAPER_DXMAX
+  logical                             :: DO_TAPER
   integer                             :: i,j,L,n
   integer                             :: nt,nvars,natts
   integer                             :: nymd, nhms
@@ -784,6 +807,8 @@ subroutine RUN ( GC, IMPORT, EXPORT, CLOCK, RC )
 
   logical                             :: first
   data                                   first /.true./
+  logical                             :: TAPER_FIRST
+  data                                   TAPER_FIRST /.true./
   logical                             :: NEED_BUNDLE1
   data                                   NEED_BUNDLE1 /.true./
   logical                             :: NEED_BUNDLE2
@@ -965,6 +990,26 @@ subroutine RUN ( GC, IMPORT, EXPORT, CLOCK, RC )
 
     call MAPL_GetResource(MAPL, BLEND_QV_AT_TP,  LABEL="REPLAY_BLEND_QV_AT_TP:", default=.FALSE., RC=status)
     VERIFY_(STATUS)                   
+
+! Optional horizontal taper of the increments by cell size (km): none at or below
+! REPLAY_TAPER_DXMIN, full at or above REPLAY_TAPER_DXMAX. Off unless both are set.
+! ---------------------------------------------------------------------------------
+    call MAPL_GetResource(MAPL, TAPER_DXMIN, LABEL="REPLAY_TAPER_DXMIN:", default=MAPL_UNDEF, RC=status)
+    VERIFY_(STATUS)
+    call MAPL_GetResource(MAPL, TAPER_DXMAX, LABEL="REPLAY_TAPER_DXMAX:", default=MAPL_UNDEF, RC=status)
+    VERIFY_(STATUS)
+    DO_TAPER = TAPER_DXMIN /= MAPL_UNDEF .or. TAPER_DXMAX /= MAPL_UNDEF
+    if( DO_TAPER ) then
+        _ASSERT( TAPER_DXMIN /= MAPL_UNDEF ,'REPLAY_TAPER_DXMIN: must be set when REPLAY_TAPER_DXMAX: is set')
+        _ASSERT( TAPER_DXMAX /= MAPL_UNDEF ,'REPLAY_TAPER_DXMAX: must be set when REPLAY_TAPER_DXMIN: is set')
+        _ASSERT( TAPER_DXMIN > 0.0 ,'REPLAY_TAPER_DXMIN: must be positive (km)')
+        _ASSERT( TAPER_DXMAX > 0.0 ,'REPLAY_TAPER_DXMAX: must be positive (km)')
+        _ASSERT( TAPER_DXMIN < TAPER_DXMAX ,'REPLAY_TAPER_DXMIN: must be less than REPLAY_TAPER_DXMAX:')
+        if( TAPER_FIRST .and. MAPL_AM_I_ROOT() ) then
+            print *, 'Tapering IAU increments by cell size between ',TAPER_DXMIN,' and ',TAPER_DXMAX,' km'
+        endif
+    endif
+    TAPER_FIRST = .false.
 
        CREMAP = ESMF_UtilStringUpperCase(CREMAP)
       FIXWIND = ESMF_UtilStringUpperCase(FIXWIND)
@@ -1269,6 +1314,54 @@ subroutine RUN ( GC, IMPORT, EXPORT, CLOCK, RC )
     else
        call handleANA_
     endif
+
+! Taper the increments (now on the BKG grid) by cell size
+! -------------------------------------------------------
+    if( DO_TAPER ) then
+        call MAPL_GetPointer(import, area, 'AREA', RC=STATUS)
+        VERIFY_(STATUS)
+        _ASSERT( associated(area) ,'REPLAY_TAPER_* needs the AREA import (cell area from the dycore)')
+        allocate( taper(IMbkg,JMbkg) )
+        taper = taper_weight( sqrt(area)/1000.0, TAPER_DXMIN, TAPER_DXMAX )
+
+        call MAPL_GetPointer(export,   du, 'DUDT',  RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export,   dv, 'DVDT',  RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export,   dt, 'DTDT',  RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export,   dq, 'DQVDT', RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export,  do3, 'DO3DT', RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export, dple, 'DPEDT', RC=STATUS)
+        VERIFY_(STATUS)
+        call MAPL_GetPointer(export,  dts, 'DTSDT', RC=STATUS)
+        VERIFY_(STATUS)
+
+        do L=1,LMbkg
+            du(:,:,L) =  du(:,:,L)*taper
+            dv(:,:,L) =  dv(:,:,L)*taper
+            dt(:,:,L) =  dt(:,:,L)*taper
+            dq(:,:,L) =  dq(:,:,L)*taper
+           do3(:,:,L) = do3(:,:,L)*taper
+        enddo
+        do L=lbound(dple,3),ubound(dple,3)
+          dple(:,:,L) = dple(:,:,L)*taper
+        enddo
+        dts = dts*taper
+    endif
+
+    call MAPL_GetPointer(export, wtaper, 'REPLAY_TAPER_WEIGHT', RC=STATUS)
+    VERIFY_(STATUS)
+    if( associated(wtaper) ) then
+        if( DO_TAPER ) then
+            wtaper = taper
+        else
+            wtaper = 1.0
+        endif
+    endif
+    if( allocated(taper) ) deallocate( taper )
 
 #ifdef HAS_PYMLINC
     if ( IHAVEMLINC/=0 ) then
