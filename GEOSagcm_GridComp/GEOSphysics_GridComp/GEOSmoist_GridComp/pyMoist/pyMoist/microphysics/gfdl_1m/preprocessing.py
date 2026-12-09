@@ -140,7 +140,7 @@ class GFDL1MSetupLocals(LocalState):
     )
 
 
-class GFDL1MSetup(NDSLRuntime):
+class GFDL1MPreprocessing(NDSLRuntime):
     """Prepare derived fields and initialize outputs used by the GFDL 1M stages.
 
     Each call derives pressure, height, mass, saturation quantities, and the LCL;

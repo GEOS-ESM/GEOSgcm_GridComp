@@ -200,7 +200,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             state=state,
         )
         code._locals = locals
-        code._setup._gfdl_1m_locals = locals
+        code._preprocessing._gfdl_1m_locals = locals
         code._macrophysics._gfdl_1m_locals = locals
         code._microphysics._locals = locals
         code._diagnostics._locals = locals

@@ -230,7 +230,7 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
         # Replace runtime-only locals with externally accessible quantities so
         # this translator can load the saved phase-boundary data into them.
         code._locals = locals
-        code._setup._gfdl_1m_locals = locals
+        code._preprocessing._gfdl_1m_locals = locals
         code._macrophysics._gfdl_1m_locals = locals
         code._microphysics._locals = locals
         code._diagnostics._locals = locals

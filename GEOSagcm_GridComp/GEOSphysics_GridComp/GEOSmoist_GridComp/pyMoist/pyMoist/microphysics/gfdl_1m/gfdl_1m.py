@@ -5,7 +5,7 @@ from pyMoist.microphysics.gfdl_1m.diagnostics import GFDL1MDiagnostics
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.macrophysics import GFDL1MMacrophysics
 from pyMoist.microphysics.gfdl_1m.microphysics import GFDL1MMicrophysics
-from pyMoist.microphysics.gfdl_1m.setup import GFDL1MSetup
+from pyMoist.microphysics.gfdl_1m.preprocessing import GFDL1MPreprocessing
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.saturation_tables import get_saturation_vapor_pressure_table
 
@@ -30,7 +30,7 @@ class GFDL1M(NDSLRuntime):
         self._state = state
         self._locals = GFDL1MLocals.empty(quantity_factory)
 
-        self._setup = GFDL1MSetup(
+        self._preprocessing = GFDL1MPreprocessing(
             stencil_factory=stencil_factory,
             quantity_factory=quantity_factory,
             config=config,
@@ -43,7 +43,7 @@ class GFDL1M(NDSLRuntime):
             quantity_factory=quantity_factory,
             config=config,
             saturation_tables=saturation_tables,
-            lid_level=self._setup.lid_level,
+            lid_level=self._preprocessing.lid_level,
             state=state,
             locals=self._locals,
         )
@@ -53,7 +53,7 @@ class GFDL1M(NDSLRuntime):
             config=config,
             state=state,
             locals=self._locals,
-            lid_level=self._setup.lid_level,
+            lid_level=self._preprocessing.lid_level,
         )
         self._diagnostics = GFDL1MDiagnostics(
             stencil_factory=stencil_factory,
@@ -64,7 +64,7 @@ class GFDL1M(NDSLRuntime):
         )
 
     def __call__(self):
-        self._setup()
+        self._preprocessing()
         self._macrophysics()
         self._microphysics()
         self._diagnostics()
