@@ -457,6 +457,15 @@ class GFDL1MMicrophysics(NDSLRuntime):
             lid_level=lid_level,
         )
 
+        # Warnings for unimplemented features present in Fortran code
+        if self._config.REPORT_GFDL_1M_NEGATIVES:
+            ndsl_log.warning(
+                "[GFDL_1M] negative_adjustment/fill_negative_q requested with debug output, "
+                "but NDSL does not support in-stencil prints. "
+                "The math has still been applied as expected, "
+                "please use NDSL debug tools to see requested values"
+            )
+
     @dace_inhibitor
     def pre_run_checks(self):
         """Run checks before computation.
@@ -536,11 +545,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.rain_precip_flux)
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.snow_precip_flux)
             self._convert_mm_per_day_to_kg_per_m2_per_s_interface(self._state.non_anvil_large_scale.graupel_precip_flux)
-        if self._config.REPORT_GFDL_1M_NEGATIVES:
-            ndsl_log.warning(
-                "[GFDL_1M] negative_adjustment requested with debug output, but NDSL does not support in-stencil prints. "
-                "The math has still been applied as expected, please use NDSL debug tools to see requested values"
-            )
         self._negative_adjustment(
             graupel=self._state.radiation_field.graupel,
             ice=self._state.radiation_field.ice,
@@ -572,11 +576,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
             vapor=self._state.mixing_ratio.vapor,
         )
 
-        if self._config.REPORT_GFDL_1M_NEGATIVES:
-            ndsl_log.warning(
-                "[GFDL_1M] fill_negative_q requested with debug output, but NDSL does not support in-stencil prints. "
-                "The math has still been applied as expected, please use NDSL debug tools to see requested values"
-            )
         if self._state.fill_negative_tendency_cloud_micro.vapor is not None:
             self._fill_negative_q(q=self._state.mixing_ratio.vapor, dqdt=self._state.fill_negative_tendency_cloud_micro.vapor, mass=self._locals.mass, fill_dqdt=True)
         else:
@@ -701,12 +700,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
             snow=self._state.mixing_ratio.snow,
             vapor=self._state.mixing_ratio.vapor,
         )
-
-        if self._config.REPORT_GFDL_1M_NEGATIVES:
-            ndsl_log.warning(
-                "[GFDL_1M] fill_negative_q requested with debug output, but NDSL does not support in-stencil prints. "
-                "The math has still been applied as expected, please use NDSL debug tools to see requested values"
-            )
 
         self._fill_negative_q(q=self._state.mixing_ratio.convective_ice, dqdt=self._locals._dummy_field_no_read_no_write, mass=self._locals.mass, fill_dqdt=False)
         self._fill_negative_q(q=self._state.mixing_ratio.convective_liquid, dqdt=self._locals._dummy_field_no_read_no_write, mass=self._locals.mass, fill_dqdt=False)
