@@ -87,7 +87,7 @@ nav:
       - "config": microphysics/gfdl_1m/config.md
       - "GFDL_1M": microphysics/gfdl_1m/gfdl_1m.md
       - "locals": microphysics/gfdl_1m/locals.md
-      - "setup": microphysics/gfdl_1m/setup.md
+      - "preprocessing": microphysics/gfdl_1m/preprocessing.md
       - "state": microphysics/gfdl_1m/state.md
   - University of Washington Shallow Convection (UW):
       - "compute_uwshcu": convection/UW/compute_uwshcu.md

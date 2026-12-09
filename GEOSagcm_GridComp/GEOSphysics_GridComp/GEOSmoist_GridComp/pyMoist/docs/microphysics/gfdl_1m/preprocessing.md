@@ -1,3 +1,3 @@
-# setup
+# preprocessing
 
-::: pyMoist.microphysics.gfdl_1m.setup
+::: pyMoist.microphysics.gfdl_1m.preprocessing
