@@ -1,3 +1,3 @@
 # Redistribute Cloud (microphysics)
 
-::: pyMoist.shared.redistribute_clouds
+::: pyMoist.shared.cloud_processes.redistribute_clouds_function
