@@ -1014,9 +1014,9 @@ def ice_fraction(
         elif surface_type_int == SRF_TYPE_SNOW:
             glac_shift = GLAC_SHIFT_SNOW
         elif surface_type_int == SRF_TYPE_OCEAN:
-            glac_shift = GLAC_SHIFT_LAND
-        elif surface_type_int == SRF_TYPE_LAND:
             glac_shift = GLAC_SHIFT_OCEAN
+        elif surface_type_int == SRF_TYPE_LAND:
+            glac_shift = GLAC_SHIFT_LAND
         else:
             glac_shift = GLAC_SHIFT_CONV
 

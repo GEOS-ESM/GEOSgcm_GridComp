@@ -206,23 +206,24 @@ def compute_echo_top(reflectivity: FloatField, edge_height_above_surface: FloatF
         height_echo_top = MAPL_UNDEF
 
     with computation(BACKWARD), interval(...):
-        if height_echo_top == MAPL_UNDEF and reflectivity >= 18.5:
+        if height_echo_top == MAPL_UNDEF and reflectivity >= 18.5 and edge_height_above_surface < 25000:
             height_echo_top = edge_height_above_surface
 
 
-def compute_minus_10c_reflectivity(t: FloatField, reflectivity: FloatField, reflectivity_minus_10_c: FloatFieldIJ):
+def compute_minus_10c_reflectivity(t: FloatField, reflectivity: FloatField, edge_height_above_surface: FloatField, reflectivity_minus_10_c: FloatFieldIJ):
     """Return reflectivity at the first level at or colder than -10C.
 
     Args:
         t: temperature field
         reflectivity: 3D reflectivity field
-        minus_10c_reflectivity: 2D reflectivity at -10C
+        edge_height_above_surface: Heights at the boundaries between levels.
+        reflectivity_minus_10_c: 2D reflectivity at -10C
     """
     with computation(BACKWARD), interval(-1, None):
         reflectivity_minus_10_c = MAPL_UNDEF
 
     with computation(BACKWARD), interval(...):
-        if reflectivity_minus_10_c == MAPL_UNDEF and t <= MAPL_TICE - 10.0:
+        if reflectivity_minus_10_c == MAPL_UNDEF and t <= MAPL_TICE - 10.0 and edge_height_above_surface < 25000:
             reflectivity_minus_10_c = reflectivity
 
 
@@ -353,5 +354,6 @@ class RadarDiagnostics(NDSLRuntime):
             self._compute_minus_10c_reflectivity(
                 t=self._state.t,
                 reflectivity=self._reflectivity,
+                edge_height_above_surface=self._locals.edge_height_above_surface,
                 reflectivity_minus_10_c=self._state.radar.reflectivity_minus_10_c,
             )
