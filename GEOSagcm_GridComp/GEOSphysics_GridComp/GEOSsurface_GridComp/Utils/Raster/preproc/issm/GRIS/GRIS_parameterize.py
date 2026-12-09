@@ -153,11 +153,11 @@ md.stressbalance.spcvy[pos]=md.initialization.vy[pos]
 md.stressbalance.spcvz[pos]=0
 
 # transient options
-md.transient.ismovingfront = 1
+md.transient.ismovingfront = 0
 md.transient.isthermal = 0
 md.transient.isstressbalance = 1
 md.transient.ismasstransport = 1
-md.transient.isgroundingline = 1
+md.transient.isgroundingline = 0
 md.transient.amr_frequency = 0
 
 # BC for mass transport
@@ -168,11 +168,11 @@ md.masstransport.spcthickness = spcthickness
 md.masstransport.stabilization = 5
 
 # Levelset options (https://gmd.copernicus.org/articles/17/6227/2024/)
-spclevelset = np.full((md.mesh.numberofvertices, 1), np.nan)
-spclevelset[onboundary, 0] = np.asarray(md.mask.ice_levelset).flatten()[onboundary]
-md.levelset.spclevelset = spclevelset
-md.levelset.reinit_frequency = 20  # Should be more than 10
-md.levelset.stabilization = 5
+#spclevelset = np.full((md.mesh.numberofvertices, 1), np.nan)
+#spclevelset[onboundary, 0] = np.asarray(md.mask.ice_levelset).flatten()[onboundary]
+#md.levelset.spclevelset = spclevelset
+#md.levelset.reinit_frequency = 20  # Should be more than 10
+#md.levelset.stabilization = 5
 
 # basal forcings
 md.basalforcings.groundedice_melting_rate = np.zeros(md.mesh.numberofvertices)
