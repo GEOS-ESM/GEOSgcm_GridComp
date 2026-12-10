@@ -319,16 +319,13 @@ class TranslateGFDL1M(TranslateFortranData2Py):
                     if array_module.isnan(field).all().item():
                         setattr(current_state_group, state_field.name, None)
 
-        # Optional-field presence must be settled before runtime construction,
-        # because initialization checks which outputs are associated.
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
 
-        code()
+        code(state)
 
         # Return detached arrays so later State mutation cannot affect the
         # translator's reference comparison.

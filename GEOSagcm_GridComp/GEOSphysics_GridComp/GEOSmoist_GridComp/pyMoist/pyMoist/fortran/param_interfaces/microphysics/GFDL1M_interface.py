@@ -75,10 +75,10 @@ class GFDL1MInterface(UserCode):
                 ndsl_stack.stencil_factory,
                 ndsl_stack.quantity_factory,
                 config,
-                state=state,
             )
 
         # Make the state
+        self._state = state
         self._managed_state = MAPLManagedState(
             state,
             ndsl_stack.interface_type,
@@ -293,7 +293,7 @@ class GFDL1MInterface(UserCode):
                 self._managed_state.ndsl_state.boundary_layer_level_for_uw_shallow_conv.field[:] -= 1
 
             with TimedCUDAProfiler("GFDL 1M Numerics", {}):
-                self._get_code()()
+                self._get_code()(self._state)
 
             with TimedCUDAProfiler("GFDL 1M - State copy-back", {}):
                 self._managed_state.ndsl_state.boundary_layer_level_for_uw_shallow_conv.field[:] += 1
