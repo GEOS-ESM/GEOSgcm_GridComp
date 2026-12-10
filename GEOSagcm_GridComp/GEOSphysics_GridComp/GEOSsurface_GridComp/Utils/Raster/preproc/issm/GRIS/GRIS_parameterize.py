@@ -161,11 +161,12 @@ md.transient.isgroundingline = 0
 md.transient.amr_frequency = 0
 
 # BC for mass transport
-onboundary = np.asarray(md.mesh.vertexonboundary).flatten().astype(bool)
-spcthickness = np.full((md.mesh.numberofvertices, 1), np.nan)
-spcthickness[onboundary, 0] = np.asarray(md.geometry.thickness).flatten()[onboundary]
-md.masstransport.spcthickness = spcthickness
-md.masstransport.stabilization = 5
+# onboundary = np.asarray(md.mesh.vertexonboundary).flatten().astype(bool)
+# spcthickness = np.full((md.mesh.numberofvertices, 1), np.nan)
+# spcthickness[onboundary, 0] = np.asarray(md.geometry.thickness).flatten()[onboundary]
+# md.masstransport.spcthickness = spcthickness
+md.masstransport.spcthickness = np.nan * np.ones(md.mesh.numberofvertices)
+md.masstransport.stabilization = 1 # artificial diffusivity
 
 # Levelset options (https://gmd.copernicus.org/articles/17/6227/2024/)
 #spclevelset = np.full((md.mesh.numberofvertices, 1), np.nan)
