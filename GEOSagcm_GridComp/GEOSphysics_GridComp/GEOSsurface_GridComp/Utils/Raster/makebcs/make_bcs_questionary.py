@@ -15,6 +15,7 @@ import shutil
 import questionary
 import glob
 from datetime import datetime
+from make_bcs_shared import *
 
 def get_account():
    cmd = 'id -gn'
@@ -35,127 +36,27 @@ def get_user():
 def get_configs_from_answers(answers):
 
    lbcsv    = answers['bcs_version']
-   skipland = answers['skipland'] == 'Yes' 
-   hostname = socket.gethostname()
-   make_bcs_input_dir = ''
-   if 'discover' in hostname or 'borgi' in hostname:
-      make_bcs_input_dir = '/discover/nobackup/projects/gmao/bcs_shared/make_bcs_inputs/'
-   else:
-      make_bcs_input_dir = '/nobackup/gmao_SIteam/ModelData/make_bcs_inputs/'
-
-   bcs_dir ='/discover/nobackup/projects/gmao/bcs_shared/fvInput/ExtData/esm/tiles/'
-
-   user   = get_user()
+   skipland = answers['skipland'] == 'Yes'
    expdir = answers["out_path"]
-   now    = datetime.now()
-   outdir = now.strftime("%Y%m%d%H%M%S")
+   grid_type = answers['grid_type']
+   SG = answers.get('SG')
 
    configs = []
 
-   grid_type = answers['grid_type']
    print('Grid_type: ' + grid_type)
-   for orslv in  answers['Ocean']:
+   for orslv in answers['Ocean']:
      print('orslv: ' + orslv)
-     for resolution in answers.get(grid_type,[]):
-        print('resolution: ' +  resolution)
-        
-        NX = 8640 
-        NY = 4320
-        NT = 232000000
-     
-        maskfile = ''
-     
-        if orslv in['O1','T2','T3','T4','T1MOM6','T3MOM6','T4MOM6','T5MOM6','T8MOM6']:
-           maskfile = 'GEOS5_10arcsec_mask_freshwater-lakes.nc'
-           if lbcsv in ['F25', 'GM4', 'ICA']:
-              maskfile = 'global.cat_id.catch.DL'
-     
-        if orslv in['O2','O3','CS']:
-           maskfile = 'GEOS5_10arcsec_mask.nc'
-           if lbcsv in ['F25', 'GM4', 'ICA']:
-              maskfile = 'global.cat_id.catch.GreatLakesCaspian_Updated.DL'
-        if (maskfile == ''):
-           print(" !!! Invalid Ocean Resolution, stopping !!!")
-           exit()
- 
-        if 'EASEv1' == grid_type or 'EASEv2' == grid_type:
-           maskfile = 'GEOS5_10arcsec_mask.nc'
-     
-        if resolution in ['c768','c1440'] : 
-           NX = 17280
-           NY = 8640
-        if resolution == 'c2800': 
-           NX = 21600
-           NY = 10800
-        if resolution in ['c3072','c5760'] : 
-           NX = 43200
-           NY = 21600
-     
-        if 'GEOS5_10arcsec_mask' in maskfile:
-           NX = 43200
-           NY = 21600
-
-        LATLON_OCEAN = False
-        TRIPOL_OCEAN = False
-        CUBED_SPHERE_OCEAN = False
-        DATENAME = 'DE'
-        POLENAME = 'PE'
-        OCEAN_VERSION='UNDEF'
-        MOM_VERSION = 'UNDEF'
-        SG= 'UNDEF'
-        if orslv in['O2','O3','O1']:
-           LATLON_OCEAN = True
-           DATENAME = 'DE'
-           POLENAME = 'PE'
-        if orslv in['T2','T3','T4']:
-           TRIPOL_OCEAN = True
-           MOM_VERSION = 'MOM5'
-           DATENAME = ''
-           POLENAME = ''
-           OCEAN_VERSION='M5TP'
-        if 'MOM6' in orslv:
-           TRIPOL_OCEAN = True
-           MOM_VERSION = 'MOM6'
-           DATENAME = ''
-           POLENAME = ''
-           OCEAN_VERSION='M6TP'
-        if  orslv == 'CS' :
-           CUBED_SPHERE_OCEAN = True
-           DATENAME = 'CF'
-           POLENAME = ''
-     
-        config = {}
-
-        config['LATLON_OCEAN'] = LATLON_OCEAN
-        config['TRIPOL_OCEAN'] = TRIPOL_OCEAN
-        config['CUBED_SPHERE_OCEAN'] = CUBED_SPHERE_OCEAN
-        config['DATENAME'] = DATENAME
-        config['POLENAME'] = POLENAME
-        config['OCEAN_VERSION'] = OCEAN_VERSION
-        config['MOM_VERSION'] =  MOM_VERSION
-
-        config['skipland']  = skipland
-        config['grid_type'] = grid_type
-        config['lbcsv']     = lbcsv
-        config['resolution']= resolution
-        config['orslvs']    = orslv
-        config ['im']  = answers['im'][resolution]
-        config ['jm']  = answers['jm'][resolution]
-        config ['imo'] = answers['im'][orslv]
-        config ['jmo'] = answers['jm'][orslv]
-        config ['NX']  = NX
-        config ['NY']  = NY
-        config ['NT']  = NT
-        config ['MASKFILE']  = maskfile
-        config ['expdir']    = expdir
-        config ['outdir']    = outdir
-        config ['inputdir']  = make_bcs_input_dir
-        config ['bcs_dir']   = bcs_dir
-        config ['NCPUS'] = 16
-
-        for x in answers.get('Stretched_CS',[]):
-            config ['SG'] = answers['SG']
-
+     for resolution in answers.get(grid_type, []):
+        print('resolution: ' + resolution)
+        config = build_grid_config(
+            lbcsv=lbcsv,
+            grid_type=grid_type,
+            resolution=resolution,
+            orslv=orslv,
+            skipland=skipland,
+            out_path=expdir,
+            SG=SG,
+        )
         configs = configs + [config]
 
    return configs

@@ -2,3 +2,5 @@
 /GEOSchem_GridComp
 /GEOSchem_GridComp@
 .vscode/
+__pycache__/
+*.pyc
