@@ -10,7 +10,7 @@ from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig, PhysicsState
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 
 
@@ -82,7 +82,7 @@ class TranslateGFDLMPV3_SubgridProcesses(TranslateFortranData2Py):
         # Allocate NaN-filled State and externally accessible MPV3 locals.
         # Only sublimation is represented in State; the other savepoint arrays
         # are process work fields held in the local containers.
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
+        state = PhysicsState.full(self.quantity_factory, np.nan)
         gfdl_mp_v3_locals = GFDLMPV3Locals.make_as_state(self.quantity_factory)
 
         # Map each serialized variable to its State or MPV3 local quantity.
@@ -101,7 +101,7 @@ class TranslateGFDLMPV3_SubgridProcesses(TranslateFortranData2Py):
             "DP_data_buffered_in_n_loop": gfdl_mp_v3_locals.dry_dp,
             "CCN_data_buffered_in_n_loop": gfdl_mp_v3_locals.ccn,
             "CIN_data_buffered_in_n_loop": gfdl_mp_v3_locals.cin,
-            "RSUBL_data_buffered_in_n_loop": state.non_anvil_large_scale.sublimation,
+            "RSUBL_data_buffered_in_n_loop": state.microphysics.non_anvil_large_scale.sublimation,
             # Subgrid tendencies and process-rate work arrays.
             "H_VAR_data_buffered_in_n_loop": gfdl_mp_v3_locals.h_var,
             "MPPCW_data_buffered_in_n_loop": gfdl_mp_v3_locals.mppcw,
@@ -173,7 +173,7 @@ class TranslateGFDLMPV3_SubgridProcesses(TranslateFortranData2Py):
 
             # Execute only the target subgrid process for this saved sample.
             code._microphysics._gfdl_microphysics_v3._driver._mp_full._subgrid_processes(
-                state=state,
+                non_anvil_large_scale_sublimation=state.microphysics.non_anvil_large_scale.sublimation,
                 gfdl_mp_v3_ccn=gfdl_mp_v3_locals.ccn,
                 gfdl_mp_v3_cin=gfdl_mp_v3_locals.cin,
                 gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,

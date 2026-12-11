@@ -14,7 +14,8 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3 import constants
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.driver import GFDLMPV3Driver
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import get_saturation_vapor_pressure_tables
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
+from pyMoist.microphysics.state import RadiationField
+from pyMoist.state import Concentration, GridState
 
 
 class GFDLMPV3(NDSLRuntime):
@@ -1071,34 +1072,80 @@ class GFDLMPV3(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        atmos_t: Quantity,
+        atmos_u: Quantity,
+        atmos_v: Quantity,
+        atmos_w: Quantity,
+        boundary_layer_estimated_inversion_strength: Quantity,
+        cloud_critical_relative_humidity_for_pdf: Quantity,
+        concentration: Concentration,
+        convection_convection_fraction: Quantity,
+        grid: GridState,
+        non_anvil_large_scale_evaporation: Quantity,
+        non_anvil_large_scale_graupel_precip_flux: Quantity,
+        non_anvil_large_scale_ice_precip_flux: Quantity,
+        non_anvil_large_scale_liquid_precip_flux: Quantity,
+        non_anvil_large_scale_rain_precip_flux: Quantity,
+        non_anvil_large_scale_snow_precip_flux: Quantity,
+        non_anvil_large_scale_sublimation: Quantity,
+        precipitation_at_surface_graupel: Quantity,
+        precipitation_at_surface_ice: Quantity,
+        precipitation_at_surface_rain: Quantity,
+        precipitation_at_surface_snow: Quantity,
+        precipitation_at_surface_water: Quantity,
+        radiation_field: RadiationField,
+        surface_surface_geopotential_height: Quantity,
+        surface_surface_type: Quantity,
         gfdl_1m_dcloud_fraction_dt: Quantity,
         gfdl_1m_dp: Quantity,
         gfdl_1m_layer_thickness_negative: Quantity,
         gfdl_1m_reflectivity: Quantity,
     ):
         # reset state fields to zero
-        self._set_value_2d(field=state.precipitation_at_surface.water, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.rain, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.snow, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.ice, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.graupel, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_water, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_rain, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_snow, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_ice, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_graupel, value=Float(0.0))
 
         # gfdl_mp_driver initializes all five default-REAL preflux outputs
         # before mp_full accumulates this call's sedimentation fluxes.
-        self._set_value_k_interface(field=state.non_anvil_large_scale.liquid_precip_flux, value=Float(0.0))
-        self._set_value_k_interface(field=state.non_anvil_large_scale.rain_precip_flux, value=Float(0.0))
-        self._set_value_k_interface(field=state.non_anvil_large_scale.ice_precip_flux, value=Float(0.0))
-        self._set_value_k_interface(field=state.non_anvil_large_scale.snow_precip_flux, value=Float(0.0))
-        self._set_value_k_interface(field=state.non_anvil_large_scale.graupel_precip_flux, value=Float(0.0))
+        self._set_value_k_interface(field=non_anvil_large_scale_liquid_precip_flux, value=Float(0.0))
+        self._set_value_k_interface(field=non_anvil_large_scale_rain_precip_flux, value=Float(0.0))
+        self._set_value_k_interface(field=non_anvil_large_scale_ice_precip_flux, value=Float(0.0))
+        self._set_value_k_interface(field=non_anvil_large_scale_snow_precip_flux, value=Float(0.0))
+        self._set_value_k_interface(field=non_anvil_large_scale_graupel_precip_flux, value=Float(0.0))
 
         # reset gfdl locals to zero
         self._set_value(field=gfdl_1m_dcloud_fraction_dt, value=Float(0.0))
-        self._set_value(field=state.non_anvil_large_scale.evaporation, value=Float(0.0))
-        self._set_value(field=state.non_anvil_large_scale.sublimation, value=Float(0.0))
+        self._set_value(field=non_anvil_large_scale_evaporation, value=Float(0.0))
+        self._set_value(field=non_anvil_large_scale_sublimation, value=Float(0.0))
 
         self._driver(
-            state=state,
+            atmos_t=atmos_t,
+            atmos_u=atmos_u,
+            atmos_v=atmos_v,
+            atmos_w=atmos_w,
+            boundary_layer_estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
+            cloud_critical_relative_humidity_for_pdf=cloud_critical_relative_humidity_for_pdf,
+            concentration=concentration,
+            convection_convection_fraction=convection_convection_fraction,
+            grid=grid,
+            non_anvil_large_scale_evaporation=non_anvil_large_scale_evaporation,
+            non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale_graupel_precip_flux,
+            non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale_ice_precip_flux,
+            non_anvil_large_scale_liquid_precip_flux=non_anvil_large_scale_liquid_precip_flux,
+            non_anvil_large_scale_rain_precip_flux=non_anvil_large_scale_rain_precip_flux,
+            non_anvil_large_scale_snow_precip_flux=non_anvil_large_scale_snow_precip_flux,
+            non_anvil_large_scale_sublimation=non_anvil_large_scale_sublimation,
+            precipitation_at_surface_graupel=precipitation_at_surface_graupel,
+            precipitation_at_surface_ice=precipitation_at_surface_ice,
+            precipitation_at_surface_rain=precipitation_at_surface_rain,
+            precipitation_at_surface_snow=precipitation_at_surface_snow,
+            precipitation_at_surface_water=precipitation_at_surface_water,
+            radiation_field=radiation_field,
+            surface_surface_geopotential_height=surface_surface_geopotential_height,
+            surface_surface_type=surface_surface_type,
             gfdl_1m_dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
             gfdl_1m_dp=gfdl_1m_dp,
             gfdl_1m_layer_thickness_negative=gfdl_1m_layer_thickness_negative,

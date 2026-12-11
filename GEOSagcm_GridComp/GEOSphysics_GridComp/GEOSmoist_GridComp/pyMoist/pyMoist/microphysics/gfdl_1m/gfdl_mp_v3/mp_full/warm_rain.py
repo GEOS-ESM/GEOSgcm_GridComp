@@ -20,7 +20,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 def evaporation(
@@ -575,7 +574,7 @@ class WarmRain(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        non_anvil_large_scale_evaporation: Quantity,
         gfdl_mp_v3_ccn: Quantity,
         gfdl_mp_v3_cloud_fraction: Quantity,
         gfdl_mp_v3_cpaut: Quantity,
@@ -613,7 +612,7 @@ class WarmRain(NDSLRuntime):
             snow=gfdl_mp_v3_mixing_ratio_snow,
             cloud_fraction=gfdl_mp_v3_cloud_fraction,
             h_var=gfdl_mp_v3_h_var,
-            revap=state.non_anvil_large_scale.evaporation,
+            revap=non_anvil_large_scale_evaporation,
             mpper=gfdl_mp_v3_mpper,
             # tables
             CREVP=self._mp_config.CREVP,

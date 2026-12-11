@@ -22,6 +22,40 @@ Note: bit to bit equivalence is not possible considering the targeted hardware a
 
 The `fortran/param_interfaces` contains the hook to the MAPL-powered Fortan-Python bridge
 
+### Physics state
+
+[`PhysicsState`](pyMoist/state.py) is composed of substates rather than
+holding quantities directly. Each substate groups related fields; scheme-specific
+states are nested under their process state:
+
+```text
+PhysicsState
+|-- atmos, grid, surface, boundary_layer
+|-- mixing_ratio, cloud_fraction, concentration, convection_diagnostics
+|-- convection: ConvectionState
+`-- microphysics: MicrophysicsState
+    |-- surface, vertical_motion, liquid_water_static_energy, total_water
+    |-- cloud, radar, radiation_field, cloud_particle_effective_radius
+    |-- anvil, tendencies, mass_fraction
+    |-- precipitation_at_surface, non_anvil_large_scale
+    `-- gfdl1m: GFDL1MState
+        |-- radar, fall_speed
+        `-- fill_negative_tendency_cloud_macro, fill_negative_tendency_cloud_micro
+```
+
+The top-level categories contain fields shared by moist parameterizations.
+[`MicrophysicsState`](pyMoist/microphysics/state.py) groups fields used by
+microphysics schemes, while
+[`GFDL1MState`](pyMoist/microphysics/gfdl_1m/state.py) holds GFDL-specific
+fields. Related fields remain grouped even when some members are scheme-specific.
+Fields used by both GFDL stages have one copy. The GFDL runtime passes a substate
+to a lower stage only when that stage uses all of its fields.
+
+[`ConvectionState`](pyMoist/convection/state.py) is currently empty; GF and UW
+still use their own state classes and have not yet been migrated to
+`PhysicsState`. The GFDL bridge maps the implemented fields to the existing MAPL
+states.
+
 ## Contributing
 
 Couple things to consider when contributing:

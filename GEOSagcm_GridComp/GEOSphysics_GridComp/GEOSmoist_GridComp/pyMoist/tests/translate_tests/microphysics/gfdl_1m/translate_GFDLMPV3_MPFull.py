@@ -10,7 +10,7 @@ from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig, PhysicsState
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 
@@ -115,7 +115,7 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
         if not config.GFDL_MP3:
             raise NotImplementedError("The Python GFDL1M microphysics translator requires GFDL_MP3.")
 
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
+        state = PhysicsState.full(self.quantity_factory, np.nan)
         # Allocate model State and accessible MPV3 locals so the test can load
         # phase-boundary fields instead of using runtime-only LocalState buffers.
         gfdl_mp_v3_locals = GFDLMPV3Locals.make_as_state(self.quantity_factory)
@@ -144,18 +144,18 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
             "H_VAR": gfdl_mp_v3_locals.h_var,
             "DTE": gfdl_mp_v3_locals.total_energy.delta,
             # Precipitation state and fluxes stored on GFDL1M State.
-            "WATER": state.precipitation_at_surface.water,
-            "RAIN": state.precipitation_at_surface.rain,
-            "ICE": state.precipitation_at_surface.ice,
-            "SNOW": state.precipitation_at_surface.snow,
-            "GRAUPEL": state.precipitation_at_surface.graupel,
-            "REVAP": state.non_anvil_large_scale.evaporation,
-            "RSUBL": state.non_anvil_large_scale.sublimation,
-            "PREFLUXW": state.non_anvil_large_scale.liquid_precip_flux,
-            "PREFLUXR": state.non_anvil_large_scale.rain_precip_flux,
-            "PREFLUXI": state.non_anvil_large_scale.ice_precip_flux,
-            "PREFLUXS": state.non_anvil_large_scale.snow_precip_flux,
-            "PREFLUXG": state.non_anvil_large_scale.graupel_precip_flux,
+            "WATER": state.microphysics.precipitation_at_surface.water,
+            "RAIN": state.microphysics.precipitation_at_surface.rain,
+            "ICE": state.microphysics.precipitation_at_surface.ice,
+            "SNOW": state.microphysics.precipitation_at_surface.snow,
+            "GRAUPEL": state.microphysics.precipitation_at_surface.graupel,
+            "REVAP": state.microphysics.non_anvil_large_scale.evaporation,
+            "RSUBL": state.microphysics.non_anvil_large_scale.sublimation,
+            "PREFLUXW": state.microphysics.non_anvil_large_scale.liquid_precip_flux,
+            "PREFLUXR": state.microphysics.non_anvil_large_scale.rain_precip_flux,
+            "PREFLUXI": state.microphysics.non_anvil_large_scale.ice_precip_flux,
+            "PREFLUXS": state.microphysics.non_anvil_large_scale.snow_precip_flux,
+            "PREFLUXG": state.microphysics.non_anvil_large_scale.graupel_precip_flux,
             # Process-control quantities and subgrid parameters.
             "CPAUT": gfdl_mp_v3_locals.cpaut,
             "FAC_RC": gfdl_mp_v3_locals.factor_rc,
@@ -225,7 +225,18 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
         # Run MPFull directly: the savepoint already contains driver-prepared
         # values, so repeating setup would change the comparison boundary.
         driver._mp_full(
-            state=state,
+            non_anvil_large_scale_evaporation=state.microphysics.non_anvil_large_scale.evaporation,
+            non_anvil_large_scale_graupel_precip_flux=state.microphysics.non_anvil_large_scale.graupel_precip_flux,
+            non_anvil_large_scale_ice_precip_flux=state.microphysics.non_anvil_large_scale.ice_precip_flux,
+            non_anvil_large_scale_liquid_precip_flux=state.microphysics.non_anvil_large_scale.liquid_precip_flux,
+            non_anvil_large_scale_rain_precip_flux=state.microphysics.non_anvil_large_scale.rain_precip_flux,
+            non_anvil_large_scale_snow_precip_flux=state.microphysics.non_anvil_large_scale.snow_precip_flux,
+            non_anvil_large_scale_sublimation=state.microphysics.non_anvil_large_scale.sublimation,
+            precipitation_at_surface_graupel=state.microphysics.precipitation_at_surface.graupel,
+            precipitation_at_surface_ice=state.microphysics.precipitation_at_surface.ice,
+            precipitation_at_surface_rain=state.microphysics.precipitation_at_surface.rain,
+            precipitation_at_surface_snow=state.microphysics.precipitation_at_surface.snow,
+            precipitation_at_surface_water=state.microphysics.precipitation_at_surface.water,
             gfdl_mp_v3_ccn=gfdl_mp_v3_locals.ccn,
             gfdl_mp_v3_cin=gfdl_mp_v3_locals.cin,
             gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,

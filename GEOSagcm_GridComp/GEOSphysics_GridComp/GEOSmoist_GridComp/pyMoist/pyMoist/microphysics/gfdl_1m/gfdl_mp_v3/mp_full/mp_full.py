@@ -10,7 +10,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.sedimentation import Sedime
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.subgrid_processes import SubgridProcesses
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.warm_rain import WarmRain
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import GFDLMPV3Tables
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 def update_precip_fluxes(
@@ -127,7 +126,18 @@ class MPFull(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        non_anvil_large_scale_evaporation: Quantity,
+        non_anvil_large_scale_graupel_precip_flux: Quantity,
+        non_anvil_large_scale_ice_precip_flux: Quantity,
+        non_anvil_large_scale_liquid_precip_flux: Quantity,
+        non_anvil_large_scale_rain_precip_flux: Quantity,
+        non_anvil_large_scale_snow_precip_flux: Quantity,
+        non_anvil_large_scale_sublimation: Quantity,
+        precipitation_at_surface_graupel: Quantity,
+        precipitation_at_surface_ice: Quantity,
+        precipitation_at_surface_rain: Quantity,
+        precipitation_at_surface_snow: Quantity,
+        precipitation_at_surface_water: Quantity,
         gfdl_mp_v3_ccn: Quantity,
         gfdl_mp_v3_cin: Quantity,
         gfdl_mp_v3_cloud_fraction: Quantity,
@@ -215,11 +225,11 @@ class MPFull(NDSLRuntime):
             )
 
             self._update_precip_fluxes(
-                surface_precip_ice=state.precipitation_at_surface.ice,
-                surface_precip_liquid=state.precipitation_at_surface.water,
-                surface_precip_graupel=state.precipitation_at_surface.graupel,
-                surface_precip_rain=state.precipitation_at_surface.rain,
-                surface_precip_snow=state.precipitation_at_surface.snow,
+                surface_precip_ice=precipitation_at_surface_ice,
+                surface_precip_liquid=precipitation_at_surface_water,
+                surface_precip_graupel=precipitation_at_surface_graupel,
+                surface_precip_rain=precipitation_at_surface_rain,
+                surface_precip_snow=precipitation_at_surface_snow,
                 internal_surface_precip_ice=self._mp_full_locals.surface_precip.ice,
                 internal_surface_precip_liquid=self._mp_full_locals.surface_precip.liquid,
                 internal_surface_precip_graupel=self._mp_full_locals.surface_precip.graupel,
@@ -230,18 +240,18 @@ class MPFull(NDSLRuntime):
                 internal_precip_graupel=self._mp_full_locals.precip.graupel,
                 internal_precip_rain=self._mp_full_locals.precip.rain,
                 internal_precip_snow=self._mp_full_locals.precip.snow,
-                non_anvil_large_scale_ice_precip_flux=state.non_anvil_large_scale.ice_precip_flux,
-                non_anvil_large_scale_liquid_precip_flux=state.non_anvil_large_scale.liquid_precip_flux,
-                non_anvil_large_scale_graupel_precip_flux=state.non_anvil_large_scale.graupel_precip_flux,
-                non_anvil_large_scale_rain_precip_flux=state.non_anvil_large_scale.rain_precip_flux,
-                non_anvil_large_scale_snow_precip_flux=state.non_anvil_large_scale.snow_precip_flux,
+                non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale_ice_precip_flux,
+                non_anvil_large_scale_liquid_precip_flux=non_anvil_large_scale_liquid_precip_flux,
+                non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale_graupel_precip_flux,
+                non_anvil_large_scale_rain_precip_flux=non_anvil_large_scale_rain_precip_flux,
+                non_anvil_large_scale_snow_precip_flux=non_anvil_large_scale_snow_precip_flux,
             )
 
             # --------------------------------------------------
             # warm rain cloud microphysics
             # --------------------------------------------------
             self._warm_rain(
-                state=state,
+                non_anvil_large_scale_evaporation=non_anvil_large_scale_evaporation,
                 gfdl_mp_v3_ccn=gfdl_mp_v3_ccn,
                 gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_cloud_fraction,
                 gfdl_mp_v3_cpaut=gfdl_mp_v3_cpaut,
@@ -306,7 +316,7 @@ class MPFull(NDSLRuntime):
             # --------------------------------------------------
             if self._mp_namelist.DO_SUBGRID_PROC:
                 self._subgrid_processes(
-                    state=state,
+                    non_anvil_large_scale_sublimation=non_anvil_large_scale_sublimation,
                     gfdl_mp_v3_ccn=gfdl_mp_v3_ccn,
                     gfdl_mp_v3_cin=gfdl_mp_v3_cin,
                     gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_cloud_fraction,

@@ -42,8 +42,9 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
+from pyMoist.microphysics.state import RadiationField
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
+from pyMoist.state import Concentration, GridState
 
 
 def calculate_base_total_energy(
@@ -1737,7 +1738,30 @@ class GFDLMPV3Driver(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        atmos_t: Quantity,
+        atmos_u: Quantity,
+        atmos_v: Quantity,
+        atmos_w: Quantity,
+        boundary_layer_estimated_inversion_strength: Quantity,
+        cloud_critical_relative_humidity_for_pdf: Quantity,
+        concentration: Concentration,
+        convection_convection_fraction: Quantity,
+        grid: GridState,
+        non_anvil_large_scale_evaporation: Quantity,
+        non_anvil_large_scale_graupel_precip_flux: Quantity,
+        non_anvil_large_scale_ice_precip_flux: Quantity,
+        non_anvil_large_scale_liquid_precip_flux: Quantity,
+        non_anvil_large_scale_rain_precip_flux: Quantity,
+        non_anvil_large_scale_snow_precip_flux: Quantity,
+        non_anvil_large_scale_sublimation: Quantity,
+        precipitation_at_surface_graupel: Quantity,
+        precipitation_at_surface_ice: Quantity,
+        precipitation_at_surface_rain: Quantity,
+        precipitation_at_surface_snow: Quantity,
+        precipitation_at_surface_water: Quantity,
+        radiation_field: RadiationField,
+        surface_surface_geopotential_height: Quantity,
+        surface_surface_type: Quantity,
         gfdl_1m_dcloud_fraction_dt: Quantity,
         gfdl_1m_dp: Quantity,
         gfdl_1m_layer_thickness_negative: Quantity,
@@ -1784,19 +1808,19 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         # copy convection fraction and surface type, work with copy instead of the original
         # -----------------------------------------------------------------------
-        self._copy_2d(input=state.convection_fraction, output=self._gfdl_mp_v3_locals.convection_fraction)
-        self._copy_2d(input=state.surface_type, output=self._gfdl_mp_v3_locals.surface_type)
+        self._copy_2d(input=convection_convection_fraction, output=self._gfdl_mp_v3_locals.convection_fraction)
+        self._copy_2d(input=surface_surface_type, output=self._gfdl_mp_v3_locals.surface_type)
 
         # -----------------------------------------------------------------------
         # one minus sigma used to control resoluton sensitive parameters
         # -----------------------------------------------------------------------
-        self._compute_one_minus_sigma(one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma, area=state.area)
+        self._compute_one_minus_sigma(one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma, area=grid.area)
 
         # -----------------------------------------------------------------------
         # Use estimated inversion strength to determine stable vs unstable areas
         # -----------------------------------------------------------------------
         self._eis_factor_and_rates(
-            estimated_inversion_strength=state.estimated_inversion_strength,
+            estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
             convection_fraction=self._gfdl_mp_v3_locals.convection_fraction,
             factor_eis=self._gfdl_mp_v3_locals.factor_eis,
             factor_rc=self._gfdl_mp_v3_locals.factor_rc,
@@ -1807,14 +1831,14 @@ class GFDLMPV3Driver(NDSLRuntime):
         # conversion of temperature
         # -----------------------------------------------------------------------
         self._convert_temperature_start(
-            t_state=state.t,
+            t_state=atmos_t,
             t_local=self._gfdl_mp_v3_locals.t,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
         )
 
         # -----------------------------------------------------------------------
@@ -1823,12 +1847,12 @@ class GFDLMPV3Driver(NDSLRuntime):
         self._calculate_base_total_energy(
             t=self._gfdl_mp_v3_locals.t,
             dp=gfdl_1m_dp,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
             total_energy=self._gfdl_mp_v3_locals.total_energy.magnitude,
         )
 
@@ -1842,22 +1866,22 @@ class GFDLMPV3Driver(NDSLRuntime):
                 total_water=self._gfdl_mp_v3_locals.total_water_beg_m,
                 total_energy_b=self._gfdl_mp_v3_locals.total_energy_b_beg_m,
                 total_water_b=self._gfdl_mp_v3_locals.total_water_b_beg_m,
-                u=state.u,
-                v=state.v,
-                w=state.vertical_motion.velocity,
+                u=atmos_u,
+                v=atmos_v,
+                w=atmos_w,
                 dp=gfdl_1m_dp,
-                cloud_vapor=state.radiation_field.vapor,
-                cloud_ice=state.radiation_field.ice,
-                cloud_liquid=state.radiation_field.liquid,
-                cloud_rain=state.radiation_field.rain,
-                cloud_snow=state.radiation_field.snow,
-                cloud_graupel=state.radiation_field.graupel,
+                cloud_vapor=radiation_field.vapor,
+                cloud_ice=radiation_field.ice,
+                cloud_liquid=radiation_field.liquid,
+                cloud_rain=radiation_field.rain,
+                cloud_snow=radiation_field.snow,
+                cloud_graupel=radiation_field.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
                 dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
@@ -1875,13 +1899,13 @@ class GFDLMPV3Driver(NDSLRuntime):
         # setup the local state - to be used throughout the rest of microphyscis
         # -----------------------------------------------------------------------
         self._pressure_derived_fields_mixing_ratio_conversion_copy_state(
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
-            cloud_fraction=state.radiation_field.cloud_fraction,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
+            cloud_fraction=radiation_field.cloud_fraction,
             local_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
             local_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
             local_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
@@ -1898,11 +1922,11 @@ class GFDLMPV3Driver(NDSLRuntime):
             local_density=self._gfdl_mp_v3_locals.density,
             local_density_factor=self._gfdl_mp_v3_locals.density_factor,
             local_p=self._gfdl_mp_v3_locals.p,
-            u=state.u,
+            u=atmos_u,
             local_u=self._gfdl_mp_v3_locals.u,
-            v=state.v,
+            v=atmos_v,
             local_v=self._gfdl_mp_v3_locals.v,
-            w=state.vertical_motion.velocity,
+            w=atmos_w,
             local_w=self._gfdl_mp_v3_locals.w,
         )
 
@@ -1927,11 +1951,11 @@ class GFDLMPV3Driver(NDSLRuntime):
                 cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
                 cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
                 dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
@@ -1946,10 +1970,10 @@ class GFDLMPV3Driver(NDSLRuntime):
         self._generate_particle_nuclei(
             ccn=self._gfdl_mp_v3_locals.ccn,
             cin=self._gfdl_mp_v3_locals.cin,
-            concentration_liquid=state.concentration.liquid,
-            concentration_ice=state.concentration.ice,
+            concentration_liquid=concentration.liquid,
+            concentration_ice=concentration.ice,
             density=self._gfdl_mp_v3_locals.density,
-            surface_geopotential_height=state.surface_geopotential_height,
+            surface_geopotential_height=surface_surface_geopotential_height,
         )
 
         # -----------------------------------------------------------------------
@@ -1957,7 +1981,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         # total water subgrid deviation in horizontal direction
         # default area dependent form: use dx ~ 100 km as the base
         # -----------------------------------------------------------------------
-        self._horizontal_subgrid_variation(h_var=self._gfdl_mp_v3_locals.h_var, critical_relative_humidity_for_pdf=state.critical_relative_humidity_for_pdf)
+        self._horizontal_subgrid_variation(h_var=self._gfdl_mp_v3_locals.h_var, critical_relative_humidity_for_pdf=cloud_critical_relative_humidity_for_pdf)
 
         # -----------------------------------------------------------------------
         # fix negative water species
@@ -1995,7 +2019,18 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_config.DO_MP_FULL:
             self._mp_full(
-                state=state,
+                non_anvil_large_scale_evaporation=non_anvil_large_scale_evaporation,
+                non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale_graupel_precip_flux,
+                non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale_ice_precip_flux,
+                non_anvil_large_scale_liquid_precip_flux=non_anvil_large_scale_liquid_precip_flux,
+                non_anvil_large_scale_rain_precip_flux=non_anvil_large_scale_rain_precip_flux,
+                non_anvil_large_scale_snow_precip_flux=non_anvil_large_scale_snow_precip_flux,
+                non_anvil_large_scale_sublimation=non_anvil_large_scale_sublimation,
+                precipitation_at_surface_graupel=precipitation_at_surface_graupel,
+                precipitation_at_surface_ice=precipitation_at_surface_ice,
+                precipitation_at_surface_rain=precipitation_at_surface_rain,
+                precipitation_at_surface_snow=precipitation_at_surface_snow,
+                precipitation_at_surface_water=precipitation_at_surface_water,
                 gfdl_mp_v3_ccn=self._gfdl_mp_v3_locals.ccn,
                 gfdl_mp_v3_cin=self._gfdl_mp_v3_locals.cin,
                 gfdl_mp_v3_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
@@ -2110,9 +2145,9 @@ class GFDLMPV3Driver(NDSLRuntime):
                 graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
                 snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
-                u=state.u,
+                u=atmos_u,
                 local_u=self._gfdl_mp_v3_locals.u,
-                v=state.v,
+                v=atmos_v,
                 local_v=self._gfdl_mp_v3_locals.v,
             )
             self._sedi_momentum_part_2(
@@ -2123,7 +2158,7 @@ class GFDLMPV3Driver(NDSLRuntime):
                 graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
                 snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
-                w=state.vertical_motion.velocity,
+                w=atmos_w,
                 local_w=self._gfdl_mp_v3_locals.w,
             )
 
@@ -2148,11 +2183,11 @@ class GFDLMPV3Driver(NDSLRuntime):
                 cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
                 cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
                 dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
@@ -2187,13 +2222,13 @@ class GFDLMPV3Driver(NDSLRuntime):
             dry_dp=self._gfdl_mp_v3_locals.dry_dp,
             moist_dp_end=self._gfdl_mp_v3_locals.moist_dp_end,
             moist_dp_original=self._gfdl_mp_v3_locals.moist_dp_original,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
-            cloud_fraction=state.radiation_field.cloud_fraction,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
+            cloud_fraction=radiation_field.cloud_fraction,
             local_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
             local_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
             local_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
@@ -2211,11 +2246,11 @@ class GFDLMPV3Driver(NDSLRuntime):
         )
 
         if self._mp_namelist.DO_SEDI_UV:
-            self._copy(input=self._gfdl_mp_v3_locals.u, output=state.u)
-            self._copy(input=self._gfdl_mp_v3_locals.v, output=state.v)
+            self._copy(input=self._gfdl_mp_v3_locals.u, output=atmos_u)
+            self._copy(input=self._gfdl_mp_v3_locals.v, output=atmos_v)
 
         if self._mp_namelist.DO_SEDI_W:
-            self._copy(input=self._gfdl_mp_v3_locals.w, output=state.vertical_motion.velocity)
+            self._copy(input=self._gfdl_mp_v3_locals.w, output=atmos_w)
 
         # -----------------------------------------------------------------------
         # total_energy_checker
@@ -2238,11 +2273,11 @@ class GFDLMPV3Driver(NDSLRuntime):
                 cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
                 cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
                 dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
@@ -2270,7 +2305,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         # conversion of temperature
         # -----------------------------------------------------------------------
         self._convert_temperature_end(
-            t_state=state.t,
+            t_state=atmos_t,
             t_local=self._gfdl_mp_v3_locals.t,
             dz=self._gfdl_mp_v3_locals.dz,
             vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
