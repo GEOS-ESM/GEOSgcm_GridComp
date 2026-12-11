@@ -124,8 +124,6 @@ def make_bcs_cube(config):
         STRETCH  = '-F 2.5 -X -98.35 -Y 39.5' 
      if SG == 'SG002' :
         STRETCH  = '-F 3.0 -X -98.35 -Y 39.5'
-     if SG == 'SG003' :
-        STRETCH  = '-F 4.0 -X -98.35 -Y 39.5'
      SGNAME = '-'+''.join(SG)
      SGPARAM = '-s '+''.join(SG)
 
@@ -247,7 +245,7 @@ def make_bcs_cube(config):
 
   interactive = os.getenv('SLURM_JOB_ID', default = None)
   if ( interactive ) :
-     if resolution in ['c1080' ,'c1536', 'c2160', 'c2880', 'c3072','c4230','c5760'] :
+     if resolution in ['c1080' ,'c1536', 'c2160', 'c2880', 'c3072','c5760'] :
         exit("resolution is too high for interactive mode")
      print('interactive mode\n')
      ntasks = os.getenv('SLURM_NTASKS', default = None)

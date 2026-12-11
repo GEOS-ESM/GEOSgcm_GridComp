@@ -50,10 +50,6 @@ elif grid_type == 'sg002':
     ncFidOut.STRETCH_FACTOR = 3.0
     ncFidOut.TARGET_LAT = 39.5
     ncFidOut.TARGET_LON = -98.35
-elif grid_type == 'sg003':
-    ncFidOut.STRETCH_FACTOR = 4.0
-    ncFidOut.TARGET_LAT = 39.5
-    ncFidOut.TARGET_LON = -98.35
 
 #---------------------
 # Extracting variables

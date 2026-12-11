@@ -139,9 +139,8 @@ def ask_questions(default_grid="Cubed-Sphere"):
                Name   Stretch_Factor  Focus_Lat  Focus_Lon  Resolution_Options
                -----  --------------  ---------  ---------  ------------------------
                SG001      2.5            39.5      -98.35   c270, c540, c1080, c2160
-               SG002      3.0            39.5      -98.35   c1536                    
-               SG003      4.0            39.5      -98.35   c4230  (*unvalidated: stretch factor exceeds the 3.0 max documented for the topography pipeline) \n ''',
-            "choices": ["SG001", "SG002", "SG003"],
+               SG002      3.0            39.5      -98.35   c1536                    \n ''',
+            "choices": ["SG001", "SG002"],
             "when": lambda x: "Stretched_CS" == x['grid_type'],
         },
 
@@ -168,22 +167,12 @@ def ask_questions(default_grid="Cubed-Sphere"):
 
        {
             "type": "checkbox",
-            "name": "Stretched_CS",
-            "message": "Select resolution(s) for SG003: \n ",
-            "choices": [ \
-                 "c4230 -- 1/30 deg (~3.6 km)"],
-            "when": lambda x: "Stretched_CS" == x['grid_type'] and "SG003" == x['SG'],
-        },
-
-       {
-            "type": "checkbox",
             "name": "Cubed-Sphere",
             "message": "Select cubed-sphere resolution: \n ",
             "choices": [ \
                  "c12   -- 8    deg", \
                  "c24   -- 4    deg", \
                  "c48   -- 2    deg", \
-                 "c60   -- 1.5  deg (unvalidated test resolution)", \
                  "c90   -- 1    deg", \
                  "c180  -- 1/2  deg ( 56   km)", \
                  "c360  -- 1/4  deg ( 28   km)", \
@@ -195,7 +184,6 @@ def ask_questions(default_grid="Cubed-Sphere"):
                  "c1440 -- 1/16 deg (  7   km)", \
                  "c2880 -- 1/32 deg (  3   km)", \
                  "c3072 -- 1/32 deg (  3   km)", \
-                 "c4320 -- 1/48 deg (  2   km) (unvalidated test resolution)", \
                  "c5760 -- 1/64 deg (  1.5 km)"],
             "when": lambda x:  "Cubed-Sphere" == x['grid_type'],
         },
