@@ -15,6 +15,7 @@ import shutil
 import questionary
 import glob
 from datetime import datetime
+from make_bcs_shared import *
 
 def get_account():
    cmd = 'id -gn'
@@ -35,127 +36,27 @@ def get_user():
 def get_configs_from_answers(answers):
 
    lbcsv    = answers['bcs_version']
-   skipland = answers['skipland'] == 'Yes' 
-   hostname = socket.gethostname()
-   make_bcs_input_dir = ''
-   if 'discover' in hostname or 'borgi' in hostname:
-      make_bcs_input_dir = '/discover/nobackup/projects/gmao/bcs_shared/make_bcs_inputs/'
-   else:
-      make_bcs_input_dir = '/nobackup/gmao_SIteam/ModelData/make_bcs_inputs/'
-
-   bcs_dir ='/discover/nobackup/projects/gmao/bcs_shared/fvInput/ExtData/esm/tiles/'
-
-   user   = get_user()
+   skipland = answers['skipland'] == 'Yes'
    expdir = answers["out_path"]
-   now    = datetime.now()
-   outdir = now.strftime("%Y%m%d%H%M%S")
+   grid_type = answers['grid_type']
+   SG = answers.get('SG')
 
    configs = []
 
-   grid_type = answers['grid_type']
    print('Grid_type: ' + grid_type)
-   for orslv in  answers['Ocean']:
+   for orslv in answers['Ocean']:
      print('orslv: ' + orslv)
-     for resolution in answers.get(grid_type,[]):
-        print('resolution: ' +  resolution)
-        
-        NX = 8640 
-        NY = 4320
-        NT = 232000000
-     
-        maskfile = ''
-     
-        if orslv in['O1','T2','T3','T4','T1MOM6','T3MOM6','T4MOM6','T5MOM6','T8MOM6']:
-           maskfile = 'GEOS5_10arcsec_mask_freshwater-lakes.nc'
-           if lbcsv in ['F25', 'GM4', 'ICA']:
-              maskfile = 'global.cat_id.catch.DL'
-     
-        if orslv in['O2','O3','CS']:
-           maskfile = 'GEOS5_10arcsec_mask.nc'
-           if lbcsv in ['F25', 'GM4', 'ICA']:
-              maskfile = 'global.cat_id.catch.GreatLakesCaspian_Updated.DL'
-        if (maskfile == ''):
-           print(" !!! Invalid Ocean Resolution, stopping !!!")
-           exit()
- 
-        if 'EASEv1' == grid_type or 'EASEv2' == grid_type:
-           maskfile = 'GEOS5_10arcsec_mask.nc'
-     
-        if resolution in ['c768','c1440'] : 
-           NX = 17280
-           NY = 8640
-        if resolution == 'c2800': 
-           NX = 21600
-           NY = 10800
-        if resolution in ['c3072','c5760'] : 
-           NX = 43200
-           NY = 21600
-     
-        if 'GEOS5_10arcsec_mask' in maskfile:
-           NX = 43200
-           NY = 21600
-
-        LATLON_OCEAN = False
-        TRIPOL_OCEAN = False
-        CUBED_SPHERE_OCEAN = False
-        DATENAME = 'DE'
-        POLENAME = 'PE'
-        OCEAN_VERSION='UNDEF'
-        MOM_VERSION = 'UNDEF'
-        SG= 'UNDEF'
-        if orslv in['O2','O3','O1']:
-           LATLON_OCEAN = True
-           DATENAME = 'DE'
-           POLENAME = 'PE'
-        if orslv in['T2','T3','T4']:
-           TRIPOL_OCEAN = True
-           MOM_VERSION = 'MOM5'
-           DATENAME = ''
-           POLENAME = ''
-           OCEAN_VERSION='M5TP'
-        if 'MOM6' in orslv:
-           TRIPOL_OCEAN = True
-           MOM_VERSION = 'MOM6'
-           DATENAME = ''
-           POLENAME = ''
-           OCEAN_VERSION='M6TP'
-        if  orslv == 'CS' :
-           CUBED_SPHERE_OCEAN = True
-           DATENAME = 'CF'
-           POLENAME = ''
-     
-        config = {}
-
-        config['LATLON_OCEAN'] = LATLON_OCEAN
-        config['TRIPOL_OCEAN'] = TRIPOL_OCEAN
-        config['CUBED_SPHERE_OCEAN'] = CUBED_SPHERE_OCEAN
-        config['DATENAME'] = DATENAME
-        config['POLENAME'] = POLENAME
-        config['OCEAN_VERSION'] = OCEAN_VERSION
-        config['MOM_VERSION'] =  MOM_VERSION
-
-        config['skipland']  = skipland
-        config['grid_type'] = grid_type
-        config['lbcsv']     = lbcsv
-        config['resolution']= resolution
-        config['orslvs']    = orslv
-        config ['im']  = answers['im'][resolution]
-        config ['jm']  = answers['jm'][resolution]
-        config ['imo'] = answers['im'][orslv]
-        config ['jmo'] = answers['jm'][orslv]
-        config ['NX']  = NX
-        config ['NY']  = NY
-        config ['NT']  = NT
-        config ['MASKFILE']  = maskfile
-        config ['expdir']    = expdir
-        config ['outdir']    = outdir
-        config ['inputdir']  = make_bcs_input_dir
-        config ['bcs_dir']   = bcs_dir
-        config ['NCPUS'] = 16
-
-        for x in answers.get('Stretched_CS',[]):
-            config ['SG'] = answers['SG']
-
+     for resolution in answers.get(grid_type, []):
+        print('resolution: ' + resolution)
+        config = build_grid_config(
+            lbcsv=lbcsv,
+            grid_type=grid_type,
+            resolution=resolution,
+            orslv=orslv,
+            skipland=skipland,
+            out_path=expdir,
+            SG=SG,
+        )
         configs = configs + [config]
 
    return configs
@@ -238,8 +139,9 @@ def ask_questions(default_grid="Cubed-Sphere"):
                Name   Stretch_Factor  Focus_Lat  Focus_Lon  Resolution_Options
                -----  --------------  ---------  ---------  ------------------------
                SG001      2.5            39.5      -98.35   c270, c540, c1080, c2160
-               SG002      3.0            39.5      -98.35   c1536                    \n ''',
-            "choices": ["SG001", "SG002"],
+               SG002      3.0            39.5      -98.35   c1536                    
+               SG003      4.0            39.5      -98.35   c4230  (*unvalidated: stretch factor exceeds the 3.0 max documented for the topography pipeline) \n ''',
+            "choices": ["SG001", "SG002", "SG003"],
             "when": lambda x: "Stretched_CS" == x['grid_type'],
         },
 
@@ -266,12 +168,22 @@ def ask_questions(default_grid="Cubed-Sphere"):
 
        {
             "type": "checkbox",
+            "name": "Stretched_CS",
+            "message": "Select resolution(s) for SG003: \n ",
+            "choices": [ \
+                 "c4230 -- 1/30 deg (~3.6 km)"],
+            "when": lambda x: "Stretched_CS" == x['grid_type'] and "SG003" == x['SG'],
+        },
+
+       {
+            "type": "checkbox",
             "name": "Cubed-Sphere",
             "message": "Select cubed-sphere resolution: \n ",
             "choices": [ \
                  "c12   -- 8    deg", \
                  "c24   -- 4    deg", \
                  "c48   -- 2    deg", \
+                 "c60   -- 1.5  deg (unvalidated test resolution)", \
                  "c90   -- 1    deg", \
                  "c180  -- 1/2  deg ( 56   km)", \
                  "c360  -- 1/4  deg ( 28   km)", \
@@ -283,6 +195,7 @@ def ask_questions(default_grid="Cubed-Sphere"):
                  "c1440 -- 1/16 deg (  7   km)", \
                  "c2880 -- 1/32 deg (  3   km)", \
                  "c3072 -- 1/32 deg (  3   km)", \
+                 "c4320 -- 1/48 deg (  2   km) (unvalidated test resolution)", \
                  "c5760 -- 1/64 deg (  1.5 km)"],
             "when": lambda x:  "Cubed-Sphere" == x['grid_type'],
         },

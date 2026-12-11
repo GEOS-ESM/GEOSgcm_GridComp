@@ -49,6 +49,10 @@ smoothmap ={
 #  # uniform
              'C12'  : 512.0,
              'C24'  : 305.0,
+             # C60: not an official uniform-grid resolution choice; placeholder
+             # log-interpolated between C48 (166.0) and C90 (96.2). Unvalidated
+             # -- added for pipeline testing, not scientific use.
+             'C60'  : 137.0,
              'C48'  : 166.0,
              'C90'  : 96.2,
              'C180' : 51.21,
@@ -57,20 +61,38 @@ smoothmap ={
              'C1120': 8.26,
              'C1440': 12.0,
              'C2880': 3.285,
+             # C4320: not an official uniform-grid resolution choice; placeholder
+             # log-interpolated between C2880 (3.285) and C5760 (3.0). Unvalidated
+             # -- added for pipeline testing, not scientific use.
+             'C4320': 3.12,
              'C5760': 3.0, 
-#  # stretched (SG001/SG002)
+#  # stretched (SG001/SG002/SG003)
              'C270' : 100.0,
              'C540' : 53.3,
+             # C660 (SG001, stretch factor 2.5): no archived/validated value exists.
+             # Placeholder log-interpolated between C540 (53.3) and C1080 (17.0);
+             # must be reviewed/retuned by the GCM/LDAS gatekeepers before scientific use.
+             'C660' : 38.4,
              'C1080': 17.0,
              'C1536': 26.8,
-             'C2160': 2.98
+             'C2160': 2.98,
+             # C4230/SG003 (stretch factor 4.0): no archived/validated value exists.
+             # Placeholder extrapolated from the C2160/SG001 trend (grid-spacing scaling);
+             # must be reviewed/retuned by the GCM/LDAS gatekeepers before scientific use.
+             'C4230': 1.52
             }
 ## Tuning parameter for GWD amplitude for stretched grids this affects step in laplacian iterations.
 alpha ={ 'C270' : 2.9,
          'C540' : 2.73,
+         # C660 (SG001, stretch factor 2.5): no archived/validated value exists.
+         # Placeholder log-interpolated between C540 (2.73) and C1080 (7.0);
+         # must be reviewed/retuned by the GCM/LDAS gatekeepers before scientific use.
+         'C660' : 3.58,
          'C1080': 7.0,
          'C1536': 12.1,
          'C2160': 14.25,
+         # C4230/SG003 (stretch factor 4.0): placeholder, unvalidated -- see note above.
+         'C4230': 20.0,
          # regular grids do not use alpha!!!
         }
 
@@ -85,7 +107,7 @@ def get_script_topo(answers) :
 #SBATCH --job-name=topo_{res_tag}.j
 """
 
-  constraint = '#SBATCH --constraint="[mil]"'
+  constraint = '#SBATCH --constraint="mil"'
 
   if len(answers['resolutions']) == 1:
       res_tag = answers['resolutions'][0].lower()
@@ -114,6 +136,7 @@ set smooths = {SMOOTHMAP}
 set resolutions = {RESOLUTIONS}
 set SG001 = ( 270 540 1080 2160 )
 set SG002 = ( 1536 )
+set SG003 = ( 4230 )
 
 # Generate a single high-resolution intermediate cube (3000) for ALL resolutions
 if ( ! -e c3000.gmted_fixedanarticasuperior.nc ) then
@@ -169,6 +192,16 @@ foreach im ($resolutions)
        set TARGET_LAT = 'TARGET_LAT:   39.5'
        set STRETCH_FACTOR = 'STRETCH_FACTOR: 3.0'
        set grid_type = sg002
+     endif
+  end
+
+  foreach sg3 ($SG003)
+     if ($im == $sg3) then
+       set DO_SCHMIDT = 'DO_SCHMIDT:  true'
+       set TARGET_LON = 'TARGET_LON:   -98.35'
+       set TARGET_LAT = 'TARGET_LAT:   39.5'
+       set STRETCH_FACTOR = 'STRETCH_FACTOR: 4.0'
+       set grid_type = sg003
      endif
   end
 
@@ -376,14 +409,14 @@ def ask_questions():
             "type": "checkbox",
             "name": "resolutions",
             "message": "Select resolutions: \n",
-            "choices": ["C12","C24", "C48", "C90", "C180", "C360", "C720", "C1120", "C1440", "C2880", "C5760", "SG001","SG002"]
+            "choices": ["C12","C24", "C60", "C48", "C90", "C180", "C360", "C720", "C1120", "C1440", "C2880", "C4320", "C5760", "SG001","SG002","SG003"]
         },
 
         {
             "type": "checkbox",
             "name": "SG001",
             "message": "Select resolution of SG001 grid: \n",
-            "choices": ['C270', 'C540', 'C1080', 'C2160'],
+            "choices": ['C270', 'C540', 'C660', 'C1080', 'C2160'],
             "when": lambda x : 'SG001' in x.get('resolutions'),
         },
         {
@@ -392,6 +425,13 @@ def ask_questions():
             "message": "Select resolution of SG002 grid: \n",
             "choices": ['C1536'],
             "when": lambda x : 'SG002' in x.get('resolutions'),
+         },
+        {
+            "type": "checkbox",
+            "name": "SG003",
+            "message": "Select resolution of SG003 grid (stretch factor 4.0, unvalidated): \n",
+            "choices": ['C4230'],
+            "when": lambda x : 'SG003' in x.get('resolutions'),
          },
 
         ]
@@ -403,6 +443,9 @@ def ask_questions():
    if 'SG002' in answers:
       answers['resolutions'].remove('SG002')
       answers['resolutions'] = answers['resolutions'] + answers['SG002']
+   if 'SG003' in answers:
+      answers['resolutions'].remove('SG003')
+      answers['resolutions'] = answers['resolutions'] + answers['SG003']
    print(answers['resolutions'])
    return answers
 
