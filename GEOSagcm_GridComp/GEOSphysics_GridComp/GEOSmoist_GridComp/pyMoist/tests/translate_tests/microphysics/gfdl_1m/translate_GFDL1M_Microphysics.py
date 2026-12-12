@@ -10,7 +10,7 @@ from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig, PhysicsState
 from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 
 
@@ -126,8 +126,8 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
 
         # NaNs mark fields not supplied at this phase boundary. Allocate locals
         # separately because their saved values are loaded into test-visible storage.
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
-        locals = GFDL1MLocals.empty(self.quantity_factory)
+        state = PhysicsState.full(self.quantity_factory, np.nan)
+        locals = GFDL1MLocals.make_as_state(self.quantity_factory)
 
         # Map each serialized field to its State or local-workspace quantity;
         # the mapping defines the microphysics phase input/output contract.
@@ -143,10 +143,10 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
             "QICN": state.mixing_ratio.convective_ice,
             "CLLS": state.cloud_fraction.large_scale,
             "CLCN": state.cloud_fraction.convective,
-            "T": state.t,
-            "U": state.u,
-            "V": state.v,
-            "W": state.vertical_motion.velocity,
+            "T": state.atmos.t,
+            "U": state.atmos.u,
+            "V": state.atmos.v,
+            "W": state.atmos.w,
             "NACTL": state.concentration.liquid,
             "NACTI": state.concentration.ice,
             # Geometry, mass, and precomputed thermodynamic inputs.
@@ -155,55 +155,55 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
             "PLmb": locals.p_mb,
             "ZLE0": locals.edge_height_above_surface,
             "MASS": locals.mass,
-            "RHCRIT": state.critical_relative_humidity_for_pdf,
-            "PHIS": state.surface_geopotential_height,
-            "CNV_FRC": state.convection_fraction,
-            "EIS": state.estimated_inversion_strength,
-            "AREA": state.area,
-            "SRF_TYPE": state.surface_type,
-            "FRLAND": state.land_fraction,
-            "PRCP_WATER": state.precipitation_at_surface.water,
+            "RHCRIT": state.microphysics_state.cloud.critical_relative_humidity_for_pdf,
+            "PHIS": state.surface.surface_geopotential_height,
+            "CNV_FRC": state.grid_data.convection_fraction,
+            "EIS": state.boundary_layer.estimated_inversion_strength,
+            "AREA": state.grid_data.area,
+            "SRF_TYPE": state.grid_data.surface_type,
+            "FRLAND": state.surface.land_fraction,
+            "PRCP_WATER": state.microphysics_state.precipitation_at_surface.water,
             # Radiation coupling, precipitation outputs, and micro tendencies.
-            "RAD_CF": state.radiation_field.cloud_fraction,
-            "RAD_QV": state.radiation_field.vapor,
-            "RAD_QL": state.radiation_field.liquid,
-            "RAD_QI": state.radiation_field.ice,
-            "RAD_QR": state.radiation_field.rain,
-            "RAD_QS": state.radiation_field.snow,
-            "RAD_QG": state.radiation_field.graupel,
-            "CLDREFFL": state.cloud_particle_effective_radius.liquid,
-            "CLDREFFI": state.cloud_particle_effective_radius.ice,
-            "PRCP_RAIN": state.precipitation_at_surface.rain,
-            "PRCP_SNOW": state.precipitation_at_surface.snow,
-            "PRCP_ICE": state.precipitation_at_surface.ice,
-            "PRCP_GRAUPEL": state.precipitation_at_surface.graupel,
-            "LS_PRCP": state.non_anvil_large_scale.precip,
-            "LS_SNR": state.non_anvil_large_scale.snow,
-            "ICE": state.icefall,
-            "FRZR": state.freezing_rainfall,
-            "REV_LS": state.non_anvil_large_scale.evaporation,
-            "RSU_LS": state.non_anvil_large_scale.sublimation,
-            "PFL_AN": state.anvil.liquid_precip_flux,
-            "PFL_LS": state.non_anvil_large_scale.liquid_precip_flux,
-            "PFI_AN": state.anvil.ice_precip_flux,
-            "PFI_LS": state.non_anvil_large_scale.ice_precip_flux,
-            "PFR_LS": state.non_anvil_large_scale.rain_precip_flux,
-            "PFS_LS": state.non_anvil_large_scale.snow_precip_flux,
-            "PFG_LS": state.non_anvil_large_scale.graupel_precip_flux,
-            "VFALL_ICE": state.fall_speed.ice,
-            "VFALL_SNOW": state.fall_speed.snow,
-            "VFALL_GRAUPEL": state.fall_speed.graupel,
-            "VFALL_RAIN": state.fall_speed.rain,
-            "DQVDT_micro": state.tendencies.dvapor_dt_micro,
-            "DQIDT_micro": state.tendencies.dice_dt_micro,
-            "DQLDT_micro": state.tendencies.dliquid_dt_micro,
-            "DQADT_micro": state.tendencies.dcloud_fraction_dt_micro,
-            "DQRDT_micro": state.tendencies.drain_dt_micro,
-            "DQSDT_micro": state.tendencies.dsnow_dt_micro,
-            "DQGDT_micro": state.tendencies.dgraupel_dt_micro,
-            "DUDT_micro": state.tendencies.du_dt_micro,
-            "DVDT_micro": state.tendencies.dv_dt_micro,
-            "DTDT_micro": state.tendencies.dt_dt_micro,
+            "RAD_CF": state.microphysics_state.radiation_field.cloud_fraction,
+            "RAD_QV": state.microphysics_state.radiation_field.vapor,
+            "RAD_QL": state.microphysics_state.radiation_field.liquid,
+            "RAD_QI": state.microphysics_state.radiation_field.ice,
+            "RAD_QR": state.microphysics_state.radiation_field.rain,
+            "RAD_QS": state.microphysics_state.radiation_field.snow,
+            "RAD_QG": state.microphysics_state.radiation_field.graupel,
+            "CLDREFFL": state.microphysics_state.cloud_particle_effective_radius.liquid,
+            "CLDREFFI": state.microphysics_state.cloud_particle_effective_radius.ice,
+            "PRCP_RAIN": state.microphysics_state.precipitation_at_surface.rain,
+            "PRCP_SNOW": state.microphysics_state.precipitation_at_surface.snow,
+            "PRCP_ICE": state.microphysics_state.precipitation_at_surface.ice,
+            "PRCP_GRAUPEL": state.microphysics_state.precipitation_at_surface.graupel,
+            "LS_PRCP": state.microphysics_state.non_anvil_large_scale.precip,
+            "LS_SNR": state.microphysics_state.non_anvil_large_scale.snow,
+            "ICE": state.microphysics_state.surface.icefall,
+            "FRZR": state.microphysics_state.surface.freezing_rainfall,
+            "REV_LS": state.microphysics_state.non_anvil_large_scale.evaporation,
+            "RSU_LS": state.microphysics_state.non_anvil_large_scale.sublimation,
+            "PFL_AN": state.microphysics_state.anvil.liquid_precip_flux,
+            "PFL_LS": state.microphysics_state.non_anvil_large_scale.liquid_precip_flux,
+            "PFI_AN": state.microphysics_state.anvil.ice_precip_flux,
+            "PFI_LS": state.microphysics_state.non_anvil_large_scale.ice_precip_flux,
+            "PFR_LS": state.microphysics_state.non_anvil_large_scale.rain_precip_flux,
+            "PFS_LS": state.microphysics_state.non_anvil_large_scale.snow_precip_flux,
+            "PFG_LS": state.microphysics_state.non_anvil_large_scale.graupel_precip_flux,
+            "VFALL_ICE": state.microphysics_state.gfdl1m_state.fall_speed.ice,
+            "VFALL_SNOW": state.microphysics_state.gfdl1m_state.fall_speed.snow,
+            "VFALL_GRAUPEL": state.microphysics_state.gfdl1m_state.fall_speed.graupel,
+            "VFALL_RAIN": state.microphysics_state.gfdl1m_state.fall_speed.rain,
+            "DQVDT_micro": state.microphysics_state.tendencies.dvapor_dt_micro,
+            "DQIDT_micro": state.microphysics_state.tendencies.dice_dt_micro,
+            "DQLDT_micro": state.microphysics_state.tendencies.dliquid_dt_micro,
+            "DQADT_micro": state.microphysics_state.tendencies.dcloud_fraction_dt_micro,
+            "DQRDT_micro": state.microphysics_state.tendencies.drain_dt_micro,
+            "DQSDT_micro": state.microphysics_state.tendencies.dsnow_dt_micro,
+            "DQGDT_micro": state.microphysics_state.tendencies.dgraupel_dt_micro,
+            "DUDT_micro": state.microphysics_state.tendencies.du_dt_micro,
+            "DVDT_micro": state.microphysics_state.tendencies.dv_dt_micro,
+            "DTDT_micro": state.microphysics_state.tendencies.dt_dt_micro,
         }
 
         # Clear optional State fields absent from the phase map; these match
@@ -219,22 +219,11 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
                 elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
                     setattr(current_state_group, state_field.name, None)
 
-        # Construct the runtime after optional-field presence is correct because
-        # initialization checks associations for optional radar products.
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
-        # Replace runtime-only locals with externally accessible quantities so
-        # this translator can load the saved phase-boundary data into them.
-        code._locals = locals
-        code._preprocessing._gfdl_1m_locals = locals
-        code._macrophysics._gfdl_1m_locals = locals
-        code._microphysics._locals = locals
-        code._diagnostics._locals = locals
-
         # Load all saved phase-boundary fields into their mapped quantities.
         for name in self.in_vars["data_vars"]:
             safe_assign_array(fields[name].field[:], inputs[name])
@@ -245,7 +234,51 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
             if name not in self.in_vars["data_vars"]:
                 fields[name].field[:] = 0.0
 
-        # Execute only microphysics. Calling code() would rerun setup and
+        # Execute only microphysics. Calling code(state) would rerun setup and
         # macrophysics, replacing the serialized boundary state first.
-        code._microphysics()
+        code._microphysics(
+            anvil=state.microphysics_state.anvil,
+            atmos_t=state.atmos.t,
+            atmos_u=state.atmos.u,
+            atmos_v=state.atmos.v,
+            atmos_w=state.atmos.w,
+            boundary_layer_estimated_inversion_strength=state.boundary_layer.estimated_inversion_strength,
+            cloud_critical_relative_humidity_for_pdf=state.microphysics_state.cloud.critical_relative_humidity_for_pdf,
+            cloud_fraction=state.cloud_fraction,
+            cloud_particle_effective_radius=state.microphysics_state.cloud_particle_effective_radius,
+            concentration=state.concentration,
+            gfdl1m_fill_negative_tendency_cloud_micro=state.microphysics_state.gfdl1m_state.fill_negative_tendency_cloud_micro,
+            gfdl1m_radar=state.microphysics_state.gfdl1m_state.radar,
+            grid_data=state.grid_data,
+            mixing_ratio=state.mixing_ratio,
+            non_anvil_large_scale=state.microphysics_state.non_anvil_large_scale,
+            precipitation_at_surface_graupel=state.microphysics_state.precipitation_at_surface.graupel,
+            precipitation_at_surface_ice=state.microphysics_state.precipitation_at_surface.ice,
+            precipitation_at_surface_rain=state.microphysics_state.precipitation_at_surface.rain,
+            precipitation_at_surface_snow=state.microphysics_state.precipitation_at_surface.snow,
+            precipitation_at_surface_water=state.microphysics_state.precipitation_at_surface.water,
+            radiation_field=state.microphysics_state.radiation_field,
+            surface_freezing_rainfall=state.microphysics_state.surface.freezing_rainfall,
+            surface_icefall=state.microphysics_state.surface.icefall,
+            surface_surface_geopotential_height=state.surface.surface_geopotential_height,
+            tendencies_dcloud_fraction_dt_micro=state.microphysics_state.tendencies.dcloud_fraction_dt_micro,
+            tendencies_dgraupel_dt_micro=state.microphysics_state.tendencies.dgraupel_dt_micro,
+            tendencies_dice_dt_micro=state.microphysics_state.tendencies.dice_dt_micro,
+            tendencies_dliquid_dt_micro=state.microphysics_state.tendencies.dliquid_dt_micro,
+            tendencies_drain_dt_micro=state.microphysics_state.tendencies.drain_dt_micro,
+            tendencies_dsnow_dt_micro=state.microphysics_state.tendencies.dsnow_dt_micro,
+            tendencies_dt_dt_micro=state.microphysics_state.tendencies.dt_dt_micro,
+            tendencies_du_dt_micro=state.microphysics_state.tendencies.du_dt_micro,
+            tendencies_dv_dt_micro=state.microphysics_state.tendencies.dv_dt_micro,
+            tendencies_dvapor_dt_micro=state.microphysics_state.tendencies.dvapor_dt_micro,
+            gfdl_1m_dummy_field_no_read_no_write=locals._dummy_field_no_read_no_write,
+            gfdl_1m_dcloud_fraction_dt=locals.dcloud_fraction_dt,
+            gfdl_1m_dp=locals.dp,
+            gfdl_1m_layer_thickness=locals.layer_thickness,
+            gfdl_1m_layer_thickness_negative=locals.layer_thickness_negative,
+            gfdl_1m_mass=locals.mass,
+            gfdl_1m_p_mb=locals.p_mb,
+            gfdl_1m_reflectivity=locals.reflectivity,
+            gfdl_1m_temporary_3d=locals.temporary_3d,
+        )
         return {name: fields[name].field[:] for name in self.out_vars}

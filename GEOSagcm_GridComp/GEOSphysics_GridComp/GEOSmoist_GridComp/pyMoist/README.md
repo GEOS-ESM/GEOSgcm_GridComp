@@ -22,6 +22,47 @@ Note: bit to bit equivalence is not possible considering the targeted hardware a
 
 The `fortran/param_interfaces` contains the hook to the MAPL-powered Fortan-Python bridge
 
+### Physics state
+
+[`PhysicsState`](pyMoist/state.py) is composed of substates rather than
+holding quantities directly. Each substate groups related fields; scheme-specific
+states are nested under their process state:
+
+```text
+PhysicsState
+|-- atmos, grid_data, surface, boundary_layer
+|-- mixing_ratio, cloud_fraction, concentration
+|-- convection_state: ConvectionState
+|   `-- shallow_precipitation: rain, snow
+`-- microphysics_state: MicrophysicsState
+    |-- surface, vertical_motion, liquid_water_static_energy, total_water
+    |-- cloud, radar, radiation_field, cloud_particle_effective_radius
+    |-- anvil, tendencies, mass_fraction
+    |-- precipitation_at_surface, non_anvil_large_scale
+    `-- gfdl1m_state: GFDL1MState
+        |-- radar, fall_speed
+        `-- fill_negative_tendency_cloud_macro, fill_negative_tendency_cloud_micro
+```
+
+The top-level categories hold fields written by both convection and
+microphysics, along with shared inputs and related fields kept together.
+[`ConvectionState`](pyMoist/convection/state.py) holds fields written by
+convection, including shallow precipitation sources read by microphysics. The
+`grid_data` substate groups grid-cell area, the Moist prologue's convective
+fraction, and surface type.
+[`MicrophysicsState`](pyMoist/microphysics/state.py) groups fields written by
+multiple microphysics schemes, while
+[`GFDL1MState`](pyMoist/microphysics/gfdl_1m/state.py) holds GFDL-specific
+fields. Related fields remain grouped even when some members have fewer writers;
+for example, all mixing ratios remain together in `PhysicsState`. Fields used by
+both GFDL stages have one copy. The GFDL runtime passes a substate to a lower
+stage only when that stage uses all of its fields. Each substate inherits from
+NDSL's `State` class and can be allocated independently.
+
+GF and UW still use their own state classes and have not yet been migrated to
+`PhysicsState`. The GFDL bridge maps the implemented fields to the existing
+MAPL states.
+
 ## Contributing
 
 Couple things to consider when contributing:

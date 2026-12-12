@@ -10,7 +10,7 @@ from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig, PhysicsState
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 
@@ -77,9 +77,9 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
         )
         if not config.GFDL_MP3:
             raise NotImplementedError("The Python GFDL1M microphysics translator requires GFDL_MP3.")
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
-        gfdl_mp_v3_locals = GFDLMPV3Locals.empty(self.quantity_factory)
-        mp_full_locals = MPFullLocals.empty(self.quantity_factory)
+        state = PhysicsState.full(self.quantity_factory, np.nan)
+        gfdl_mp_v3_locals = GFDLMPV3Locals.make_as_state(self.quantity_factory)
+        mp_full_locals = MPFullLocals.make_as_state(self.quantity_factory)
 
         # Map saved warm-rain work fields to MPV3/MPFull locals; REVAP maps to
         # model State because this process updates and returns that quantity.
@@ -100,7 +100,7 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
             "VTW_data_buffered_in_n_loop": mp_full_locals.terminal_velocity.liquid,
             "VTR_data_buffered_in_n_loop": mp_full_locals.terminal_velocity.rain,
             "CCN_data_buffered_in_n_loop": gfdl_mp_v3_locals.ccn,
-            "REVAP_data_buffered_in_n_loop": state.non_anvil_large_scale.evaporation,
+            "REVAP_data_buffered_in_n_loop": state.microphysics_state.non_anvil_large_scale.evaporation,
             # Warm-rain collection, evaporation, and process coefficients.
             "H_VAR_data_buffered_in_n_loop": gfdl_mp_v3_locals.h_var,
             "MPPER_data_buffered_in_n_loop": gfdl_mp_v3_locals.mpper,
@@ -127,12 +127,7 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
-        driver = code._microphysics._gfdl_microphysics_v3._driver
-        driver._gfdl_mp_v3_locals = gfdl_mp_v3_locals
-        driver._mp_full._mp_full_locals = mp_full_locals
-
         # Determine the number of serialized iterations, allocate output
         # buffers, and validate supported horizontal/vertical buffer layouts.
         ntimes = inputs[next(iter(self.in_vars["data_vars"]))].shape[1]
@@ -171,9 +166,27 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
                     safe_assign_array(destination[:, :, start : start + nlevels], unpacked)
 
             code._microphysics._gfdl_microphysics_v3._driver._mp_full._warm_rain(
-                state,
-                code._microphysics._gfdl_microphysics_v3._driver._gfdl_mp_v3_locals,
-                code._microphysics._gfdl_microphysics_v3._driver._mp_full._mp_full_locals,
+                non_anvil_large_scale_evaporation=state.microphysics_state.non_anvil_large_scale.evaporation,
+                gfdl_mp_v3_ccn=gfdl_mp_v3_locals.ccn,
+                gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
+                gfdl_mp_v3_cpaut=gfdl_mp_v3_locals.cpaut,
+                gfdl_mp_v3_density=gfdl_mp_v3_locals.density,
+                gfdl_mp_v3_density_factor=gfdl_mp_v3_locals.density_factor,
+                gfdl_mp_v3_dry_dp=gfdl_mp_v3_locals.dry_dp,
+                gfdl_mp_v3_factor_rc=gfdl_mp_v3_locals.factor_rc,
+                gfdl_mp_v3_h_var=gfdl_mp_v3_locals.h_var,
+                gfdl_mp_v3_mixing_ratio_graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
+                gfdl_mp_v3_mixing_ratio_ice=gfdl_mp_v3_locals.mixing_ratio.ice,
+                gfdl_mp_v3_mixing_ratio_liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
+                gfdl_mp_v3_mixing_ratio_rain=gfdl_mp_v3_locals.mixing_ratio.rain,
+                gfdl_mp_v3_mixing_ratio_snow=gfdl_mp_v3_locals.mixing_ratio.snow,
+                gfdl_mp_v3_mixing_ratio_vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
+                gfdl_mp_v3_mppar=gfdl_mp_v3_locals.mppar,
+                gfdl_mp_v3_mpper=gfdl_mp_v3_locals.mpper,
+                gfdl_mp_v3_mppxr=gfdl_mp_v3_locals.mppxr,
+                gfdl_mp_v3_t=gfdl_mp_v3_locals.t,
+                mp_full_terminal_velocity_liquid=mp_full_locals.terminal_velocity.liquid,
+                mp_full_terminal_velocity_rain=mp_full_locals.terminal_velocity.rain,
             )
 
             # Restore the serialized horizontal and vertical output layout.

@@ -1,14 +1,14 @@
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, computation, interval
 from ndsl.dsl.typing import FloatField, FloatFieldIJ
 from ndsl.stencils.basic_operations import add, copy
 
 from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
+from pyMoist.microphysics.state import MassFraction
 from pyMoist.shared.atmos_recipes import dissipative_kinetic_energy_heating
 from pyMoist.shared.radar import RadarDiagnostics
+from pyMoist.state import MixingRatio
 
 
 def compute_ice_water_path(
@@ -72,14 +72,10 @@ class GFDL1MDiagnostics(NDSLRuntime):
         stencil_factory: StencilFactory,
         quantity_factory: QuantityFactory,
         config: GFDL1MConfig,
-        state: GFDL1MState,
-        locals: GFDL1MLocals,
     ):
         super().__init__(stencil_factory)
 
         # make config and fields visible at runtime
-        self._state = state
-        self._locals = locals
         self._config = config
 
         self._add = stencil_factory.from_dims_halo(func=add, compute_dims=[I_DIM, J_DIM, K_DIM])
@@ -96,63 +92,112 @@ class GFDL1MDiagnostics(NDSLRuntime):
             func=dissipative_kinetic_energy_heating,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
-        self._radar_diagnostics = RadarDiagnostics(stencil_factory, quantity_factory, state, locals)
+        self._radar_diagnostics = RadarDiagnostics(stencil_factory, quantity_factory)
 
-    def __call__(self):
+    def __call__(
+        self,
+        atmos_t: Quantity,
+        atmos_w: Quantity,
+        cloud_ice_water_path: Quantity | None,
+        cloud_large_scale_rainwater_source: Quantity | None,
+        cloud_liquid_water_path: Quantity | None,
+        mass_fraction: MassFraction,
+        mixing_ratio: MixingRatio,
+        radar_height_echo_top: Quantity | None,
+        radar_rain_number_concentration: Quantity | None,
+        radar_reflectivity_1km_agl: Quantity | None,
+        radar_reflectivity_max: Quantity | None,
+        radar_reflectivity_maximum_composite_10cm: Quantity | None,
+        radar_reflectivity_minus_10_c: Quantity | None,
+        tendencies_drain_dt_macro: Quantity,
+        tendencies_drain_dt_micro: Quantity,
+        tendencies_dt_dt_friction_pressure_weighted: Quantity | None,
+        tendencies_du_dt_macro: Quantity,
+        tendencies_du_dt_micro: Quantity,
+        tendencies_dv_dt_macro: Quantity,
+        tendencies_dv_dt_micro: Quantity,
+        gfdl_1m_edge_height_above_surface: Quantity,
+        gfdl_1m_layer_thickness: Quantity,
+        gfdl_1m_mass: Quantity,
+        gfdl_1m_p_mb: Quantity,
+        gfdl_1m_reflectivity: Quantity,
+        gfdl_1m_temporary_3d: Quantity,
+        gfdl_1m_temporary_3d_2: Quantity,
+        gfdl_1m_u_unmodified: Quantity,
+        gfdl_1m_v_unmodified: Quantity,
+    ):
         """Compute various diagnostic terms outputs."""
-        if self._state.large_scale_rainwater_source is not None:
+        if cloud_large_scale_rainwater_source is not None:
             self._add(
-                summand_1=self._state.tendencies.drain_dt_macro,
-                summand_2=self._state.tendencies.drain_dt_micro,
-                sum=self._state.large_scale_rainwater_source,
+                summand_1=tendencies_drain_dt_macro,
+                summand_2=tendencies_drain_dt_micro,
+                sum=cloud_large_scale_rainwater_source,
             )
 
-        if self._state.tendencies.dt_dt_friction_pressure_weighted is not None:
+        if tendencies_dt_dt_friction_pressure_weighted is not None:
             # Dissipative heating tendency from kinetic energy across the macro/micro physics
             self._add(
-                summand_1=self._state.tendencies.du_dt_macro,
-                summand_2=self._state.tendencies.du_dt_micro,
-                sum=self._locals.temporary_3d,
+                summand_1=tendencies_du_dt_macro,
+                summand_2=tendencies_du_dt_micro,
+                sum=gfdl_1m_temporary_3d,
             )
             self._add(
-                summand_1=self._state.tendencies.dv_dt_macro,
-                summand_2=self._state.tendencies.dv_dt_micro,
-                sum=self._locals.temporary_3d_2,
+                summand_1=tendencies_dv_dt_macro,
+                summand_2=tendencies_dv_dt_micro,
+                sum=gfdl_1m_temporary_3d_2,
             )
             self._dissipative_kinetic_energy_heating(
-                mass=self._locals.mass,
-                u=self._locals.u_unmodified,
-                v=self._locals.v_unmodified,
-                du=self._locals.temporary_3d,
-                dv=self._locals.temporary_3d_2,
-                dt=self._state.tendencies.dt_dt_friction_pressure_weighted,
+                mass=gfdl_1m_mass,
+                u=gfdl_1m_u_unmodified,
+                v=gfdl_1m_v_unmodified,
+                du=gfdl_1m_temporary_3d,
+                dv=gfdl_1m_temporary_3d_2,
+                dt=tendencies_dt_dt_friction_pressure_weighted,
             )
 
         # call the shared radar diagnostics
-        self._radar_diagnostics()
+        self._radar_diagnostics(
+            atmos_t=atmos_t,
+            atmos_w=atmos_w,
+            mixing_ratio_graupel=mixing_ratio.graupel,
+            mixing_ratio_rain=mixing_ratio.rain,
+            mixing_ratio_snow=mixing_ratio.snow,
+            mixing_ratio_vapor=mixing_ratio.vapor,
+            radar_height_echo_top=radar_height_echo_top,
+            radar_rain_number_concentration=radar_rain_number_concentration,
+            radar_reflectivity_1km_agl=radar_reflectivity_1km_agl,
+            radar_reflectivity_max=radar_reflectivity_max,
+            radar_reflectivity_maximum_composite_10cm=radar_reflectivity_maximum_composite_10cm,
+            radar_reflectivity_minus_10_c=radar_reflectivity_minus_10_c,
+            gfdl_1m_edge_height_above_surface=gfdl_1m_edge_height_above_surface,
+            gfdl_1m_layer_thickness=gfdl_1m_layer_thickness,
+            gfdl_1m_p_mb=gfdl_1m_p_mb,
+            gfdl_1m_reflectivity=gfdl_1m_reflectivity,
+            gfdl_1m_temporary_3d_2=gfdl_1m_temporary_3d_2,
+        )
 
-        if self._state.mass_fraction.suspended_graupel is not None:
-            self._copy(input=self._state.mixing_ratio.graupel, output=self._state.mass_fraction.suspended_graupel)
-        if self._state.mass_fraction.suspended_rain is not None:
-            self._copy(input=self._state.mixing_ratio.rain, output=self._state.mass_fraction.suspended_rain)
-        if self._state.mass_fraction.suspended_snow is not None:
-            self._copy(input=self._state.mixing_ratio.snow, output=self._state.mass_fraction.suspended_snow)
+        if mass_fraction.suspended_graupel is not None:
+            self._copy(input=mixing_ratio.graupel, output=mass_fraction.suspended_graupel)
+        if mass_fraction.suspended_rain is not None:
+            self._copy(input=mixing_ratio.rain, output=mass_fraction.suspended_rain)
+        if mass_fraction.suspended_snow is not None:
+            self._copy(input=mixing_ratio.snow, output=mass_fraction.suspended_snow)
 
-        if self._state.ice_water_path is not None:
+        if cloud_ice_water_path is not None:
             self._compute_ice_water_path(
-                convective_ice=self._state.mixing_ratio.convective_ice,
-                large_scale_ice=self._state.mixing_ratio.large_scale_ice,
-                graupel=self._state.mixing_ratio.graupel,
-                snow=self._state.mixing_ratio.snow,
-                mass=self._locals.mass,
-                ice_water_path=self._state.ice_water_path,
+                convective_ice=mixing_ratio.convective_ice,
+                large_scale_ice=mixing_ratio.large_scale_ice,
+                graupel=mixing_ratio.graupel,
+                snow=mixing_ratio.snow,
+                mass=gfdl_1m_mass,
+                ice_water_path=cloud_ice_water_path,
             )
 
-        if self._state.liquid_water_path is not None:
+        if cloud_liquid_water_path is not None:
             self._compute_liquid_water_path(
-                convective_liquid=self._state.mixing_ratio.convective_liquid,
-                large_scale_liquid=self._state.mixing_ratio.large_scale_liquid,
-                rain=self._state.mixing_ratio.rain,
-                mass=self._locals.mass,
-                liquid_water_path=self._state.liquid_water_path,
+                convective_liquid=mixing_ratio.convective_liquid,
+                large_scale_liquid=mixing_ratio.large_scale_liquid,
+                rain=mixing_ratio.rain,
+                mass=gfdl_1m_mass,
+                liquid_water_path=cloud_liquid_water_path,
             )
