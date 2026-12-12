@@ -11,13 +11,13 @@ program main
   real*8, allocatable, dimension(:)       :: pfaf         ! Pfafstetter number for each catchment
   integer, allocatable, dimension(:,:)    :: pfaf_digit, upstream
   integer*8, allocatable, dimension(:)    :: res          ! Temporary storage for digit extraction
-  integer, allocatable, dimension(:)      :: pfaf_last, pfaf_msk, code, behind
+  integer, allocatable, dimension(:)      :: pfaf_last, pfaf_msk
   integer, allocatable, dimension(:)      :: first, last, nup, nts, nts_old
   real, allocatable, dimension(:)         :: pfaf_area, pfaf_acar, pfaf_acar_old
   
   ! Declare loop and temporary variables:
-  integer                                 :: i, j, jj, k, p, down, cur, idx, num, ok, samed, did, nmax
-  integer                                 :: fulli(12), fullj(12)
+  integer                                 :: i, j, jj, k, kk, pp, down, cur, idx, num, ok, samed, did, nmax
+  integer                                 :: fulli(12), fullj(12), code(12), behind(12)
   real                                    :: val(5)
   
   ! Define file path for input routing data:
@@ -95,9 +95,10 @@ program main
         downid(i) = -1
      else
         
-        allocate(code(1 : last(i) - first(i)))
-        code = pfaf_digit(i, first(i) : last(i)-1)
-        if (any(code == 2) .or. any(code == 4) .or. any(code == 6) .or. any(code == 8)) then 
+        kk = last(i) - first(i)
+        code = 0
+        code(1:kk) = pfaf_digit(i, first(i) : last(i)-1)
+        if (any(code(1:kk) == 2) .or. any(code(1:kk) == 4) .or. any(code(1:kk) == 6) .or. any(code(1:kk) == 8)) then 
            ! If any digit in the extracted part is even, then the catchment is non-coastal.
            fulli = pfaf_digit(i, :)
            do j = i-1, 1, -1  ! Loop backward to find a catchment just downstream of catchment i
@@ -114,10 +115,10 @@ program main
               if (samed + 1 <= pfaf_last(j)) then
                  ! Check that none of catchment j's remaining digits (after the common part)
                  ! are even, which would indicate a branching downstream.
-                 allocate(behind(1 : pfaf_last(j) - samed))
-                 behind = fullj(samed+1 : pfaf_last(j))
-                 if (any(mod(behind, 2) == 0)) ok = 0
-                 deallocate(behind)
+                 pp = pfaf_last(j) - samed
+                 behind = 0
+                 behind(1:pp) = fullj(samed+1 : pfaf_last(j))
+                 if (any(mod(behind(1:pp), 2) == 0)) ok = 0
               else
                  ok = 0
               endif
@@ -129,7 +130,6 @@ program main
         else
            downid(i) = -1  ! If extracted digits are not even, mark as sink (or coastal)
         endif
-        deallocate(code)
         
      endif  ! End if for determining downstream catchment for catchment i
      
@@ -141,6 +141,45 @@ program main
   do i = 1, nc
      write(88, *) downid(i)
   end do
+
+
+  ! Keep “moving downstream” until you find the catchment with no downstream catchment:  
+  do i=1,nc
+     cur=i  
+     down=downid(i)
+     do while(down/=-1)
+        cur=down
+        down=downid(cur)
+     enddo
+     finalid(i)=cur
+  enddo
+  
+  open(88,file="temp/Pfaf_finalID.txt")
+  do i=1,nc
+     write(88,*)finalid(i)
+  enddo
+  
+  
+  ! Set masks: 1 = has downstream catchment; 2 = drains to ocean; 3 = drains to inland lake  
+  do i=1,nc
+     if(downid(i)/=-1)then
+        pfaf_msk(i)=1
+     else
+        kk = pfaf_last(i)
+        code = 0
+        code(1:kk)=pfaf_digit(i,1:kk)
+        if(any(code(1:kk)==0))then
+           pfaf_msk(i)=3
+        else
+           pfaf_msk(i)=2
+        endif
+     end if
+  enddo
+  
+  open(88,file="temp/Pfaf_outtype.txt")
+  do i=1,nc
+     write(88,*)pfaf_msk(i)
+  enddo
 
   ! Write catchment areas to an output file:
   !open(88, file="temp/Pfaf_area.txt")
