@@ -9,7 +9,7 @@ from pyMoist.microphysics.state import MicrophysicsState
 
 
 @dataclasses.dataclass
-class AtmosState:
+class Atmos(State):
     """Atmospheric fields at layer centers and interfaces."""
 
     p_interface: Quantity = dataclasses.field(
@@ -79,8 +79,8 @@ class AtmosState:
 
 
 @dataclasses.dataclass
-class GridState:
-    """Horizontal grid geometry."""
+class Grid(State):
+    """Horizontal grid geometry and diagnosed grid-cell properties."""
 
     area: Quantity = dataclasses.field(
         metadata={
@@ -90,11 +90,27 @@ class GridState:
             "dtype": Float,
         }
     )
+    convection_fraction: Quantity = dataclasses.field(
+        metadata={
+            "name": "convection_fraction",
+            "dims": [I_DIM, J_DIM],
+            "units": "1",
+            "dtype": Float,
+        }
+    )
+    surface_type: Quantity = dataclasses.field(
+        metadata={
+            "name": "surface_type",
+            "dims": [I_DIM, J_DIM],
+            "units": "1",
+            "dtype": Float,
+        }
+    )
 
 
 @dataclasses.dataclass
-class SurfaceState:
-    """Surface type and forcing shared by moist schemes."""
+class Surface(State):
+    """Surface forcing shared by moist schemes."""
 
     land_fraction: Quantity = dataclasses.field(
         metadata={
@@ -109,14 +125,6 @@ class SurfaceState:
             "name": "sensible_heat_flux",
             "dims": [I_DIM, J_DIM],
             "units": "W m-2",
-            "dtype": Float,
-        }
-    )
-    surface_type: Quantity = dataclasses.field(
-        metadata={
-            "name": "surface_type",
-            "dims": [I_DIM, J_DIM],
-            "units": "1",
             "dtype": Float,
         }
     )
@@ -139,37 +147,7 @@ class SurfaceState:
 
 
 @dataclasses.dataclass
-class ConvectionDiagnostics:
-    """Convective fraction and shallow-convection precipitation sources."""
-
-    convection_fraction: Quantity = dataclasses.field(
-        metadata={
-            "name": "convection_fraction",
-            "dims": [I_DIM, J_DIM],
-            "units": "1",
-            "dtype": Float,
-        }
-    )
-    shallow_convection_rain: Quantity | None = dataclasses.field(
-        metadata={
-            "name": "shallow_convection_rain",
-            "dims": [I_DIM, J_DIM, K_DIM],
-            "units": "kg kg-1 s-1",
-            "dtype": Float,
-        }
-    )
-    shallow_convection_snow: Quantity | None = dataclasses.field(
-        metadata={
-            "name": "shallow_convection_snow",
-            "dims": [I_DIM, J_DIM, K_DIM],
-            "units": "kg kg-1 s-1",
-            "dtype": Float,
-        }
-    )
-
-
-@dataclasses.dataclass
-class BoundaryLayerState:
+class BoundaryLayer(State):
     """Boundary-layer and lower-tropospheric diagnostics."""
 
     lower_tropospheric_stability: Quantity = dataclasses.field(
@@ -199,7 +177,7 @@ class BoundaryLayerState:
 
 
 @dataclasses.dataclass
-class MixingRatio:
+class MixingRatio(State):
     """Water-vapor and hydrometeor mixing ratios."""
 
     vapor: Quantity = dataclasses.field(
@@ -269,7 +247,7 @@ class MixingRatio:
 
 
 @dataclasses.dataclass
-class CloudFraction:
+class CloudFraction(State):
     """Large-scale and convective cloud fractions."""
 
     large_scale: Quantity = dataclasses.field(
@@ -291,7 +269,7 @@ class CloudFraction:
 
 
 @dataclasses.dataclass
-class Concentration:
+class Concentration(State):
     """Cloud-droplet and ice-crystal number concentrations."""
 
     liquid: Quantity = dataclasses.field(
@@ -316,13 +294,12 @@ class Concentration:
 class PhysicsState(State):
     """Fields shared by moist parameterizations and their scheme substates."""
 
-    atmos: AtmosState
-    grid: GridState
-    surface: SurfaceState
-    convection_diagnostics: ConvectionDiagnostics
-    boundary_layer: BoundaryLayerState
+    atmos: Atmos
+    grid_data: Grid
+    surface: Surface
+    boundary_layer: BoundaryLayer
     mixing_ratio: MixingRatio
     cloud_fraction: CloudFraction
     concentration: Concentration
-    convection: ConvectionState
-    microphysics: MicrophysicsState
+    convection_state: ConvectionState
+    microphysics_state: MicrophysicsState

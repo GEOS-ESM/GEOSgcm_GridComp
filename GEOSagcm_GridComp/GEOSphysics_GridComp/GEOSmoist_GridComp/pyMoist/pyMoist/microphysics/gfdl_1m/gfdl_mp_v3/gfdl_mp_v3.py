@@ -15,7 +15,7 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.driver import GFDLMPV3Driver
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import get_saturation_vapor_pressure_tables
 from pyMoist.microphysics.state import RadiationField
-from pyMoist.state import Concentration, GridState
+from pyMoist.state import Concentration, Grid
 
 
 class GFDLMPV3(NDSLRuntime):
@@ -1079,8 +1079,7 @@ class GFDLMPV3(NDSLRuntime):
         boundary_layer_estimated_inversion_strength: Quantity,
         cloud_critical_relative_humidity_for_pdf: Quantity,
         concentration: Concentration,
-        convection_convection_fraction: Quantity,
-        grid: GridState,
+        grid_data: Grid,
         non_anvil_large_scale_evaporation: Quantity,
         non_anvil_large_scale_graupel_precip_flux: Quantity,
         non_anvil_large_scale_ice_precip_flux: Quantity,
@@ -1095,7 +1094,6 @@ class GFDLMPV3(NDSLRuntime):
         precipitation_at_surface_water: Quantity,
         radiation_field: RadiationField,
         surface_surface_geopotential_height: Quantity,
-        surface_surface_type: Quantity,
         gfdl_1m_dcloud_fraction_dt: Quantity,
         gfdl_1m_dp: Quantity,
         gfdl_1m_layer_thickness_negative: Quantity,
@@ -1129,8 +1127,7 @@ class GFDLMPV3(NDSLRuntime):
             boundary_layer_estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
             cloud_critical_relative_humidity_for_pdf=cloud_critical_relative_humidity_for_pdf,
             concentration=concentration,
-            convection_convection_fraction=convection_convection_fraction,
-            grid=grid,
+            grid_data=grid_data,
             non_anvil_large_scale_evaporation=non_anvil_large_scale_evaporation,
             non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale_graupel_precip_flux,
             non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale_ice_precip_flux,
@@ -1145,7 +1142,6 @@ class GFDLMPV3(NDSLRuntime):
             precipitation_at_surface_water=precipitation_at_surface_water,
             radiation_field=radiation_field,
             surface_surface_geopotential_height=surface_surface_geopotential_height,
-            surface_surface_type=surface_surface_type,
             gfdl_1m_dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
             gfdl_1m_dp=gfdl_1m_dp,
             gfdl_1m_layer_thickness_negative=gfdl_1m_layer_thickness_negative,

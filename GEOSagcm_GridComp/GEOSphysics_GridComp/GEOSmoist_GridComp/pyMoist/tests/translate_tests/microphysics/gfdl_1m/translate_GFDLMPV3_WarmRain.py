@@ -100,7 +100,7 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
             "VTW_data_buffered_in_n_loop": mp_full_locals.terminal_velocity.liquid,
             "VTR_data_buffered_in_n_loop": mp_full_locals.terminal_velocity.rain,
             "CCN_data_buffered_in_n_loop": gfdl_mp_v3_locals.ccn,
-            "REVAP_data_buffered_in_n_loop": state.microphysics.non_anvil_large_scale.evaporation,
+            "REVAP_data_buffered_in_n_loop": state.microphysics_state.non_anvil_large_scale.evaporation,
             # Warm-rain collection, evaporation, and process coefficients.
             "H_VAR_data_buffered_in_n_loop": gfdl_mp_v3_locals.h_var,
             "MPPER_data_buffered_in_n_loop": gfdl_mp_v3_locals.mpper,
@@ -166,7 +166,7 @@ class TranslateGFDLMPV3_WarmRain(TranslateFortranData2Py):
                     safe_assign_array(destination[:, :, start : start + nlevels], unpacked)
 
             code._microphysics._gfdl_microphysics_v3._driver._mp_full._warm_rain(
-                non_anvil_large_scale_evaporation=state.microphysics.non_anvil_large_scale.evaporation,
+                non_anvil_large_scale_evaporation=state.microphysics_state.non_anvil_large_scale.evaporation,
                 gfdl_mp_v3_ccn=gfdl_mp_v3_locals.ccn,
                 gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
                 gfdl_mp_v3_cpaut=gfdl_mp_v3_locals.cpaut,

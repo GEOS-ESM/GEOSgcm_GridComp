@@ -101,7 +101,7 @@ class TranslateGFDLMPV3_SubgridProcesses(TranslateFortranData2Py):
             "DP_data_buffered_in_n_loop": gfdl_mp_v3_locals.dry_dp,
             "CCN_data_buffered_in_n_loop": gfdl_mp_v3_locals.ccn,
             "CIN_data_buffered_in_n_loop": gfdl_mp_v3_locals.cin,
-            "RSUBL_data_buffered_in_n_loop": state.microphysics.non_anvil_large_scale.sublimation,
+            "RSUBL_data_buffered_in_n_loop": state.microphysics_state.non_anvil_large_scale.sublimation,
             # Subgrid tendencies and process-rate work arrays.
             "H_VAR_data_buffered_in_n_loop": gfdl_mp_v3_locals.h_var,
             "MPPCW_data_buffered_in_n_loop": gfdl_mp_v3_locals.mppcw,
@@ -173,7 +173,7 @@ class TranslateGFDLMPV3_SubgridProcesses(TranslateFortranData2Py):
 
             # Execute only the target subgrid process for this saved sample.
             code._microphysics._gfdl_microphysics_v3._driver._mp_full._subgrid_processes(
-                non_anvil_large_scale_sublimation=state.microphysics.non_anvil_large_scale.sublimation,
+                non_anvil_large_scale_sublimation=state.microphysics_state.non_anvil_large_scale.sublimation,
                 gfdl_mp_v3_ccn=gfdl_mp_v3_locals.ccn,
                 gfdl_mp_v3_cin=gfdl_mp_v3_locals.cin,
                 gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,

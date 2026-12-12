@@ -8,7 +8,7 @@ from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 @dataclasses.dataclass
-class MicrophysicsSurfaceState:
+class MicrophysicsSurface(State):
     """Surface fields used by microphysics schemes."""
 
     surface_temperature: Quantity | None = dataclasses.field(
@@ -38,7 +38,7 @@ class MicrophysicsSurfaceState:
 
 
 @dataclasses.dataclass
-class RadarState:
+class Radar(State):
     """Radar reflectivity and echo-top diagnostics."""
 
     height_echo_top: Quantity | None = dataclasses.field(
@@ -100,7 +100,7 @@ class RadarState:
 
 
 @dataclasses.dataclass
-class CloudDiagnostics:
+class CloudDiagnostics(State):
     """Cloud, subgrid and moisture-process diagnostics."""
 
     pdf_first_plume_fractional_area: Quantity = dataclasses.field(
@@ -202,7 +202,7 @@ class CloudDiagnostics:
 
 
 @dataclasses.dataclass
-class VerticalMotion:
+class VerticalMotion(State):
     """Vertical velocity variance and third moment."""
 
     variance: Quantity = dataclasses.field(
@@ -224,7 +224,7 @@ class VerticalMotion:
 
 
 @dataclasses.dataclass
-class LiquidWaterStaticEnergy:
+class LiquidWaterStaticEnergy(State):
     """
     Units:
         flux: K m s-1
@@ -259,7 +259,7 @@ class LiquidWaterStaticEnergy:
 
 
 @dataclasses.dataclass
-class TotalWater:
+class TotalWater(State):
     """
     Optional outputs of Hydrostatic PDF for PDF_Shape=5
 
@@ -296,7 +296,7 @@ class TotalWater:
 
 
 @dataclasses.dataclass
-class RadiationField:
+class RadiationField(State):
     """Combined cloud and hydrometeor fields prepared for radiation coupling."""
 
     cloud_fraction: Quantity = dataclasses.field(
@@ -358,7 +358,7 @@ class RadiationField:
 
 
 @dataclasses.dataclass
-class CloudParticleEffectiveRadius:
+class CloudParticleEffectiveRadius(State):
     """Effective radii of cloud ice and liquid droplets."""
 
     ice: Quantity = dataclasses.field(
@@ -380,7 +380,7 @@ class CloudParticleEffectiveRadius:
 
 
 @dataclasses.dataclass
-class Anvil:
+class Anvil(State):
     """Liquid and ice precipitation fluxes attributed to convective anvils."""
 
     liquid_precip_flux: Quantity = dataclasses.field(
@@ -402,7 +402,7 @@ class Anvil:
 
 
 @dataclasses.dataclass
-class Tendencies:
+class Tendencies(State):
     """Macrophysical and microphysical tendencies for water species, clouds, winds, and temperature."""
 
     dcloud_fraction_dt_macro: Quantity = dataclasses.field(
@@ -576,7 +576,7 @@ class Tendencies:
 
 
 @dataclasses.dataclass
-class MassFraction:
+class MassFraction(State):
     """Suspended precipitation-species mass fractions exported for coupling."""
 
     suspended_graupel: Quantity | None = dataclasses.field(
@@ -606,7 +606,7 @@ class MassFraction:
 
 
 @dataclasses.dataclass
-class PrecipitationAtSurface:
+class PrecipitationAtSurface(State):
     """Surface precipitation rates."""
 
     water: Quantity = dataclasses.field(
@@ -701,7 +701,7 @@ class PrecipitationAtSurface:
 
 
 @dataclasses.dataclass
-class NonAnvilLargeScale:
+class NonAnvilLargeScale(State):
     """Non-anvil large-scale precipitation and fluxes."""
 
     precip: Quantity = dataclasses.field(
@@ -782,12 +782,12 @@ class NonAnvilLargeScale:
 class MicrophysicsState(State):
     """Fields shared by microphysics schemes and their scheme-specific states."""
 
-    surface: MicrophysicsSurfaceState
+    surface: MicrophysicsSurface
     vertical_motion: VerticalMotion
     liquid_water_static_energy: LiquidWaterStaticEnergy
     total_water: TotalWater
     cloud: CloudDiagnostics
-    radar: RadarState
+    radar: Radar
     radiation_field: RadiationField
     cloud_particle_effective_radius: CloudParticleEffectiveRadius
     anvil: Anvil
@@ -795,4 +795,4 @@ class MicrophysicsState(State):
     mass_fraction: MassFraction
     precipitation_at_surface: PrecipitationAtSurface
     non_anvil_large_scale: NonAnvilLargeScale
-    gfdl1m: GFDL1MState
+    gfdl1m_state: GFDL1MState

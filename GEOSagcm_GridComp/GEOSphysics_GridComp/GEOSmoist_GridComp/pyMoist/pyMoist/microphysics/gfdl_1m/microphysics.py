@@ -12,7 +12,7 @@ from pyMoist.microphysics.state import Anvil, CloudParticleEffectiveRadius, NonA
 from pyMoist.shared.atmos_recipes import fill_negative_q
 from pyMoist.shared.cloud_processes import fix_up_clouds, melt_freeze, redistribute_clouds_function
 from pyMoist.shared.radiation_coupling import radiation_coupling_scale_aware
-from pyMoist.state import CloudFraction, Concentration, GridState, MixingRatio
+from pyMoist.state import CloudFraction, Concentration, Grid, MixingRatio
 
 
 def convert_mm_per_day_to_kg_per_m2_per_s(field: FloatField):
@@ -507,10 +507,9 @@ class GFDL1MMicrophysics(NDSLRuntime):
         cloud_fraction: CloudFraction,
         cloud_particle_effective_radius: CloudParticleEffectiveRadius,
         concentration: Concentration,
-        convection_convection_fraction: Quantity,
         gfdl1m_fill_negative_tendency_cloud_micro: GFDL1MState.FillNegativeTendencyCloudMicro,
         gfdl1m_radar: GFDL1MState.Radar,
-        grid: GridState,
+        grid_data: Grid,
         mixing_ratio: MixingRatio,
         non_anvil_large_scale: NonAnvilLargeScale,
         precipitation_at_surface_graupel: Quantity,
@@ -522,7 +521,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
         surface_freezing_rainfall: Quantity,
         surface_icefall: Quantity,
         surface_surface_geopotential_height: Quantity,
-        surface_surface_type: Quantity,
         tendencies_dcloud_fraction_dt_micro: Quantity,
         tendencies_dgraupel_dt_micro: Quantity,
         tendencies_dice_dt_micro: Quantity,
@@ -589,8 +587,7 @@ class GFDL1MMicrophysics(NDSLRuntime):
                 boundary_layer_estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
                 cloud_critical_relative_humidity_for_pdf=cloud_critical_relative_humidity_for_pdf,
                 concentration=concentration,
-                convection_convection_fraction=convection_convection_fraction,
-                grid=grid,
+                grid_data=grid_data,
                 non_anvil_large_scale_evaporation=non_anvil_large_scale.evaporation,
                 non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale.graupel_precip_flux,
                 non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale.ice_precip_flux,
@@ -605,7 +602,6 @@ class GFDL1MMicrophysics(NDSLRuntime):
                 precipitation_at_surface_water=precipitation_at_surface_water,
                 radiation_field=radiation_field,
                 surface_surface_geopotential_height=surface_surface_geopotential_height,
-                surface_surface_type=surface_surface_type,
                 gfdl_1m_dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
                 gfdl_1m_dp=gfdl_1m_dp,
                 gfdl_1m_layer_thickness_negative=gfdl_1m_layer_thickness_negative,
@@ -719,15 +715,15 @@ class GFDL1MMicrophysics(NDSLRuntime):
 
         if self._config.MELTFRZ_CLDMICRO:
             self._melt_freeze(
-                convection_fraction=convection_convection_fraction,
-                surface_type=surface_surface_type,
+                convection_fraction=grid_data.convection_fraction,
+                surface_type=grid_data.surface_type,
                 t=atmos_t,
                 liquid=mixing_ratio.convective_liquid,
                 ice=mixing_ratio.convective_ice,
             )
             self._melt_freeze(
-                convection_fraction=convection_convection_fraction,
-                surface_type=surface_surface_type,
+                convection_fraction=grid_data.convection_fraction,
+                surface_type=grid_data.surface_type,
                 t=atmos_t,
                 liquid=mixing_ratio.large_scale_liquid,
                 ice=mixing_ratio.large_scale_ice,
@@ -750,7 +746,7 @@ class GFDL1MMicrophysics(NDSLRuntime):
             cloud_particle_effective_radius_ice=cloud_particle_effective_radius.ice,
             concentration_liquid=concentration.liquid,
             concentration_ice=concentration.ice,
-            convection_fraction=convection_convection_fraction,
+            convection_fraction=grid_data.convection_fraction,
             radiation_cloud_fraction=radiation_field.cloud_fraction,
             radiation_graupel=radiation_field.graupel,
             radiation_ice=radiation_field.ice,

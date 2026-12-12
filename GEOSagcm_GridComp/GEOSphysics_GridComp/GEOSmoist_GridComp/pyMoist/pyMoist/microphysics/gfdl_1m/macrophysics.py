@@ -12,7 +12,7 @@ from pyMoist.microphysics.state import LiquidWaterStaticEnergy, TotalWater, Vert
 from pyMoist.saturation_tables import GlobalTable_saturation_tables, SaturationVaporPressureTable, saturation_specific_humidity
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, fill_negative_q
 from pyMoist.shared.cloud_processes import evaporate, fix_up_clouds, hydrostatic_pdf, melt_freeze, sublimate
-from pyMoist.state import CloudFraction, Concentration, GridState, MixingRatio
+from pyMoist.state import CloudFraction, Concentration, Grid, MixingRatio
 
 
 def compute_macrophysics_factors(
@@ -319,12 +319,10 @@ class GFDL1MMacrophysics(NDSLRuntime):
         cloud_relative_humidity_after_pdf: Quantity,
         cloud_fraction: CloudFraction,
         concentration: Concentration,
-        convection_convection_fraction: Quantity,
         gfdl1m_fill_negative_tendency_cloud_macro: GFDL1MState.FillNegativeTendencyCloudMacro,
-        grid: GridState,
+        grid_data: Grid,
         liquid_water_static_energy: LiquidWaterStaticEnergy,
         mixing_ratio: MixingRatio,
-        surface_surface_type: Quantity,
         tendencies_dcloud_fraction_dt_macro: Quantity,
         tendencies_dgraupel_dt_macro: Quantity,
         tendencies_dice_dt_macro: Quantity,
@@ -347,7 +345,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
         # compute miscellaneous factors used later in macrophysics
         self._compute_macrophysics_factors(
             estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
-            surface_type=surface_surface_type,
+            surface_type=grid_data.surface_type,
             layer_height_above_surface=gfdl_1m_layer_height_above_surface,
             boundary_layer_level_for_uw_shallow_conv=boundary_layer_boundary_layer_level_for_uw_shallow_conv,
             min_rh_crit=self._locals.min_rh_crit,
@@ -367,7 +365,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
         )
 
         self._compute_critical_relative_humidity(
-            area=grid.area,
+            area=grid_data.area,
             layer_height_above_surface=gfdl_1m_layer_height_above_surface,
             min_rh_crit=self._locals.min_rh_crit,
             turn_rh_crit=self._locals.turn_rh_crit,
@@ -382,8 +380,8 @@ class GFDL1MMacrophysics(NDSLRuntime):
 
         # macrophysics core - hyrostatic pdf
         self._hydrostatic_pdf(
-            convection_fraction=convection_convection_fraction,
-            surface_type=surface_surface_type,
+            convection_fraction=grid_data.convection_fraction,
+            surface_type=grid_data.surface_type,
             p_mb=gfdl_1m_p_mb,
             layer_height_above_surface=gfdl_1m_layer_height_above_surface,
             t=atmos_t,
@@ -432,8 +430,8 @@ class GFDL1MMacrophysics(NDSLRuntime):
         # melt/freeze particles if enabled
         if self._config.MELTFRZ_CLDMACRO:
             self._melt_freeze(
-                convection_fraction=convection_convection_fraction,
-                surface_type=surface_surface_type,
+                convection_fraction=grid_data.convection_fraction,
+                surface_type=grid_data.surface_type,
                 t=atmos_t,
                 liquid=mixing_ratio.convective_liquid,
                 ice=mixing_ratio.convective_ice,
@@ -444,7 +442,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
             self._copy(input=mixing_ratio.vapor, output=cloud_cloud_liquid_evaporation)
 
             self._evaporate(
-                convection_fraction=convection_convection_fraction,
+                convection_fraction=grid_data.convection_fraction,
                 p_mb=gfdl_1m_p_mb,
                 t=atmos_t,
                 vapor=mixing_ratio.vapor,
@@ -463,7 +461,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
             self._copy(input=mixing_ratio.vapor, output=cloud_cloud_ice_sublimation)
 
             self._sublimate(
-                convection_fraction=convection_convection_fraction,
+                convection_fraction=grid_data.convection_fraction,
                 p_mb=gfdl_1m_p_mb,
                 t=atmos_t,
                 vapor=mixing_ratio.vapor,

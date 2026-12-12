@@ -44,7 +44,7 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
 )
 from pyMoist.microphysics.state import RadiationField
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
-from pyMoist.state import Concentration, GridState
+from pyMoist.state import Concentration, Grid
 
 
 def calculate_base_total_energy(
@@ -1745,8 +1745,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         boundary_layer_estimated_inversion_strength: Quantity,
         cloud_critical_relative_humidity_for_pdf: Quantity,
         concentration: Concentration,
-        convection_convection_fraction: Quantity,
-        grid: GridState,
+        grid_data: Grid,
         non_anvil_large_scale_evaporation: Quantity,
         non_anvil_large_scale_graupel_precip_flux: Quantity,
         non_anvil_large_scale_ice_precip_flux: Quantity,
@@ -1761,7 +1760,6 @@ class GFDLMPV3Driver(NDSLRuntime):
         precipitation_at_surface_water: Quantity,
         radiation_field: RadiationField,
         surface_surface_geopotential_height: Quantity,
-        surface_surface_type: Quantity,
         gfdl_1m_dcloud_fraction_dt: Quantity,
         gfdl_1m_dp: Quantity,
         gfdl_1m_layer_thickness_negative: Quantity,
@@ -1808,13 +1806,13 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         # copy convection fraction and surface type, work with copy instead of the original
         # -----------------------------------------------------------------------
-        self._copy_2d(input=convection_convection_fraction, output=self._gfdl_mp_v3_locals.convection_fraction)
-        self._copy_2d(input=surface_surface_type, output=self._gfdl_mp_v3_locals.surface_type)
+        self._copy_2d(input=grid_data.convection_fraction, output=self._gfdl_mp_v3_locals.convection_fraction)
+        self._copy_2d(input=grid_data.surface_type, output=self._gfdl_mp_v3_locals.surface_type)
 
         # -----------------------------------------------------------------------
         # one minus sigma used to control resoluton sensitive parameters
         # -----------------------------------------------------------------------
-        self._compute_one_minus_sigma(one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma, area=grid.area)
+        self._compute_one_minus_sigma(one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma, area=grid_data.area)
 
         # -----------------------------------------------------------------------
         # Use estimated inversion strength to determine stable vs unstable areas

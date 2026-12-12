@@ -10,7 +10,7 @@ class GFDL1MState(State):
     """GFDL 1M-specific state and diagnostics."""
 
     @dataclasses.dataclass
-    class Radar:
+    class Radar(State):
         """GFDL-specific radar exports."""
 
         ref_dbz: Quantity | None = dataclasses.field(
@@ -55,7 +55,7 @@ class GFDL1MState(State):
         )
 
     @dataclasses.dataclass
-    class FallSpeed:
+    class FallSpeed(State):
         """Terminal fall speeds for ice, rain, snow, and graupel."""
 
         graupel: Quantity = dataclasses.field(
@@ -92,7 +92,7 @@ class GFDL1MState(State):
         )
 
     @dataclasses.dataclass
-    class FillNegativeTendencyCloudMacro:
+    class FillNegativeTendencyCloudMacro(State):
         """Optional tendency outputs for negative-value corrections during macrophysics."""
 
         graupel: Quantity | None = dataclasses.field(
@@ -161,7 +161,7 @@ class GFDL1MState(State):
         )
 
     @dataclasses.dataclass
-    class FillNegativeTendencyCloudMicro:
+    class FillNegativeTendencyCloudMicro(State):
         """Optional tendency outputs for negative-value corrections during microphysics."""
 
         graupel: Quantity | None = dataclasses.field(
