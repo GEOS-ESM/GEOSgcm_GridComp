@@ -19,8 +19,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
 
     The macrophysics savepoint supplies the prognostic atmospheric state and
     thermodynamic fields at the phase boundary. The test reconstructs those
-    fields, initializes the macrophysics tendency and diagnostic outputs, and
-    compares the isolated macrophysics result with the Fortran reference.
+    fields and compares the isolated macrophysics result with the Fortran reference.
     """
 
     def __init__(self, grid: Grid, namelist: Namelist, stencil_factory: StencilFactory):
@@ -67,8 +66,6 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
                 "SL3",
                 "WTHV2",
                 "WQL",
-                "SHLW_PRC3",
-                "SHLW_SNO3",
             )
         }
         self.out_vars = {
@@ -94,9 +91,13 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
                 )
             },
         }
+        self.in_vars["data_vars"] = self.out_vars.copy()
 
     def extra_data_load(self, data_loader: DataLoader):
-        # Load the savepoint-matched MP3 resources and vertical resolution.
+        saved_inputs = data_loader.load("GFDL1M_Macrophysics-In", use_dynamic_i_call=True)
+        for name in ("SHLW_PRC3", "SHLW_SNO3"):
+            if name in saved_inputs and np.any(saved_inputs[name] != 0):
+                raise NotImplementedError(f"Non-zero {name} requires reimplementing shallow-convection precipitation in GFDL 1M.")
         self.constants = data_loader.load("GFDL1M-Config")
         self.cwd = str(data_loader._data_path)
 
@@ -158,8 +159,6 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             "SL3": state.microphysics_state.liquid_water_static_energy.third_moment,
             "WTHV2": state.microphysics_state.cloud.buoyancy_flux,
             "WQL": state.microphysics_state.cloud.liquid_water_flux,
-            "SHLW_PRC3": state.convection_state.shallow_precipitation.rain,
-            "SHLW_SNO3": state.convection_state.shallow_precipitation.snow,
             # Macro-phase outputs and diagnostics compared with the savepoint.
             "EVAPC": state.microphysics_state.cloud.cloud_liquid_evaporation,
             "SUBLC": state.microphysics_state.cloud.cloud_ice_sublimation,
@@ -201,32 +200,6 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
         for name in self.in_vars["data_vars"]:
             values = inputs[name] - 1 if name == "KPBLSC" else inputs[name]
             safe_assign_array(fields[name].field[:], values)
-
-        # Initialize output-only diagnostics that the phase may not write at
-        # every grid point; this preserves their historical zero baseline.
-        for name in self.out_vars:
-            if name not in self.in_vars["data_vars"]:
-                fields[name].field[:] = 0.0
-
-        # The Fortran savepoint precedes tendency snapshots and shallow-precip
-        # additions. Recreate those preparation steps, but preserve serialized
-        # derived locals such as pressure, height, saturation, and mass.
-        snapshots = {
-            "DUDT_macro": state.atmos.u.field[:],
-            "DVDT_macro": state.atmos.v.field[:],
-            "DTDT_macro": state.atmos.t.field[:],
-            "DQVDT_macro": state.mixing_ratio.vapor.field[:],
-            "DQLDT_macro": state.mixing_ratio.convective_liquid.field[:] + state.mixing_ratio.large_scale_liquid.field[:],
-            "DQIDT_macro": state.mixing_ratio.convective_ice.field[:] + state.mixing_ratio.large_scale_ice.field[:],
-            "DQADT_macro": state.cloud_fraction.convective.field[:] + state.cloud_fraction.large_scale.field[:],
-            "DQRDT_macro": state.mixing_ratio.rain.field[:],
-            "DQSDT_macro": state.mixing_ratio.snow.field[:],
-            "DQGDT_macro": state.mixing_ratio.graupel.field[:],
-        }
-        for name, values in snapshots.items():
-            safe_assign_array(fields[name].field[:], values)
-        state.mixing_ratio.rain.field[:] += state.convection_state.shallow_precipitation.rain.field[:] * config.DT
-        state.mixing_ratio.snow.field[:] += state.convection_state.shallow_precipitation.snow.field[:] * config.DT
 
         # Run only macrophysics. The full driver would repeat setup and other
         # stages, overwriting the exact phase-boundary values loaded above.

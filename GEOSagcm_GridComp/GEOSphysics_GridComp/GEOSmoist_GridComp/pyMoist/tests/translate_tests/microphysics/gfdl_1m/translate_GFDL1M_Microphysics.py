@@ -107,6 +107,7 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
                 )
             },
         }
+        self.in_vars["data_vars"] = self.out_vars.copy()
 
     def extra_data_load(self, data_loader: DataLoader):
         # Load the MP3 resources and size the test grid from the savepoint data.
@@ -227,12 +228,6 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
         # Load all saved phase-boundary fields into their mapped quantities.
         for name in self.in_vars["data_vars"]:
             safe_assign_array(fields[name].field[:], inputs[name])
-
-        # Set output-only diagnostics to zero as their established baseline;
-        # some are not written at every grid point by this phase.
-        for name in self.out_vars:
-            if name not in self.in_vars["data_vars"]:
-                fields[name].field[:] = 0.0
 
         # Execute only microphysics. Calling code(state) would rerun setup and
         # macrophysics, replacing the serialized boundary state first.
