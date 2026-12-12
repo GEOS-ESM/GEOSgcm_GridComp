@@ -113,7 +113,7 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
         # NaNs mark State fields not supplied by this phase's savepoint. Locals
         # are allocated separately because the test loads their saved values.
         state = GFDL1MState.full(self.quantity_factory, np.nan)
-        locals = GFDL1MLocals.empty(self.quantity_factory)
+        locals = GFDL1MLocals.make_as_state(self.quantity_factory)
 
         # Map saved phase-boundary values to model State and local-workspace
         # quantities; this is the input/output contract for macrophysics.
@@ -191,20 +191,11 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
                 elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
                     setattr(current_state_group, state_field.name, None)
 
-        # Construct only after setting optional-field presence: runtime init
-        # checks whether some diagnostic pointers are associated.
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
-        code._locals = locals
-        code._preprocessing._gfdl_1m_locals = locals
-        code._macrophysics._gfdl_1m_locals = locals
-        code._microphysics._locals = locals
-        code._diagnostics._locals = locals
-
         # Load the saved boundary values; KPBLSC is converted from Fortran's
         # one-based indexing before it is stored in State.
         for name in self.in_vars["data_vars"]:
@@ -239,7 +230,14 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
 
         # Run only macrophysics. The full driver would repeat setup and other
         # stages, overwriting the exact phase-boundary values loaded above.
-        code._macrophysics()
+        code._macrophysics(
+            state=state,
+            gfdl_1m_layer_height_above_surface=locals.layer_height_above_surface,
+            gfdl_1m_mass=locals.mass,
+            gfdl_1m_p_mb=locals.p_mb,
+            gfdl_1m_saturation_specific_humidity_ice=locals.saturation_specific_humidity_ice,
+            gfdl_1m_saturation_specific_humidity_liquid=locals.saturation_specific_humidity_liquid,
+        )
 
         # Return the requested phase fields and convert KPBLSC back to the
         # one-based convention expected by the Fortran savepoint.

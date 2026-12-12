@@ -1,10 +1,9 @@
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, computation, interval
 from ndsl.dsl.typing import Float, FloatField, FloatFieldIJ, Int
 
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig
-from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.ice_cloud import IceCloud
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.sedimentation import Sedimentation
@@ -121,17 +120,99 @@ class MPFull(NDSLRuntime):
         self._subgrid_processes = SubgridProcesses(stencil_factory, quantity_factory, saturation_tables, mp_config, mp_namelist, CONV_FACTOR, DRIVER_DT)
 
         # initialize MPFull locals
-        self._mp_full_locals = MPFullLocals.empty(quantity_factory)
+        self._mp_full_locals = MPFullLocals.make_locals(quantity_factory)
 
         # make namelist visible at runtime
         self._mp_namelist = mp_namelist
 
-    def __call__(self, state: GFDL1MState, gfdl_mp_v3_locals: GFDLMPV3Locals):
+    def __call__(
+        self,
+        state: GFDL1MState,
+        gfdl_mp_v3_ccn: Quantity,
+        gfdl_mp_v3_cin: Quantity,
+        gfdl_mp_v3_cloud_fraction: Quantity,
+        gfdl_mp_v3_convection_fraction: Quantity,
+        gfdl_mp_v3_cpaut: Quantity,
+        gfdl_mp_v3_density: Quantity,
+        gfdl_mp_v3_density_factor: Quantity,
+        gfdl_mp_v3_dry_dp: Quantity,
+        gfdl_mp_v3_dz: Quantity,
+        gfdl_mp_v3_factor_rc: Quantity,
+        gfdl_mp_v3_h_var: Quantity,
+        gfdl_mp_v3_mixing_ratio_graupel: Quantity,
+        gfdl_mp_v3_mixing_ratio_ice: Quantity,
+        gfdl_mp_v3_mixing_ratio_liquid: Quantity,
+        gfdl_mp_v3_mixing_ratio_rain: Quantity,
+        gfdl_mp_v3_mixing_ratio_snow: Quantity,
+        gfdl_mp_v3_mixing_ratio_vapor: Quantity,
+        gfdl_mp_v3_mppag: Quantity,
+        gfdl_mp_v3_mppar: Quantity,
+        gfdl_mp_v3_mppas: Quantity,
+        gfdl_mp_v3_mppd1: Quantity,
+        gfdl_mp_v3_mppdg: Quantity,
+        gfdl_mp_v3_mppdi: Quantity,
+        gfdl_mp_v3_mppds: Quantity,
+        gfdl_mp_v3_mppe1: Quantity,
+        gfdl_mp_v3_mpper: Quantity,
+        gfdl_mp_v3_mppfr: Quantity,
+        gfdl_mp_v3_mppfw: Quantity,
+        gfdl_mp_v3_mppmg: Quantity,
+        gfdl_mp_v3_mppmi: Quantity,
+        gfdl_mp_v3_mppms: Quantity,
+        gfdl_mp_v3_mpprg: Quantity,
+        gfdl_mp_v3_mpprs: Quantity,
+        gfdl_mp_v3_mpps1: Quantity,
+        gfdl_mp_v3_mppsg: Quantity,
+        gfdl_mp_v3_mppsi: Quantity,
+        gfdl_mp_v3_mppss: Quantity,
+        gfdl_mp_v3_mppxg: Quantity,
+        gfdl_mp_v3_mppxr: Quantity,
+        gfdl_mp_v3_mppxs: Quantity,
+        gfdl_mp_v3_one_minus_sigma: Quantity,
+        gfdl_mp_v3_surface_type: Quantity,
+        gfdl_mp_v3_t: Quantity,
+        gfdl_mp_v3_total_energy_delta: Quantity,
+        gfdl_mp_v3_u: Quantity,
+        gfdl_mp_v3_v: Quantity,
+        gfdl_mp_v3_w: Quantity,
+    ):
         for f in range(self._mp_namelist.NTIMES):
             # --------------------------------------------------
             # sedimentation of cloud ice, snow, graupel or hail, and rain
             # --------------------------------------------------
-            self._sedimentation(gfdl_mp_v3_locals, self._mp_full_locals)
+            self._sedimentation(
+                gfdl_mp_v3_convection_fraction=gfdl_mp_v3_convection_fraction,
+                gfdl_mp_v3_density=gfdl_mp_v3_density,
+                gfdl_mp_v3_density_factor=gfdl_mp_v3_density_factor,
+                gfdl_mp_v3_dry_dp=gfdl_mp_v3_dry_dp,
+                gfdl_mp_v3_dz=gfdl_mp_v3_dz,
+                gfdl_mp_v3_mixing_ratio_graupel=gfdl_mp_v3_mixing_ratio_graupel,
+                gfdl_mp_v3_mixing_ratio_ice=gfdl_mp_v3_mixing_ratio_ice,
+                gfdl_mp_v3_mixing_ratio_liquid=gfdl_mp_v3_mixing_ratio_liquid,
+                gfdl_mp_v3_mixing_ratio_rain=gfdl_mp_v3_mixing_ratio_rain,
+                gfdl_mp_v3_mixing_ratio_snow=gfdl_mp_v3_mixing_ratio_snow,
+                gfdl_mp_v3_mixing_ratio_vapor=gfdl_mp_v3_mixing_ratio_vapor,
+                gfdl_mp_v3_t=gfdl_mp_v3_t,
+                gfdl_mp_v3_total_energy_delta=gfdl_mp_v3_total_energy_delta,
+                gfdl_mp_v3_u=gfdl_mp_v3_u,
+                gfdl_mp_v3_v=gfdl_mp_v3_v,
+                gfdl_mp_v3_w=gfdl_mp_v3_w,
+                mp_full_precip_graupel=self._mp_full_locals.precip.graupel,
+                mp_full_precip_ice=self._mp_full_locals.precip.ice,
+                mp_full_precip_liquid=self._mp_full_locals.precip.liquid,
+                mp_full_precip_rain=self._mp_full_locals.precip.rain,
+                mp_full_precip_snow=self._mp_full_locals.precip.snow,
+                mp_full_surface_precip_graupel=self._mp_full_locals.surface_precip.graupel,
+                mp_full_surface_precip_ice=self._mp_full_locals.surface_precip.ice,
+                mp_full_surface_precip_liquid=self._mp_full_locals.surface_precip.liquid,
+                mp_full_surface_precip_rain=self._mp_full_locals.surface_precip.rain,
+                mp_full_surface_precip_snow=self._mp_full_locals.surface_precip.snow,
+                mp_full_terminal_velocity_graupel=self._mp_full_locals.terminal_velocity.graupel,
+                mp_full_terminal_velocity_ice=self._mp_full_locals.terminal_velocity.ice,
+                mp_full_terminal_velocity_liquid=self._mp_full_locals.terminal_velocity.liquid,
+                mp_full_terminal_velocity_rain=self._mp_full_locals.terminal_velocity.rain,
+                mp_full_terminal_velocity_snow=self._mp_full_locals.terminal_velocity.snow,
+            )
 
             self._update_precip_fluxes(
                 surface_precip_ice=state.precipitation_at_surface.ice,
@@ -159,15 +240,96 @@ class MPFull(NDSLRuntime):
             # --------------------------------------------------
             # warm rain cloud microphysics
             # --------------------------------------------------
-            self._warm_rain(state, gfdl_mp_v3_locals, self._mp_full_locals)
+            self._warm_rain(
+                state=state,
+                gfdl_mp_v3_ccn=gfdl_mp_v3_ccn,
+                gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_cloud_fraction,
+                gfdl_mp_v3_cpaut=gfdl_mp_v3_cpaut,
+                gfdl_mp_v3_density=gfdl_mp_v3_density,
+                gfdl_mp_v3_density_factor=gfdl_mp_v3_density_factor,
+                gfdl_mp_v3_dry_dp=gfdl_mp_v3_dry_dp,
+                gfdl_mp_v3_factor_rc=gfdl_mp_v3_factor_rc,
+                gfdl_mp_v3_h_var=gfdl_mp_v3_h_var,
+                gfdl_mp_v3_mixing_ratio_graupel=gfdl_mp_v3_mixing_ratio_graupel,
+                gfdl_mp_v3_mixing_ratio_ice=gfdl_mp_v3_mixing_ratio_ice,
+                gfdl_mp_v3_mixing_ratio_liquid=gfdl_mp_v3_mixing_ratio_liquid,
+                gfdl_mp_v3_mixing_ratio_rain=gfdl_mp_v3_mixing_ratio_rain,
+                gfdl_mp_v3_mixing_ratio_snow=gfdl_mp_v3_mixing_ratio_snow,
+                gfdl_mp_v3_mixing_ratio_vapor=gfdl_mp_v3_mixing_ratio_vapor,
+                gfdl_mp_v3_mppar=gfdl_mp_v3_mppar,
+                gfdl_mp_v3_mpper=gfdl_mp_v3_mpper,
+                gfdl_mp_v3_mppxr=gfdl_mp_v3_mppxr,
+                gfdl_mp_v3_t=gfdl_mp_v3_t,
+                mp_full_terminal_velocity_liquid=self._mp_full_locals.terminal_velocity.liquid,
+                mp_full_terminal_velocity_rain=self._mp_full_locals.terminal_velocity.rain,
+            )
 
             # --------------------------------------------------
             # ice cloud microphysics
             # --------------------------------------------------
-            self._ice_cloud(gfdl_mp_v3_locals, self._mp_full_locals)
+            self._ice_cloud(
+                gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_cloud_fraction,
+                gfdl_mp_v3_convection_fraction=gfdl_mp_v3_convection_fraction,
+                gfdl_mp_v3_density=gfdl_mp_v3_density,
+                gfdl_mp_v3_density_factor=gfdl_mp_v3_density_factor,
+                gfdl_mp_v3_dry_dp=gfdl_mp_v3_dry_dp,
+                gfdl_mp_v3_h_var=gfdl_mp_v3_h_var,
+                gfdl_mp_v3_mixing_ratio_graupel=gfdl_mp_v3_mixing_ratio_graupel,
+                gfdl_mp_v3_mixing_ratio_ice=gfdl_mp_v3_mixing_ratio_ice,
+                gfdl_mp_v3_mixing_ratio_liquid=gfdl_mp_v3_mixing_ratio_liquid,
+                gfdl_mp_v3_mixing_ratio_rain=gfdl_mp_v3_mixing_ratio_rain,
+                gfdl_mp_v3_mixing_ratio_snow=gfdl_mp_v3_mixing_ratio_snow,
+                gfdl_mp_v3_mixing_ratio_vapor=gfdl_mp_v3_mixing_ratio_vapor,
+                gfdl_mp_v3_mppag=gfdl_mp_v3_mppag,
+                gfdl_mp_v3_mppas=gfdl_mp_v3_mppas,
+                gfdl_mp_v3_mppfr=gfdl_mp_v3_mppfr,
+                gfdl_mp_v3_mppfw=gfdl_mp_v3_mppfw,
+                gfdl_mp_v3_mppmg=gfdl_mp_v3_mppmg,
+                gfdl_mp_v3_mppmi=gfdl_mp_v3_mppmi,
+                gfdl_mp_v3_mppms=gfdl_mp_v3_mppms,
+                gfdl_mp_v3_mpprg=gfdl_mp_v3_mpprg,
+                gfdl_mp_v3_mpprs=gfdl_mp_v3_mpprs,
+                gfdl_mp_v3_mppxg=gfdl_mp_v3_mppxg,
+                gfdl_mp_v3_mppxs=gfdl_mp_v3_mppxs,
+                gfdl_mp_v3_one_minus_sigma=gfdl_mp_v3_one_minus_sigma,
+                gfdl_mp_v3_surface_type=gfdl_mp_v3_surface_type,
+                gfdl_mp_v3_t=gfdl_mp_v3_t,
+                mp_full_terminal_velocity_graupel=self._mp_full_locals.terminal_velocity.graupel,
+                mp_full_terminal_velocity_ice=self._mp_full_locals.terminal_velocity.ice,
+                mp_full_terminal_velocity_liquid=self._mp_full_locals.terminal_velocity.liquid,
+                mp_full_terminal_velocity_rain=self._mp_full_locals.terminal_velocity.rain,
+                mp_full_terminal_velocity_snow=self._mp_full_locals.terminal_velocity.snow,
+            )
 
             # --------------------------------------------------
             # temperature sensitive high vertical resolution processes
             # --------------------------------------------------
             if self._mp_namelist.DO_SUBGRID_PROC:
-                self._subgrid_processes(state, gfdl_mp_v3_locals)
+                self._subgrid_processes(
+                    state=state,
+                    gfdl_mp_v3_ccn=gfdl_mp_v3_ccn,
+                    gfdl_mp_v3_cin=gfdl_mp_v3_cin,
+                    gfdl_mp_v3_cloud_fraction=gfdl_mp_v3_cloud_fraction,
+                    gfdl_mp_v3_density=gfdl_mp_v3_density,
+                    gfdl_mp_v3_density_factor=gfdl_mp_v3_density_factor,
+                    gfdl_mp_v3_dry_dp=gfdl_mp_v3_dry_dp,
+                    gfdl_mp_v3_h_var=gfdl_mp_v3_h_var,
+                    gfdl_mp_v3_mixing_ratio_graupel=gfdl_mp_v3_mixing_ratio_graupel,
+                    gfdl_mp_v3_mixing_ratio_ice=gfdl_mp_v3_mixing_ratio_ice,
+                    gfdl_mp_v3_mixing_ratio_liquid=gfdl_mp_v3_mixing_ratio_liquid,
+                    gfdl_mp_v3_mixing_ratio_rain=gfdl_mp_v3_mixing_ratio_rain,
+                    gfdl_mp_v3_mixing_ratio_snow=gfdl_mp_v3_mixing_ratio_snow,
+                    gfdl_mp_v3_mixing_ratio_vapor=gfdl_mp_v3_mixing_ratio_vapor,
+                    gfdl_mp_v3_mppd1=gfdl_mp_v3_mppd1,
+                    gfdl_mp_v3_mppdg=gfdl_mp_v3_mppdg,
+                    gfdl_mp_v3_mppdi=gfdl_mp_v3_mppdi,
+                    gfdl_mp_v3_mppds=gfdl_mp_v3_mppds,
+                    gfdl_mp_v3_mppe1=gfdl_mp_v3_mppe1,
+                    gfdl_mp_v3_mppfw=gfdl_mp_v3_mppfw,
+                    gfdl_mp_v3_mpps1=gfdl_mp_v3_mpps1,
+                    gfdl_mp_v3_mppsg=gfdl_mp_v3_mppsg,
+                    gfdl_mp_v3_mppsi=gfdl_mp_v3_mppsi,
+                    gfdl_mp_v3_mppss=gfdl_mp_v3_mppss,
+                    gfdl_mp_v3_one_minus_sigma=gfdl_mp_v3_one_minus_sigma,
+                    gfdl_mp_v3_t=gfdl_mp_v3_t,
+                )

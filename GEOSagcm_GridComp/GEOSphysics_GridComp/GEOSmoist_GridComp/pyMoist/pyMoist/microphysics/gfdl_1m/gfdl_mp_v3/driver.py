@@ -1,4 +1,4 @@
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, ndsl_log
+from ndsl import NDSLRuntime, Quantity, QuantityFactory, StencilFactory, ndsl_log
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, float64, interval, log, log10, sqrt
 from ndsl.dsl.typing import Bool, Float, Float64, FloatField, FloatField64, FloatFieldIJ, FloatFieldIJ64
@@ -42,7 +42,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
 
@@ -1461,7 +1460,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         CONV_FACTOR = Float(Float(86400.0) * RGRAV / gfdl_1m_config.DT)
 
         # initialize class specific locals
-        self._gfdl_mp_v3_locals = GFDLMPV3Locals.empty(quantity_factory)
+        self._gfdl_mp_v3_locals = GFDLMPV3Locals.make_locals(quantity_factory)
 
         # make config and saturation tables visible at runtime
         self._mp_config = mp_config
@@ -1736,7 +1735,14 @@ class GFDLMPV3Driver(NDSLRuntime):
         self._dummy_field_no_read_no_write_2d_64_bit = quantity_factory.zeros([I_DIM, J_DIM], units="NOREADWRITE", dtype=Float64, allow_mismatch_float_precision=True)
         self._all_zeros_no_write_3d = quantity_factory.zeros([I_DIM, J_DIM, K_DIM], units="NOWRITE", dtype=Float)
 
-    def __call__(self, state: GFDL1MState, gfdl_1m_locals: GFDL1MLocals):
+    def __call__(
+        self,
+        state: GFDL1MState,
+        gfdl_1m_dcloud_fraction_dt: Quantity,
+        gfdl_1m_dp: Quantity,
+        gfdl_1m_layer_thickness_negative: Quantity,
+        gfdl_1m_reflectivity: Quantity,
+    ):
         # -----------------------------------------------------------------------
         # reset mp locals to zero
         # -----------------------------------------------------------------------
@@ -1816,7 +1822,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         self._calculate_base_total_energy(
             t=self._gfdl_mp_v3_locals.t,
-            dp=gfdl_1m_locals.dp,
+            dp=gfdl_1m_dp,
             vapor=state.radiation_field.vapor,
             ice=state.radiation_field.ice,
             liquid=state.radiation_field.liquid,
@@ -1839,7 +1845,7 @@ class GFDLMPV3Driver(NDSLRuntime):
                 u=state.u,
                 v=state.v,
                 w=state.vertical_motion.velocity,
-                dp=gfdl_1m_locals.dp,
+                dp=gfdl_1m_dp,
                 cloud_vapor=state.radiation_field.vapor,
                 cloud_ice=state.radiation_field.ice,
                 cloud_liquid=state.radiation_field.liquid,
@@ -1884,10 +1890,10 @@ class GFDLMPV3Driver(NDSLRuntime):
             local_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
             local_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
             local_t=self._gfdl_mp_v3_locals.t,
-            dp=gfdl_1m_locals.dp,
+            dp=gfdl_1m_dp,
             local_moist_dp_original=self._gfdl_mp_v3_locals.moist_dp_original,
             local_dry_dp=self._gfdl_mp_v3_locals.dry_dp,
-            dz=gfdl_1m_locals.layer_thickness_negative,
+            dz=gfdl_1m_layer_thickness_negative,
             local_dz=self._gfdl_mp_v3_locals.dz,
             local_density=self._gfdl_mp_v3_locals.density,
             local_density_factor=self._gfdl_mp_v3_locals.density_factor,
@@ -1988,7 +1994,56 @@ class GFDLMPV3Driver(NDSLRuntime):
         # full microphysics loop
         # -----------------------------------------------------------------------
         if self._mp_config.DO_MP_FULL:
-            self._mp_full(state, self._gfdl_mp_v3_locals)
+            self._mp_full(
+                state=state,
+                gfdl_mp_v3_ccn=self._gfdl_mp_v3_locals.ccn,
+                gfdl_mp_v3_cin=self._gfdl_mp_v3_locals.cin,
+                gfdl_mp_v3_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+                gfdl_mp_v3_convection_fraction=self._gfdl_mp_v3_locals.convection_fraction,
+                gfdl_mp_v3_cpaut=self._gfdl_mp_v3_locals.cpaut,
+                gfdl_mp_v3_density=self._gfdl_mp_v3_locals.density,
+                gfdl_mp_v3_density_factor=self._gfdl_mp_v3_locals.density_factor,
+                gfdl_mp_v3_dry_dp=self._gfdl_mp_v3_locals.dry_dp,
+                gfdl_mp_v3_dz=self._gfdl_mp_v3_locals.dz,
+                gfdl_mp_v3_factor_rc=self._gfdl_mp_v3_locals.factor_rc,
+                gfdl_mp_v3_h_var=self._gfdl_mp_v3_locals.h_var,
+                gfdl_mp_v3_mixing_ratio_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                gfdl_mp_v3_mixing_ratio_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                gfdl_mp_v3_mixing_ratio_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                gfdl_mp_v3_mixing_ratio_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                gfdl_mp_v3_mixing_ratio_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                gfdl_mp_v3_mixing_ratio_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                gfdl_mp_v3_mppag=self._gfdl_mp_v3_locals.mppag,
+                gfdl_mp_v3_mppar=self._gfdl_mp_v3_locals.mppar,
+                gfdl_mp_v3_mppas=self._gfdl_mp_v3_locals.mppas,
+                gfdl_mp_v3_mppd1=self._gfdl_mp_v3_locals.mppd1,
+                gfdl_mp_v3_mppdg=self._gfdl_mp_v3_locals.mppdg,
+                gfdl_mp_v3_mppdi=self._gfdl_mp_v3_locals.mppdi,
+                gfdl_mp_v3_mppds=self._gfdl_mp_v3_locals.mppds,
+                gfdl_mp_v3_mppe1=self._gfdl_mp_v3_locals.mppe1,
+                gfdl_mp_v3_mpper=self._gfdl_mp_v3_locals.mpper,
+                gfdl_mp_v3_mppfr=self._gfdl_mp_v3_locals.mppfr,
+                gfdl_mp_v3_mppfw=self._gfdl_mp_v3_locals.mppfw,
+                gfdl_mp_v3_mppmg=self._gfdl_mp_v3_locals.mppmg,
+                gfdl_mp_v3_mppmi=self._gfdl_mp_v3_locals.mppmi,
+                gfdl_mp_v3_mppms=self._gfdl_mp_v3_locals.mppms,
+                gfdl_mp_v3_mpprg=self._gfdl_mp_v3_locals.mpprg,
+                gfdl_mp_v3_mpprs=self._gfdl_mp_v3_locals.mpprs,
+                gfdl_mp_v3_mpps1=self._gfdl_mp_v3_locals.mpps1,
+                gfdl_mp_v3_mppsg=self._gfdl_mp_v3_locals.mppsg,
+                gfdl_mp_v3_mppsi=self._gfdl_mp_v3_locals.mppsi,
+                gfdl_mp_v3_mppss=self._gfdl_mp_v3_locals.mppss,
+                gfdl_mp_v3_mppxg=self._gfdl_mp_v3_locals.mppxg,
+                gfdl_mp_v3_mppxr=self._gfdl_mp_v3_locals.mppxr,
+                gfdl_mp_v3_mppxs=self._gfdl_mp_v3_locals.mppxs,
+                gfdl_mp_v3_one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma,
+                gfdl_mp_v3_surface_type=self._gfdl_mp_v3_locals.surface_type,
+                gfdl_mp_v3_t=self._gfdl_mp_v3_locals.t,
+                gfdl_mp_v3_total_energy_delta=self._gfdl_mp_v3_locals.total_energy.delta,
+                gfdl_mp_v3_u=self._gfdl_mp_v3_locals.u,
+                gfdl_mp_v3_v=self._gfdl_mp_v3_locals.v,
+                gfdl_mp_v3_w=self._gfdl_mp_v3_locals.w,
+            )
 
         # -----------------------------------------------------------------------
         # cloud fraction diagnostic
@@ -2146,9 +2201,9 @@ class GFDLMPV3Driver(NDSLRuntime):
             local_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
             local_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
             local_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
-            output_reflectivity=gfdl_1m_locals.reflectivity,
+            output_reflectivity=gfdl_1m_reflectivity,
             local_reflectivity=self._gfdl_mp_v3_locals.reflectivity,
-            dcloud_fraction_dt=gfdl_1m_locals.dcloud_fraction_dt,
+            dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
             local_condensate=self._gfdl_mp_v3_locals.condensate,
             local_kappa=self._gfdl_mp_v3_locals.kappa,
             local_total_liquid=self._gfdl_mp_v3_locals.total_liquid,

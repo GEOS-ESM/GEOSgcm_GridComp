@@ -127,7 +127,7 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
         # NaNs mark fields not supplied at this phase boundary. Allocate locals
         # separately because their saved values are loaded into test-visible storage.
         state = GFDL1MState.full(self.quantity_factory, np.nan)
-        locals = GFDL1MLocals.empty(self.quantity_factory)
+        locals = GFDL1MLocals.make_as_state(self.quantity_factory)
 
         # Map each serialized field to its State or local-workspace quantity;
         # the mapping defines the microphysics phase input/output contract.
@@ -219,22 +219,11 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
                 elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
                     setattr(current_state_group, state_field.name, None)
 
-        # Construct the runtime after optional-field presence is correct because
-        # initialization checks associations for optional radar products.
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
-        # Replace runtime-only locals with externally accessible quantities so
-        # this translator can load the saved phase-boundary data into them.
-        code._locals = locals
-        code._preprocessing._gfdl_1m_locals = locals
-        code._macrophysics._gfdl_1m_locals = locals
-        code._microphysics._locals = locals
-        code._diagnostics._locals = locals
-
         # Load all saved phase-boundary fields into their mapped quantities.
         for name in self.in_vars["data_vars"]:
             safe_assign_array(fields[name].field[:], inputs[name])
@@ -245,7 +234,18 @@ class TranslateGFDL1M_Microphysics(TranslateFortranData2Py):
             if name not in self.in_vars["data_vars"]:
                 fields[name].field[:] = 0.0
 
-        # Execute only microphysics. Calling code() would rerun setup and
+        # Execute only microphysics. Calling code(state) would rerun setup and
         # macrophysics, replacing the serialized boundary state first.
-        code._microphysics()
+        code._microphysics(
+            state=state,
+            gfdl_1m_dummy_field_no_read_no_write=locals._dummy_field_no_read_no_write,
+            gfdl_1m_dcloud_fraction_dt=locals.dcloud_fraction_dt,
+            gfdl_1m_dp=locals.dp,
+            gfdl_1m_layer_thickness=locals.layer_thickness,
+            gfdl_1m_layer_thickness_negative=locals.layer_thickness_negative,
+            gfdl_1m_mass=locals.mass,
+            gfdl_1m_p_mb=locals.p_mb,
+            gfdl_1m_reflectivity=locals.reflectivity,
+            gfdl_1m_temporary_3d=locals.temporary_3d,
+        )
         return {name: fields[name].field[:] for name in self.out_vars}
