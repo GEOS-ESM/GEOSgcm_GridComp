@@ -248,8 +248,7 @@ class GFDL1MPreprocessing(NDSLRuntime):
         gfdl_1m_u_unmodified: Quantity,
         gfdl_1m_v_unmodified: Quantity,
     ):
-        """Setup the GFDL1M microphysics module
-        """
+        """Setup the GFDL1M microphysics module"""
         # Initialize reflectivity
         self._set_value(
             field=gfdl_1m_reflectivity,

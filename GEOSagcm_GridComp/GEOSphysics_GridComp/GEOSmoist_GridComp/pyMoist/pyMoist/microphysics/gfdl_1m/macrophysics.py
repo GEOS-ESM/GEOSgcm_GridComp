@@ -456,9 +456,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
 
         # eliminate any negative values in the following quantities
         if state.fill_negative_tendency_cloud_macro.vapor is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.vapor, dqdt=state.fill_negative_tendency_cloud_macro.vapor, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.vapor, dqdt=state.fill_negative_tendency_cloud_macro.vapor, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.vapor, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.large_scale_ice is not None:
@@ -469,9 +467,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
                 fill_dqdt=True,
             )
         else:
-            self._fill_negative_q(
-                q=state.mixing_ratio.large_scale_ice, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False
-            )
+            self._fill_negative_q(q=state.mixing_ratio.large_scale_ice, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.large_scale_liquid is not None:
             self._fill_negative_q(
                 q=state.mixing_ratio.large_scale_liquid,
@@ -480,9 +476,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
                 fill_dqdt=True,
             )
         else:
-            self._fill_negative_q(
-                q=state.mixing_ratio.large_scale_liquid, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False
-            )
+            self._fill_negative_q(q=state.mixing_ratio.large_scale_liquid, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.convective_ice is not None:
             self._fill_negative_q(
                 q=state.mixing_ratio.convective_ice,
@@ -500,25 +494,17 @@ class GFDL1MMacrophysics(NDSLRuntime):
                 fill_dqdt=True,
             )
         else:
-            self._fill_negative_q(
-                q=state.mixing_ratio.convective_liquid, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False
-            )
+            self._fill_negative_q(q=state.mixing_ratio.convective_liquid, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.graupel is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.graupel, dqdt=state.fill_negative_tendency_cloud_macro.graupel, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.graupel, dqdt=state.fill_negative_tendency_cloud_macro.graupel, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.graupel, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.rain is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.rain, dqdt=state.fill_negative_tendency_cloud_macro.rain, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.rain, dqdt=state.fill_negative_tendency_cloud_macro.rain, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.rain, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_macro.snow is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.snow, dqdt=state.fill_negative_tendency_cloud_macro.snow, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.snow, dqdt=state.fill_negative_tendency_cloud_macro.snow, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.snow, dqdt=self._locals.dummy_field_no_read_write, mass=gfdl_1m_mass, fill_dqdt=False)
 

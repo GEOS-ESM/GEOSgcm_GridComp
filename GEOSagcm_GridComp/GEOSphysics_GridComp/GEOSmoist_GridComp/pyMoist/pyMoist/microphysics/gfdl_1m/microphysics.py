@@ -612,15 +612,11 @@ class GFDL1MMicrophysics(NDSLRuntime):
         else:
             self._fill_negative_q(q=state.mixing_ratio.convective_liquid, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_micro.large_scale_ice is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.large_scale_ice, dqdt=state.fill_negative_tendency_cloud_micro.large_scale_ice, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.large_scale_ice, dqdt=state.fill_negative_tendency_cloud_micro.large_scale_ice, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.large_scale_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_micro.convective_ice is not None:
-            self._fill_negative_q(
-                q=state.mixing_ratio.convective_ice, dqdt=state.fill_negative_tendency_cloud_micro.convective_ice, mass=gfdl_1m_mass, fill_dqdt=True
-            )
+            self._fill_negative_q(q=state.mixing_ratio.convective_ice, dqdt=state.fill_negative_tendency_cloud_micro.convective_ice, mass=gfdl_1m_mass, fill_dqdt=True)
         else:
             self._fill_negative_q(q=state.mixing_ratio.convective_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
         if state.fill_negative_tendency_cloud_micro.rain is not None:
