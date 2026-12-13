@@ -3659,7 +3659,7 @@ CONTAINS
      real      ::     dh,dz,dq_eva,denom,fix_evap
  !
      bu  =0.  !-- buoyancy
-     qcd =0.  !-- in-downdradt water vapor mixing ratio
+     qcd =0.  !-- in-downdraft water vapor mixing ratio
      qrcd=0.  !-- saturation water vapor mixing ratio
      pwev=0.  !-- column integrated rain evaporation (normalized)
      pwd =0.  !-- rain evaporation at layer k
@@ -7615,10 +7615,10 @@ loop0:  do k= kbcon(i),ktop(i)
        enddo
       ENDIF
 
-      !- set the updradt mass flux and do not allow negative values and apply the diurnal cycle closure
+      !- set the updraft mass flux and do not allow negative values and apply the diurnal cycle closure
       DO i=its,itf
           if(ierr(i) /= 0) cycle
-          !- mass flux of updradt at cloud base
+          !- mass flux of updraft at cloud base
           xmb(i) = xmb_ave(i)
 
           !=====================================================================
