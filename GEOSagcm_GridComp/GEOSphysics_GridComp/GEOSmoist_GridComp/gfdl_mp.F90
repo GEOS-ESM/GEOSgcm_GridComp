@@ -289,7 +289,7 @@ module gfdl_mp_mod
 
     ! scale evaporation / sublimation of cloud condensate by onemsig**onemsig_evap_pow (0 coarse : 1 fine)
     ! bit mask: 1 = instant evap/subl (pinst), 2 = cloud water evaporation (pcond_pevap), 4 = ice sublimation (pidep_pisub); 0 = off
-    integer :: onemsig_evap_mask = 7 ! default 0 (off) for every configuration; set 7 in &gfdl_mp_nml to scale all three
+    integer :: onemsig_evap_mask = 7 ! default 7 (all three scaled) for every configuration; set 0 in &gfdl_mp_nml to turn off
     real :: onemsig_evap_pow = 1.0
 
     ! set evaporation / sublimation of cloud condensate exactly to zero (same bits as onemsig_evap_mask; overrides it); 0 = off
@@ -318,7 +318,7 @@ module gfdl_mp_mod
     logical :: z_slope_liq = .true. ! use linear mono slope for autocconversions
     logical :: z_slope_ice = .true. ! use linear mono slope for autocconversions
 
-    logical :: use_rhc_cevap = .false. ! cap of rh for cloud water evaporation
+    logical :: use_rhc_cevap = .true. ! cap of rh for cloud water evaporation
     logical :: use_rhc_revap = .true. ! cap of rh for rain evaporation
 
     logical :: use_enhanced_dry_evap = .true. ! Alternative minimum evaporation formula
@@ -429,7 +429,7 @@ module gfdl_mp_mod
     real :: tau_l2r  =  450.0 ! cloud water to rain autoconversion time scale (s)
     ! other timescales
     real :: tau_v2l  =   75.0 ! water vapor to cloud water condensation time scale (s)
-    real :: tau_l2v  =  150.0 ! cloud water to water vapor evaporation time scale (s)
+    real :: tau_l2v  =  450.0 ! cloud water to water vapor evaporation time scale (s)
     real :: tau_revp =  600.0 ! rain evaporation time scale (s)
     real :: tau_frez =  600.0 ! cloud liquid freezing time scale (s)
     real :: tau_imlt =  600.0 ! cloud ice melting time scale (s)
@@ -469,7 +469,7 @@ module gfdl_mp_mod
  
     integer :: c_paut_scheme = 1   ! choose autoconversion scheme
     real    :: c_paut_s      = 0.25 ! stable regime cloud water to rain autoconversion efficiency
-    real    :: c_paut_u      = 0.5  ! unstable regime cloud water to rain autoconversion efficiency
+    real    :: c_paut_u      = 0.75 ! unstable regime cloud water to rain autoconversion efficiency
 
     ! -----------------------------------------------------------------------
     ! collection efficiencies for accretion

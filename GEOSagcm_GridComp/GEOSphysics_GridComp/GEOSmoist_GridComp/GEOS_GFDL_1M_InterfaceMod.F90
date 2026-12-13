@@ -13,7 +13,7 @@ module GEOS_GFDL_1M_InterfaceMod
   use ESMF
   use MAPL
   use GEOS_UtilsMod
-  use GEOS_ConfigMod, only: config_pdfshape, jason_on, lugh_on
+  use GEOS_ConfigMod, only: config_pdfshape, jason_on
   use GEOS_RadarMod
   use GEOSmoist_Process_Library
   use Aer_Actv_Single_Moment
@@ -71,7 +71,7 @@ module GEOS_GFDL_1M_InterfaceMod
 
   logical :: GFDL_MP3
   logical :: USE_PYMOIST_GFDL1M
-  logical :: LUGH_CLD = .false. ! CLD configuration is LUGH (set in Initialize)
+  logical :: LUGH_CLD = .false. ! CLD is not JASON: LUGH cloud settings (set in Initialize)
 
   public :: GFDL_1M_Setup, GFDL_1M_Initialize, GFDL_1M_Run, GFDL_1M_Finalize
 
@@ -283,7 +283,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     CHARACTER(len=ESMF_MAXSTR) :: errmsg
 
     call MAPL_Get(MAPL, LM=LM, RC=STATUS ); VERIFY_(STATUS)
-    LUGH_CLD = lugh_on(MAPL,'CLD',LM)
+    LUGH_CLD = .not. jason_on(MAPL,'CLD',LM)
     if (LUGH_CLD) call set_lugh_process_library()
     call MAPL_Get(MAPL, RUNALARM=ALARM, RC=STATUS );VERIFY_(STATUS)
     call ESMF_AlarmGet(ALARM, RingInterval=TINT, RC=STATUS); VERIFY_(STATUS)

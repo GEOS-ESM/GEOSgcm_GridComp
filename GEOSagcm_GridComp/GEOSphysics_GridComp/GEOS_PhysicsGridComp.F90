@@ -18,7 +18,7 @@ module GEOS_PhysicsGridCompMod
   use ESMF
   use MAPL
   use stoch_module
-  use GEOS_ConfigMod, only: config_of, CFG_KROK
+  use GEOS_ConfigMod, only: config_seq
 
   use GEOS_SurfaceGridCompMod,    only : SurfSetServices      => SetServices
   use GEOS_MoistGridCompMod,      only : MoistSetServices     => SetServices
@@ -187,7 +187,7 @@ contains
 ! ---------------------------------------------------------------------------
     call MAPL_GetResource ( MAPL, SYNCUV, Label="SYNCUV:", DEFAULT= 1.0, _RC)
     call MAPL_GetResource ( MAPL, SYNCTQ, Label="SYNCTQ:", DEFAULT= 1.0, _RC)
-    call MAPL_GetResource ( MAPL, SEQ_PHYS, Label="SEQUENTIAL_PHYSICS:", DEFAULT= 0.0, _RC)
+    SEQ_PHYS = config_seq(MAPL)
 
 !BOS
 
@@ -2418,13 +2418,11 @@ contains
 ! -----------------------------
     call MAPL_GetResource(STATE, SYNCUV,    'SYNCUV:',    DEFAULT= 1.0, _RC)
     call MAPL_GetResource(STATE, SYNCTQ,    'SYNCTQ:',    DEFAULT= 1.0, _RC)
-    call MAPL_GetResource(STATE, SEQ_PHYS,  'SEQUENTIAL_PHYSICS:', DEFAULT= 0.0, _RC)
+    SEQ_PHYS = config_seq(STATE)
     call MAPL_GetResource(STATE, DEBUG_SYNCTQ, Label="DEBUG_SYNCTQ:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DEBUG_PHYINC, Label="DEBUG_PHYINC:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DOPHYSICS, 'DOPHYSICS:', DEFAULT= 1.0, _RC)
-                    HGT_SURFACE = 50.0
-    if (config_of(STATE, 'SFC', LM) /= CFG_KROK) HGT_SURFACE =  0.0
-    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= HGT_SURFACE, RC=STATUS)
+    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= 0.0, RC=STATUS)
     VERIFY_(STATUS)
 
 

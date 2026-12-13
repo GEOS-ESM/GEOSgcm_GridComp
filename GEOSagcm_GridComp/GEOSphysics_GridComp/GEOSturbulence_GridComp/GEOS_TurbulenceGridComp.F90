@@ -15,7 +15,7 @@ module GEOS_TurbulenceGridCompMod
   use ESMF
   use GEOS_Mod
   use MAPL
-  use GEOS_ConfigMod, only: jason_on, lugh_on, config_of, CFG_KROK, config_shoc, config_pdfshape
+  use GEOS_ConfigMod, only: jason_on, lugh_on, config_shoc, config_pdfshape, config_seq
   use LockEntrain
   use shoc
   use edmf_mod, only: run_edmf,mfparams
@@ -2782,7 +2782,7 @@ end if
 
 ! Sequential physics flag (0: legacy, 1: sequential)
 !---------------------------------------------------
-    call MAPL_GetResource(MAPL, SEQ, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
+    SEQ = config_seq(MAPL)
 
 ! Get parameters from generic state.
 !-----------------------------------
@@ -6001,9 +6001,7 @@ end subroutine RUN1_IMPL
                        alloc=associated(KETRB) .or. associated(KETOP), &
                                                               _RC)
 
-                      HGT_SURFACE = 50.0
-      if (config_of(MAPL, 'SFC', LM) /= CFG_KROK) HGT_SURFACE =  0.0
-      call MAPL_GetResource( MAPL, HGT_SURFACE, 'HGT_SURFACE:', default=HGT_SURFACE, _RC)
+      call MAPL_GetResource( MAPL, HGT_SURFACE, 'HGT_SURFACE:', default=0.0, _RC)
 
                       CAP_INTDIS = 1.0 ! Kelvin [per time step done when applied]                 
       if (jason_on(MAPL, 'TRB', LM)) CAP_INTDIS = 0.0
@@ -6645,7 +6643,7 @@ end subroutine RUN1_IMPL
     call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
     Iam = trim(COMP_NAME) // 'Run2'
     call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
-    call MAPL_GetResource(MAPL, SEQUENTIAL_PHYSICS, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
+    SEQUENTIAL_PHYSICS = config_seq(MAPL)
 
     if (SEQUENTIAL_PHYSICS >= 1.) then
        call RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, 2, _RC)
@@ -6686,7 +6684,7 @@ end subroutine RUN1_IMPL
     call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
     Iam = trim(COMP_NAME) // 'Run3'
     call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
-    call MAPL_GetResource(MAPL, SEQUENTIAL_PHYSICS, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
+    SEQUENTIAL_PHYSICS = config_seq(MAPL)
 
     if (SEQUENTIAL_PHYSICS >= 1.) then
        call MAPL_TimerOn(MAPL,"-RUN3")

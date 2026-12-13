@@ -13,7 +13,7 @@ module GEOS_GF_InterfaceMod
   use ESMF
   use MAPL
   use GEOS_UtilsMod
-  use GEOS_ConfigMod, only: jason_on, lugh_on
+  use GEOS_ConfigMod, only: jason_on
   use GEOSmoist_Process_Library
   use GF2020_2M_MicrophysicsMod
   use Aer_Actv_Single_Moment
