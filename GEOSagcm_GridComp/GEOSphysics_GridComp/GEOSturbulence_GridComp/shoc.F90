@@ -587,10 +587,16 @@ contains
 
 ! Local variables
     real    wrk, wrk1, wrk2, wrk3, eisfac
-    integer i, j, k, kk, kl, ku, kb, kc
+    integer i, j, k, kk, kb, kc
     real :: z_target, z_transition_width, kludge_weight, kludge_factor
 
+    ! Reinitialize mixing length and Brunt-Vaisala arrays directly
+    smixt = 1.0
+    brunt = 0.0
+
+! Calculate Brunt-Vaisala frequency (Eq. 10 in BK13, Eq. 4.12 in Pete's dissertation)
     do k=1,nzm
+
       kb = k-1
       kc = k+1
 
@@ -606,75 +612,33 @@ contains
             kc = nzm
             thedz = adzi(i,j,k)
           else
-            thedz = (adzi(i,j,kc)+adzi(i,j,k)) !  = (z(k+1)-z(k-1))
+            thedz = (adzi(i,j,kc)+adzi(i,j,k)) ! = (z(k+1)-z(k-1))
           endif
           betdz = bet(i,j,k) / thedz
 
-!          brunt_dry(i,j,k) = (thv(i,j,kc)-thv(i,j,kb))*betdz
+          ! Compute in-cloud Brunt-Vaisala frequency only when cloud is present
+          if (cld_sgs(i,j,k) > 0.0 .or. (k > 1 .and. cld_sgs(i,j,k-1) > 0.0)) then
 
-! Reinitialize the mixing length related arrays to zero
-          smixt(i,j,k)    = 1.0   ! shoc_mod module variable smixt
-          brunt(i,j,k)    = 0.0
-
-        enddo
-      enddo
-    enddo
-
-!Calculate length scale outside of cloud, Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
-    do k=1,nzm
-
-      kb = k-1
-      kc = k+1
-
-      do j=1,ny
-        do i=1,nx
-
-!  vars module variable bet (=ggr/tv0) ; grid module variable  adzi
-
-          if (k == 1) then
-            kb = 1
-            kc = 2
-            thedz = adzi(i,j,kc)
-          elseif (k == nzm) then
-            kb = nzm-1
-            kc = nzm
-            thedz = adzi(i,j,k)
-            betdze = 0.5*(bet(i,j,k)-bet(i,j,kb)) / adzi(i,j,k)
-          else
-            thedz = (adzi(i,j,kc)+adzi(i,j,k)) !  = (z(k+1)-z(k-1))
-            betdze = 0.5*(bet(i,j,k)-bet(i,j,kb)) / adzi(i,j,k)
-          endif
-          betdz = bet(i,j,k) / thedz
-
-
-! Compute local Brunt-Vaisalla frequency
-
-          wrk = qcl(i,j,k) + qci(i,j,k)
+             wrk = qcl(i,j,k) + qci(i,j,k)
 
 ! ideally we should use fQi or ice_fraction() from MoistGC here
              omn = qcl(i,j,k) / (wrk+1.e-20) ! Ratio of liquid water to total water
 
 ! Latent heat of phase transformation based on relative water phase content
 ! fac_cond = lcond/cp, fac_fus = lfus/cp
-
              lstarn = fac_cond + (1.-omn)*fac_fus
 
-! Saturation mixing ratio over water/ice wrt temp  based on relative water phase content
-!             qsatt =     omn  * qsatw(tabs(i,j,k),prsl(i,j,k))                &
-!                   + (1.-omn) * qsati(tabs(i,j,k),prsl(i,j,k))
+! Saturation mixing ratio over water/ice wrt temp based on relative water phase content
              qsatt =     omn  * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqw)     &
                    + (1.-omn) * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqi,OverIce=.TRUE.)
 
 ! Derivative of saturation mixing ratio over water/ice wrt temp. based on relative water phase content
-!             dqsat =     omn  * dtqsatw(tabs(i,j,k),prsl(i,j,k))             &
-!                   + (1.-omn) * dtqsati(tabs(i,j,k),prsl(i,j,k))
              dqsat =  omn * dtqw + (1.-omn) * dtqi
 
              bbb = (1. + epsv*qsatt-wrk-qpl(i,j,k)-qpi(i,j,k)                &
                  + 1.61*tabs(i,j,k)*dqsat) / (1.+lstarn*dqsat)
 
-! Calculate Brunt-Vaisalla frequency using centered differences in the vertical
-
+! Calculate Brunt-Vaisala frequency using centered differences in the vertical
              brunt(i,j,k) = cld_sgs(i,j,k)*betdz*(bbb*(hl(i,j,kc)-hl(i,j,kb))               &
                           + (bbb*lstarn - (1.+lstarn*dqsat)*tabs(i,j,k))     &
                           * (total_water(i,j,kc)-total_water(i,j,kb))        &
@@ -682,173 +646,170 @@ contains
                           + (bbb*fac_sub  - (1.+fac_sub*dqsat)*tabs(i,j,k))*(qpi(i,j,kc)-qpi(i,j,kb)) )
 
              if (k.gt.1) then
-             bbb = 0.5*(bbb + (1. + epsv*qsatt-wrk-qpl(i,j,k-1)-qpi(i,j,k-1)                &
-                 + 1.61*tabs(i,j,k-1)*dqsat) / (1.+lstarn*dqsat) )
-             brunt_edge(i,j,k) = 0.5*(cld_sgs(i,j,k)+cld_sgs(i,j,k-1))*betdz*(bbb*(hl(i,j,k)-hl(i,j,k-1))               &
-                          + (bbb*lstarn - (1.+lstarn*dqsat)*tabs(i,j,k))     &
-                          * (total_water(i,j,k)-total_water(i,j,k-1))        &
-                          + (bbb*fac_cond - (1.+fac_cond*dqsat)*tabs(i,j,k))*(qpl(i,j,k)-qpl(i,j,k-1))  &
-                          + (bbb*fac_sub  - (1.+fac_sub*dqsat)*tabs(i,j,k))*(qpi(i,j,k)-qpi(i,j,k-1)) )
+                bbb = 0.5*(bbb + (1. + epsv*qsatt-wrk-qpl(i,j,k-1)-qpi(i,j,k-1)                &
+                    + 1.61*tabs(i,j,k-1)*dqsat) / (1.+lstarn*dqsat) )
+                brunt_edge(i,j,k) = 0.5*(cld_sgs(i,j,k)+cld_sgs(i,j,k-1))*betdz*(bbb*(hl(i,j,k)-hl(i,j,k-1))               &
+                             + (bbb*lstarn - (1.+lstarn*dqsat)*tabs(i,j,k))     &
+                             * (total_water(i,j,k)-total_water(i,j,k-1))        &
+                             + (bbb*fac_cond - (1.+fac_cond*dqsat)*tabs(i,j,k))*(qpl(i,j,k)-qpl(i,j,k-1))  &
+                             + (bbb*fac_sub  - (1.+fac_sub*dqsat)*tabs(i,j,k))*(qpi(i,j,k)-qpi(i,j,k-1)) )
              end if
 
-! Find outside-of-cloud Brunt-Vaisalla frequency
-! Only unsaturated air, rain and snow contribute to virt. pot. temp.
-! liquid/ice moist static energy divided by cp?
+          else
+             brunt(i,j,k) = 0.0
+             if (k.gt.1) brunt_edge(i,j,k) = 0.0
+          end if
 
-             bbb = 1. + epsv*qv(i,j,k) - qpl(i,j,k) - qpi(i,j,k)
-             brunt(i,j,k) = brunt(i,j,k) + (1.-cld_sgs(i,j,k))*betdz*( bbb*(hl(i,j,kc)-hl(i,j,kb))                        &
-                          + epsv*tabs(i,j,k)*(total_water(i,j,kc)-total_water(i,j,kb)) &
-                          + (bbb*fac_cond-tabs(i,j,k))*(qpl(i,j,kc)-qpl(i,j,kb))       &
-                          + (bbb*fac_sub -tabs(i,j,k))*(qpi(i,j,kc)-qpi(i,j,kb)) )
+! Find outside-of-cloud Brunt-Vaisala frequency
+! Only unsaturated air, rain and snow contribute to virt. pot. temp.
+          bbb = 1. + epsv*qv(i,j,k) - qpl(i,j,k) - qpi(i,j,k)
+          brunt(i,j,k) = brunt(i,j,k) + (1.-cld_sgs(i,j,k))*betdz*( bbb*(hl(i,j,kc)-hl(i,j,kb))                        &
+                       + epsv*tabs(i,j,k)*(total_water(i,j,kc)-total_water(i,j,kb)) &
+                       + (bbb*fac_cond-tabs(i,j,k))*(qpl(i,j,kc)-qpl(i,j,kb))       &
+                       + (bbb*fac_sub -tabs(i,j,k))*(qpi(i,j,kc)-qpi(i,j,kb)) )
 
 ! Calc outside-of-cloud on edges
-             if (k.gt.1) then
+          if (k.gt.1) then
              bbb = 0.5*(bbb + 1. + epsv*qv(i,j,k-1) - qpl(i,j,k-1) - qpi(i,j,k-1))
              brunt_edge(i,j,k) = brunt_edge(i,j,k) + (1.-0.5*(cld_sgs(i,j,k)+cld_sgs(i,j,k-1)))*betdz*( bbb*(hl(i,j,k)-hl(i,j,k-1))                        &
                           + epsv*tabs(i,j,k)*(total_water(i,j,k)-total_water(i,j,k-1)) &
                           + (bbb*fac_cond-tabs(i,j,k))*(qpl(i,j,k)-qpl(i,j,k-1))       &
                           + (bbb*fac_sub -tabs(i,j,k))*(qpi(i,j,k)-qpi(i,j,k-1)) )
-             end if
+          end if
 
 ! Reduction of mixing length in the stable regions (where B.-V. freq. > 0) is required.
 ! Here we find regions of Brunt-Vaisalla freq. > 0 for later use.
+          if (brunt(i,j,k) < 1e-5 .or. zl(i,j,k).lt.0.75*dryzpbl(i,j)) then
+            brunt2(i,j,k) = bruntmin
+          else
+            brunt2(i,j,k) = brunt(i,j,k)
+          endif
 
-            if (brunt(i,j,k) < 1e-5 .or. zl(i,j,k).lt.0.75*dryzpbl(i,j)) then
-              brunt2(i,j,k) = bruntmin
-            else
-              brunt2(i,j,k) = brunt(i,j,K)
-            endif
-
-          end do
-
-        end do
-      end do
-      brunt_edge(:,:,1) = brunt_edge(:,:,2)
-      brunt_edge(:,:,nz) = brunt_edge(:,:,nzm)
-      brunt2(:,:,1) = brunt2(:,:,2)
-      brunt2(:,:,nzm) = brunt2(:,:,nzm-1)
-
-
-      !=========== Length scale calculations ===========
-      ! Based on Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
-      do k=1,nzm-1
-        do j=1,ny
-          do i=1,nx
-
-             tkes = sqrt(tke(i,j,k))
-
-             !----------------------------------
-             ! calculate parcel mixing length
-             !----------------------------------
-             kk = k
-             wrk = thv(i,j,k)+0.2  ! upward T perturbation
-             do while (kk.lt.nzm .and. wrk .gt. thv(i,j,kk) )
-               kk = kk+1
-             end do
-             kk = kk-1
-
-             if (abs(thv(i,j,kk+1)-thv(i,j,kk)).gt.0.01) then
-                l_par(i,j,k) = zl(i,j,kk) + max(0.,(wrk-thv(i,j,kk))* &
-                               (zl(i,j,kk+1)-zl(i,j,kk)) / (thv(i,j,kk+1)-thv(i,j,kk)))
-             else
-                l_par(i,j,k) = zl(i,j,kk)
-             end if
-              
-             kk = k
-             wrk = thv(i,j,k)-0.2  ! downward T perturbation
-             do while (kk .gt. 1 .and. wrk .lt. thv(i,j,kk))
-               kk = kk-1
-             end do
-             if ( kk.eq.1 .and. wrk.lt.thv(i,j,1) ) kk = kk-1
-             kk = kk+1
-             if (abs(thv(i,j,kk+1)-thv(i,j,kk)).gt.0.01) then
-                l_par(i,j,k) = l_par(i,j,k) - zl(i,j,kk) + max(0.,(thv(i,j,kk)-wrk)* &
-                               (zl(i,j,kk+1)-zl(i,j,kk))/(thv(i,j,kk+1)-thv(i,j,kk)))
-             else
-                l_par(i,j,k) = l_par(i,j,k) - zl(i,j,kk)
-             end if
-             l_par(i,j,k) = max(min(l_par(i,j,k),1500.),25.)  
-
-
-             if ( shocparams%LENOPT .lt. 4 ) then
-
-                 ! Surface length scale, following Olson et al 2026
-                 if (lobukhov(i,j).gt.0.1) then
-                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 / (1.+3.*zl(i,j,k)/lobukhov(i,j))
-                 else if (lobukhov(i,j).lt.-0.1) then
-                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 * (1.-10.*zl(i,j,k)/lobukhov(i,j))**0.2
-                 else
-                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1
-                 end if
-!                 smixt1(i,j,k) = sqrt(400.*tkes*vonk*zl(i,j,k))*shocparams%LENFAC1  ! original SHOC, includes TKE
-
-                 ! Turbulent length scale
-                 smixt2(i,j,k) = sqrt(l_par(i,j,k)*400.*tkes)*shocparams%LENFAC2
-                 if (shocparams%EISFAC2 /= 0.) then
-                    eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC2*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
-                    smixt2(i,j,k) = smixt2(i,j,k)*eisfac
-                 end if
-
-                 ! Stability length scale
-                 ! Smoothly reduce sensitivity to stability within dry CBL or SBL,
-                 ! but retain full sensitivity in free atmosphere. This replaces
-                 ! the original step-function 'kludge' with a continuous tanh 
-                 ! transition to prevent numerical shock at the boundary layer top.
-                 ! Determine the dynamically blended threshold height
-                 z_target = max(500.0, 0.75 * dryzpbl(i,j))
-                 ! Set the vertical window width over which the transition occurs (e.g., 100 meters)
-                 z_transition_width = 100.0 
-                 ! Calculate a smooth weight: 1.0 well below z_target, 0.0 well above
-                 kludge_weight = 0.5 * (1.0 - tanh((zl(i,j,k) - z_target) / z_transition_width))
-                 ! Scale the multiplier smoothly from 4.0 down to 1.0
-                 kludge_factor = 1.0 + 3.0 * kludge_weight
-                 smixt3(i,j,k) = max(0.05,tkes) * kludge_factor * shocparams%LENFAC3 / (sqrt(brunt2(i,j,k)))
-                 if (shocparams%EISFAC3 /= 0.) then
-                    eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC3*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
-                    smixt3(i,j,k) = smixt3(i,j,k)*eisfac
-                 end if
-
-                 ! Limit component length scales to less than maximum
-                 smixt1(i,j,k) = min(max_eddy_length_scale,smixt1(i,j,k))
-                 smixt2(i,j,k) = min(max_eddy_length_scale,smixt2(i,j,k))
-                 smixt3(i,j,k) = min(max_eddy_length_scale,smixt3(i,j,k))
-                    
-                 !=== Combine component length scales ===
-                 if (shocparams%LENOPT .eq. 1) then  ! JPL blending approach (w/SHOC length scales)
-                      wrk1 = SQRT(3./(1./smixt2(i,j,k)**2+1./smixt3(i,j,k)**2))
-                      if (zl(i,j,k).lt.300.) then
-                         smixt(i,j,k) = wrk1 + (smixt1(i,j,k)-wrk1)*exp(-(zl(i,j,k)/100.))
-                      else
-                         smixt(i,j,k) = wrk1
-                      end if
-                 else if (shocparams%LENOPT .eq. 2) then  ! Harmonic mean
-                    smixt(i,j,k) = 3./(1./smixt1(i,j,k)+1./smixt2(i,j,k)+1./smixt3(i,j,k))
-                 else if (shocparams%LENOPT .eq. 3) then  ! SHOC classic approach
-                    smixt(i,j,k) = SQRT(3./(1./smixt1(i,j,k)**2+1./smixt2(i,j,k)**2+1./smixt3(i,j,k)**2))
-                 end if
-           else if (shocparams%LENOPT .eq. 4) then  ! JPL Length scale (Suselj et al 2012)
-              wrk2 = 1.0/(400.*tkes)
-              wrk3 = sqrt(brunt2(i,j,k))/(0.7*tkes)
-              wrk1 = 1.0/(wrk2+wrk3)
-              smixt(i,j,k) = 3.3*shocparams%LENFAC1*(wrk1 + (vonk*zl(i,j,k)-wrk1)*exp(-zl(i,j,k)/(0.1*dryzpbl(i,j))))
-              smixt1(i,j,k) = 3.3*shocparams%LENFAC1/wrk2
-              smixt2(i,j,k) = 3.3*shocparams%LENFAC1/wrk3
-              smixt3(i,j,k) = 3.3*shocparams%LENFAC1*vonk*zl(i,j,k)
-           end if
-
-           ! Enforce minimum and maximum length scales, and reduce final
-           ! length scale exponentially with height above the dry CBL.
-           smixt(i,j,k) = max(min_eddy_length_scale,smixt(i,j,k))
-           if (zl(i,j,k).gt.dryzpbl(i,j)) smixt(i,j,k) = smixt(i,j,k)*(0.025+0.975*exp(-(zl(i,j,k)-dryzpbl(i,j))/3000.))
         end do
       end do
     end do
-    smixt(:,:,nzm) = smixt(:,:,nzm-1)
+
+    brunt_edge(:,:,1) = brunt_edge(:,:,2)
+    brunt_edge(:,:,nz) = brunt_edge(:,:,nzm)
+    brunt2(:,:,1) = brunt2(:,:,2)
+    brunt2(:,:,nzm) = brunt2(:,:,nzm-1)
+
+    !=========== Length scale calculations ===========
+    ! Based on Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
+    do k=1,nzm-1
+      do j=1,ny
+        do i=1,nx
+
+           tkes = sqrt(tke(i,j,k))
+
+           !----------------------------------
+           ! calculate parcel mixing length
+           !----------------------------------
+           kk = k
+           wrk = thv(i,j,k)+0.2  ! upward T perturbation
+           do while (kk.lt.nzm .and. wrk .gt. thv(i,j,kk) )
+             kk = kk+1
+           end do
+           kk = kk-1
+
+           if (abs(thv(i,j,kk+1)-thv(i,j,kk)).gt.0.01) then
+              l_par(i,j,k) = zl(i,j,kk) + max(0.,(wrk-thv(i,j,kk))* &
+                             (zl(i,j,kk+1)-zl(i,j,kk)) / (thv(i,j,kk+1)-thv(i,j,kk)))
+           else
+              l_par(i,j,k) = zl(i,j,kk)
+           end if
+
+           kk = k
+           wrk = thv(i,j,k)-0.2  ! downward T perturbation
+           do while (kk .gt. 1 .and. wrk .lt. thv(i,j,kk))
+             kk = kk-1
+           end do
+           if ( kk.eq.1 .and. wrk.lt.thv(i,j,1) ) kk = kk-1
+           kk = kk+1
+           if (abs(thv(i,j,kk+1)-thv(i,j,kk)).gt.0.01) then
+              l_par(i,j,k) = l_par(i,j,k) - zl(i,j,kk) + max(0.,(thv(i,j,kk)-wrk)* &
+                             (zl(i,j,kk+1)-zl(i,j,kk))/(thv(i,j,kk+1)-thv(i,j,kk)))
+           else
+              l_par(i,j,k) = l_par(i,j,k) - zl(i,j,kk)
+           end if
+           l_par(i,j,k) = max(min(l_par(i,j,k),1500.),25.)
+
+           if ( shocparams%LENOPT .lt. 4 ) then
+
+               ! Surface length scale, following Olson et al 2026
+               if (lobukhov(i,j).gt.0.1) then
+                  smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 / (1.+3.*zl(i,j,k)/lobukhov(i,j))
+               else if (lobukhov(i,j).lt.-0.1) then
+                  smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 * (1.-10.*zl(i,j,k)/lobukhov(i,j))**0.2
+               else
+                  smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1
+               end if
+
+               ! Turbulent length scale
+               smixt2(i,j,k) = sqrt(l_par(i,j,k)*400.*tkes)*shocparams%LENFAC2
+               if (shocparams%EISFAC2 /= 0.) then
+                  eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC2*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
+                  smixt2(i,j,k) = smixt2(i,j,k)*eisfac
+               end if
+
+               ! Stability length scale
+               ! Smoothly reduce sensitivity to stability within dry CBL or SBL,
+               ! but retain full sensitivity in free atmosphere.
+               z_target = max(500.0, 0.75 * dryzpbl(i,j))
+               z_transition_width = 100.0
+               kludge_weight = 0.5 * (1.0 - tanh((zl(i,j,k) - z_target) / z_transition_width))
+               kludge_factor = 1.0 + 3.0 * kludge_weight
+               smixt3(i,j,k) = max(0.05,tkes) * kludge_factor * shocparams%LENFAC3 / (sqrt(brunt2(i,j,k)))
+               if (shocparams%EISFAC3 /= 0.) then
+                  eisfac = 1.+(1.-FRLAND(i,j))*shocparams%EISFAC3*0.5*(1.+tanh(0.5*(eis(i,j)-6.)))
+                  smixt3(i,j,k) = smixt3(i,j,k)*eisfac
+               end if
+
+               ! Limit component length scales to less than maximum
+               smixt1(i,j,k) = min(max_eddy_length_scale,smixt1(i,j,k))
+               smixt2(i,j,k) = min(max_eddy_length_scale,smixt2(i,j,k))
+               smixt3(i,j,k) = min(max_eddy_length_scale,smixt3(i,j,k))
+
+               !=== Combine component length scales ===
+               if (shocparams%LENOPT .eq. 1) then  ! JPL blending approach (w/SHOC length scales)
+                    wrk1 = SQRT(3./(1./smixt2(i,j,k)**2+1./smixt3(i,j,k)**2))
+                    if (zl(i,j,k).lt.300.) then
+                       smixt(i,j,k) = wrk1 + (smixt1(i,j,k)-wrk1)*exp(-(zl(i,j,k)/100.))
+                    else
+                       smixt(i,j,k) = wrk1
+                    end if
+               else if (shocparams%LENOPT .eq. 2) then  ! Harmonic mean
+                  smixt(i,j,k) = 3./(1./smixt1(i,j,k)+1./smixt2(i,j,k)+1./smixt3(i,j,k))
+               else if (shocparams%LENOPT .eq. 3) then  ! SHOC classic approach
+                  smixt(i,j,k) = SQRT(3./(1./smixt1(i,j,k)**2+1./smixt2(i,j,k)**2+1./smixt3(i,j,k)**2))
+               end if
+         else if (shocparams%LENOPT .eq. 4) then  ! JPL Length scale (Suselj et al 2012)
+            wrk2 = 1.0/(400.*tkes)
+            wrk3 = sqrt(brunt2(i,j,k))/(0.7*tkes)
+            wrk1 = 1.0/(wrk2+wrk3)
+            smixt(i,j,k) = 3.3*shocparams%LENFAC1*(wrk1 + (vonk*zl(i,j,k)-wrk1)*exp(-zl(i,j,k)/(0.1*dryzpbl(i,j))))
+            smixt1(i,j,k) = 3.3*shocparams%LENFAC1/wrk2
+            smixt2(i,j,k) = 3.3*shocparams%LENFAC1/wrk3
+            smixt3(i,j,k) = 3.3*shocparams%LENFAC1*vonk*zl(i,j,k)
+         end if
+
+         ! Enforce minimum and maximum length scales, and reduce final
+         ! length scale exponentially with height above the dry CBL.
+         smixt(i,j,k) = max(min_eddy_length_scale,smixt(i,j,k))
+         if (zl(i,j,k).gt.dryzpbl(i,j)) then
+           smixt(i,j,k) = smixt(i,j,k)*(0.025+0.975*exp(-(zl(i,j,k)-dryzpbl(i,j))/3000.))
+        end if
+
+        end do
+      end do
+    end do
+
+    smixt(:,:,nzm)  = smixt(:,:,nzm-1)
     smixt1(:,:,nzm) = smixt1(:,:,nzm-1)
     smixt2(:,:,nzm) = smixt2(:,:,nzm-1)
     smixt3(:,:,nzm) = smixt3(:,:,nzm-1)
 
-  end subroutine eddy_length
+ end subroutine eddy_length
 
  end subroutine run_shoc
 

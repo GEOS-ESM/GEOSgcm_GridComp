@@ -49,7 +49,6 @@ type EDMFPARAMS_TYPE
     integer :: CONDHEAT     ! 1: explicit heating / phase change of the condensation in the updrafts
     integer :: NEWTON       ! 1: Newton-Raphson saturation adjustment
     integer :: ENTSPREAD    ! 1: entrainment spread 0.7-1.3 (ENTRAIN=1)
-    integer :: ENTHI        ! 1: entrainment increased above 2 km in both entrainment branches
     integer :: RNG          ! 1: thread safe random numbers
 endtype EDMFPARAMS_TYPE
 type (EDMFPARAMS_TYPE) :: MFPARAMS
@@ -308,8 +307,9 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       espr_b = 0.7
    end if
 
-   DO IH=ITS,ITE ! loop over the horizontal dimensions
-    DO JH=JTS,JTE
+   ! OPTIMIZATION: Swap JH and IH loop order for unit-stride memory access
+   DO JH=JTS,JTE
+    DO IH=ITS,ITE
 
       wthl=wthl2(IH,JH)/mapl_cp
       wqt=wqt2(IH,JH)
@@ -351,13 +351,17 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       ql_src = 0.
       qi_src = 0.
 
-      ! Estimate scale height for entrainment calculation
-      pmid = 0.5*(pw3(IH,JH,kts-1:kte-1)+pw3(IH,JH,kts:kte))
-      call calc_mf_depth(kts,kte,t3(IH,JH,:),zlo3(IH,JH,:)-zw3(IH,JH,kte),qv3(IH,JH,:),pmid,ztop,wthv,wqt)
-      if (associated(mfdepth)) mfdepth(IH,JH) = ztop
+      ! Estimate scale height only when needed (ET==2 or mfdepth diagnostic requested)
+      if (mfparams%ET == 2 .or. associated(mfdepth)) then
+         pmid = 0.5*(pw3(IH,JH,kts-1:kte-1)+pw3(IH,JH,kts:kte))
+         call calc_mf_depth(kts,kte,t3(IH,JH,:),zlo3(IH,JH,:)-zw3(IH,JH,kte),qv3(IH,JH,:),pmid,ztop,wthv,wqt)
+         if (associated(mfdepth)) mfdepth(IH,JH) = ztop
+      else
+         ztop = mfparams%zmax
+      end if
       if (mfparams%ET == 2 ) then
          L0 = max(min(ztop,mfparams%zmax),mfparams%zmin) / mfparams%L0fac
-      else ! if mfparams%ET not 2
+      else
          L0 = mfparams%L0
       end if
 
@@ -401,7 +405,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       qii(kte)    = qi(kte)
       ui(kts-1)   = u(kts)
       vi(kts-1)   = v(kts)
-      thli(kts-1) = thl(kts)  ! approximate
+      thli(kts-1) = thl(kts)
       qvi(kts-1)  = qv(kts)
       qli(kts-1)  = ql(kts)
       qii(kts-1)  = qi(kts)
@@ -419,22 +423,18 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       !
       ! compute entrainment coefficient
       !
-
-      ! get dz/L0
       do i=1,Nup2
         do k=kts,kte
           ENTf(k,i)=((ZW(k)-ZW(k-1))/L0)
         enddo
       enddo
 
-      ! get Poisson P(dz/L0)
       THE_SEED(1) = 1000000 * ( 100*thl(kts) - INT(100*thl(kts)))
       THE_SEED(2) = 1000000 * ( 100*thl(kts+1) - INT(100*thl(kts+1)))
       if(THE_SEED(1) == 0) THE_SEED(1) =  5
       if(THE_SEED(2) == 0) THE_SEED(2) = -5
 
       if (L0 .gt. 0. ) then
-        ! entrainent: Ent=Ent0/dz*P(dz/L0)
         if (MFPARAMS%ENTRAIN==0 .or. MFPARAMS%ENTRAIN==4) then
           if (MFPARAMS%RNG == 1) then
             call Poisson_ts(kts,kte,1,Nup2,ENTf,ENTi,the_seed)
@@ -445,12 +445,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
             do k=kts,kte
                ENT(k,i) = (1.-MFPARAMS%STOCHFRAC) * MFPARAMS%Ent0/L0 &
                         + MFPARAMS%STOCHFRAC * real(ENTi(k,i))*MFPARAMS%Ent0/(ZW(k)-ZW(k-1))
-               ! Increase ent above mfparams%zmax to limit deepest plumes
-               if (MFPARAMS%ENTHI == 1) then
-                  ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2000.)/500.)
-               else if (ZW(k).gt.mfparams%zmax) then
-                  ENT(k,i) = ENT(k,i)*(1.+(ZW(k)-mfparams%zmax)/mfparams%zmin)
-               end if
+               ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-mfparams%zmax)/mfparams%zmin)
             enddo
           enddo
         else if (MFPARAMS%ENTRAIN==1 ) then
@@ -459,16 +454,15 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
           else
             call Poisson(1,Nup2,kts,kte,ENTf,ENTi,the_seed)
           end if
-          do i=1,Nup2   ! Vary entrainment across updrafts, 0.75-1.25x
+          do i=1,Nup2
             do k=kts,kte
               ENT(k,i) = ((FLOAT(Nup2-i)*espr_a/FLOAT(Nup2))+espr_b)*( (1.-MFPARAMS%STOCHFRAC) * MFPARAMS%Ent0/L0 &
-                      + MFPARAMS%STOCHFRAC * real(ENTi(k,i))*MFPARAMS%Ent0/(ZW(k)-ZW(k-1)) ) !&
-              if (MFPARAMS%ENTHI == 1) ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-2000.)/500.)
+                      + MFPARAMS%STOCHFRAC * real(ENTi(k,i))*MFPARAMS%Ent0/(ZW(k)-ZW(k-1)) )
+              ENT(k,i) = ENT(k,i)*(1.+MAX(0.,ZW(k)-mfparams%zmax)/mfparams%zmin)
             enddo
           enddo
         end if
-
-      else ! if L0 <= 0
+      else
         ENT=0.
       end if
 
@@ -479,7 +473,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       !
       ! surface conditions
       !
-      wstar=max(wstarmin,(mapl_grav*wthv*pblh/300.)**(1./3.))  ! convective velocity scale
+      wstar=max(wstarmin,(mapl_grav*wthv*pblh/300.)**(1./3.))
       qstar=max(0.,wqt)/wstar
       thstar=max(0.,wthl)/wstar
 
@@ -490,14 +484,12 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       wmin=sigmaW*MFPARAMS%pwmin
       wmax=sigmaW*MFPARAMS%pwmax
 
-      ! Identify inversions below mfparams%zinv, calculate stability in overlying 1km to define
-      ! a dynamic pressure deceleration factor in the updraft w equation below.
       wcfac = 0.
       tmp = 0.
       k = kts+1
       do while (zlo(k).lt.mfparams%zinv)
          if ( t3(IH,JH,kte-k).gt.t3(IH,JH,kte-k+1) ) then
-            tmp = thv(k)   ! THV at inversion
+            tmp = thv(k)
             exit
          end if
          k = k+1
@@ -510,26 +502,27 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
          wcfac(1:k) = min(10.,max(0.,thv(ktmp)-thv(k)-MFPARAMS%WCTHRESH))*exp(-(zlo(k)-zlo(1:k))/200. )
       end if
 
-      ! define surface conditions
-      DO I=1,NUP2
+      ! OPTIMIZATION: Hoist plume-invariant math outside NUP2 loop
+      tmp = 1.0 / (sqrt(2.)*sigmaW)
+      if (MFPARAMS%UPABUOYDEP/=0) then
+         tmp2 = 0.5 + 0.5*TANH((wthv-0.02)/0.09)
+      else
+         tmp2 = 1.0
+      end if
 
+      DO I=1,NUP2
         wlv=wmin+(wmax-wmin)/(real(NUP2))*(real(i)-1.)
         wtv=wmin+(wmax-wmin)/(real(NUP2))*real(i)
 
         UPW(kts-1,I)=min(0.5*(wlv+wtv), 5.)
-        if (MFPARAMS%UPABUOYDEP/=0) then
-           UPA(kts-1,I)=(0.5+0.5*TANH((wthv-0.02)/0.09))*(0.5*ERF(wtv/(sqrt(2.)*sigmaW))-0.5*ERF(wlv/(sqrt(2.)*sigmaW)))
-        else
-           UPA(kts-1,I)=(0.5*ERF(wtv/(sqrt(2.)*sigmaW))-0.5*ERF(wlv/(sqrt(2.)*sigmaW)))
-        end if
+        UPA(kts-1,I)=tmp2*(0.5*ERF(wtv*tmp)-0.5*ERF(wlv*tmp))
 
         UPU(kts-1,I)=U(kts)
         UPV(kts-1,I)=V(kts)
 
         UPQT(kts-1,I)=QT(kts)+0.32*UPW(kts-1,I)*sigmaQT/sigmaW
         UPTHV(kts-1,I)=THV(kts)+0.58*UPW(kts-1,I)*sigmaTH/sigmaW
-
-      ENDDO ! NUP
+      ENDDO
 
       !
       ! If needed, rescale UPW to ensure that the mass-flux does not exceed layer mass
@@ -942,8 +935,8 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
      end if  !  IF ( mfdepth>100m)
     END IF   !  IF ( wthv > 0.0 )
 
-    ENDDO ! JH loop over horizontal area
-  ENDDO ! IH
+    ENDDO ! IH loop over horizontal area
+  ENDDO ! JH
 
   ! Calculate explicit part of state update for trisolver
   ! Note vertical index is flipped, as in TurbGridComp.
@@ -1073,129 +1066,136 @@ end subroutine calc_mf_depth
 
 
 subroutine condensation_edmf(QT,THL,P,THV,QC,wf,ice_ramp)
-!
-! zero or one condensation for edmf: calculates THV and QC
-!
-use GEOS_UtilsMod, only : GEOS_Qsat
+  use GEOS_UtilsMod, only : GEOS_Qsat
 
-real,intent(in) :: QT,THL,P
-real,intent(in) :: ice_ramp
-real,intent(out):: THV,QC,wf
+  real,intent(in) :: QT,THL,P
+  real,intent(in) :: ice_ramp
+  real,intent(out):: THV,QC,wf
 
+  integer :: niter,i
+  real :: diff,exn,t,qs,qcold
+  real :: Rv, L, dQS_dT, dT_dQC, f_prime, QC_new
 
-integer :: niter,i
-real :: diff,exn,t,qs,qcold
-real :: Rv, L, dQS_dT, dT_dQC, f_prime, QC_new
+  EXN=(P/mapl_p00)**mapl_kappa
+  QC=0.
+  T=EXN*THL
 
-! max number of iterations
-niter=20
-! minimum difference
-diff=2.e-5
+  if (newton_on) then
+    Rv = mapl_kappa * mapl_cp * (1.0 + mapl_vireps)
+    niter=5
+    diff=1.e-5
+    do i=1,NITER
+      wf = water_f(T, ice_ramp)
+      L  = wf*mapl_alhl + (1.-wf)*mapl_alhs
+      T  = EXN*THL + L/mapl_cp*QC
+      wf = water_f(T, ice_ramp)
+      L  = wf*mapl_alhl + (1.-wf)*mapl_alhs
+      QS = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
 
-EXN=(P/mapl_p00)**mapl_kappa
-QC=0.
+      dQS_dT  = QS * L / (Rv * max(T*T, 1.0))
+      dT_dQC  = L / mapl_cp
+      f_prime = 1.0 + dQS_dT * dT_dQC
 
-if (newton_on) then
-  ! Newton-Raphson solver (mapl_vireps = Rv/Rd - 1, mapl_kappa = Rd/Cp)
-  Rv = mapl_kappa * mapl_cp * (1.0 + mapl_vireps)
-  niter=5
-  diff=1.e-5
-  do i=1,NITER
-    L = get_alhl(EXN*THL, ice_ramp)
-    T = EXN*THL + L/mapl_cp*QC
-    L = get_alhl(T, ice_ramp)
-    QS = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
-    dQS_dT = QS * L / (Rv * max(T*T, 1.0))
-    dT_dQC = L / mapl_cp
-    f_prime = 1.0 + dQS_dT * dT_dQC
-    QCOLD=QC
-    QC_new = QC - (QC - (QT - QS)) / f_prime
-    QC = max(0.0, QC_new)
-    if (abs(QC-QCOLD)<Diff) exit
-  enddo
-else
-T=EXN*THL
+      QCOLD  = QC
+      QC_new = QC - (QC - (QT - QS)) / f_prime
+      QC     = max(0.0, QC_new)
+      if (abs(QC-QCOLD)<Diff) exit
+    enddo
+    ! Single consistent update from converged QC (do not overwrite QC)
+    wf  = water_f(T, ice_ramp)
+    L   = wf*mapl_alhl + (1.-wf)*mapl_alhs
+    T   = EXN*THL + L/mapl_cp*QC
+    wf  = water_f(T, ice_ramp)
+    L   = wf*mapl_alhl + (1.-wf)*mapl_alhs
+  else
+    niter=20
+    diff=2.e-5
+    do i=1,NITER
+      wf = water_f(T, ice_ramp)
+      L  = wf*mapl_alhl + (1.-wf)*mapl_alhs
+      T  = EXN*THL + L/mapl_cp*QC
+      QS = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
+      QCOLD = QC
+      QC = max(0.5*QC+0.5*(QT-QS),0.)
+      if (abs(QC-QCOLD)<Diff) exit
+    enddo
+    wf  = water_f(T, ice_ramp)
+    L   = wf*mapl_alhl + (1.-wf)*mapl_alhs
+    T   = EXN*THL + L/mapl_cp*QC
+    QS  = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
+    QC  = max(QT-QS,0.)
+    wf  = water_f(T, ice_ramp)
+    L   = wf*mapl_alhl + (1.-wf)*mapl_alhs
+  end if
 
-do i=1,NITER
-  T=EXN*THL+get_alhl(T,ice_ramp)/mapl_cp*QC
-! qsat, p is in pascal
-  QS=geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
-  QCOLD=QC
-  QC=max(0.5*QC+0.5*(QT-QS),0.)
-if (abs(QC-QCOLD)<Diff) exit
-enddo
-end if
-
-T=EXN*THL+get_alhl(T,ice_ramp)/mapl_cp*QC
-QS=geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
-QC=max(QT-QS,0.)
-THV=(THL+get_alhl(T,ice_ramp)/mapl_cp*QC/EXN)*(1.+MAPL_VIREPS*(QT-QC)-QC)
-wf=water_f(T,ice_ramp)
+  THV=(THL+L/mapl_cp*QC/EXN)*(1.+MAPL_VIREPS*(QT-QC)-QC)
 
 end subroutine condensation_edmf
 
 
 subroutine condensation_edmfA(THV,QT,P,THL,QL,QI,ice_ramp)
-!
-! zero or one condensation for edmf: calculates QL,QI from THV and QT
-!
+  use GEOS_UtilsMod, only : GEOS_Qsat
 
-use GEOS_UtilsMod, only : GEOS_Qsat
+  real,intent(in) :: THV,QT,P
+  real,intent(in) :: ice_ramp
+  real,intent(out):: THL,QL,QI
 
-real,intent(in) :: THV,QT,P
-real,intent(in) :: ice_ramp
-real,intent(out):: THL,QL,QI
+  integer :: niter,i
+  real :: diff,exn,t,qs,qcold,wf,qc
+  real :: Rv, L, dQS_dT, dT_dQC, f_prime, QC_new, Denom
 
+  EXN=(P/mapl_p00)**mapl_kappa
+  QC=0.
 
-integer :: niter,i
-real :: diff,exn,t,qs,qcold,wf,qc
-real :: Rv, L, dQS_dT, dT_dQC, f_prime, QC_new, Denom
+  if (newton_on) then
+    Rv = mapl_kappa * mapl_cp * (1.0 + mapl_vireps)
+    niter=5
+    diff=1.e-5
+    do i=1,NITER
+       Denom = 1.0 + MAPL_VIREPS*(QT-QC) - QC
+       T = EXN*THV/Denom
+       QS = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
+       wf = water_f(T,ice_ramp)
+       L  = wf*mapl_alhl + (1.-wf)*mapl_alhs
+       dQS_dT = QS * L / (Rv * max(T*T, 1.0))
+       dT_dQC = T * (1.0 + MAPL_VIREPS) / Denom
+       f_prime = 1.0 + dQS_dT * dT_dQC
+       QCOLD=QC
+       QC_new = QC - (QC - (QT - QS)) / f_prime
+       QC = max(0.0, QC_new)
+       if (abs(QC-QCOLD)<Diff) exit
+    enddo
+    ! Single consistent update with final QC
+    T = EXN*THV/(1.0 + MAPL_VIREPS*(QT-QC) - QC)
+  else
+    niter=20
+    diff=2.e-5
+    do i=1,NITER
+       T=EXN*THV/(1.+MAPL_VIREPS*(QT-QC)-QC)
+       QS=geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
+       QCOLD=QC
+       QC=max(0.5*QC+0.5*(QT-QS),0.)
+       if (abs(QC-QCOLD)<Diff) exit
+    enddo
+    T=EXN*THV/(1.+MAPL_VIREPS*(QT-QC)-QC)
+  end if
 
-! max number of iterations
-niter=20
-! minimum difference
-diff=2.e-5
-
-EXN=(P/mapl_p00)**mapl_kappa
-QC=0.
-
-!T=EXN*THL
-
-if (newton_on) then
-  Rv = mapl_kappa * mapl_cp * (1.0 + mapl_vireps)
-  niter=5
-  diff=1.e-5
-  do i=1,NITER
-     Denom = 1.0 + MAPL_VIREPS*(QT-QC) - QC
-     T = EXN*THV/Denom
-     QS = geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
-     L = get_alhl(T,ice_ramp)
-     dQS_dT = QS * L / (Rv * max(T*T, 1.0))
-     dT_dQC = T * (1.0 + MAPL_VIREPS) / Denom
-     f_prime = 1.0 + dQS_dT * dT_dQC
-     QCOLD=QC
-     QC_new = QC - (QC - (QT - QS)) / f_prime
-     QC = max(0.0, QC_new)
-     if (abs(QC-QCOLD)<Diff) exit
-  enddo
-else
-do i=1,NITER
-   T=EXN*THV/(1.+MAPL_VIREPS*(QT-QC)-QC)
-!   T=EXN*THV/(1.+mapl_epsilon*(QT-QC)-QC)
-   QS=geos_qsat(T,P,pascals=.true.,ramp=ice_ramp)
-   QCOLD=QC
-   QC=max(0.5*QC+0.5*(QT-QS),0.)
-if (abs(QC-QCOLD)<Diff) exit
-enddo
-end if
-
- THL=(T-QC*get_alhl(T,ice_ramp)/mapl_cp)/EXN
- wf=water_f(T,ice_ramp)
- QL=QC*wf
- QI=QC*(1.-wf)
+  wf  = water_f(T,ice_ramp)
+  L   = wf*mapl_alhl + (1.-wf)*mapl_alhs
+  THL = (T-QC*L/mapl_cp)/EXN
+  QL  = QC*wf
+  QI  = QC*(1.-wf)
 
 end subroutine condensation_edmfA
 
+! OPTIMIZATION: Branchless water fraction calculation
+function water_f(T,iceramp)
+  real :: T, iceramp, water_f, Tw, Tmin, Tmax
+  Tmax = 0.
+  Tmin = -abs(iceramp)
+  Tw = T - mapl_celsius_to_kelvin
+  water_f = MIN(MAX((Tw - Tmin) / (Tmax - Tmin), 0.0), 1.0)
+end function water_f
 
 function  get_alhl3(T,IM,JM,LM,iceramp)
 
@@ -1219,30 +1219,6 @@ function get_alhl(T,iceramp)
     wf=water_f(T,iceramp)
     get_alhl=wf*mapl_alhl+(1.-wf)*mapl_alhs
 end function get_alhl
-
-
-function water_f(T,iceramp)
-!
-! computes water fraction
-!
-real ::T,iceramp,water_f,Tw
-real :: Tmax,Tmin
-
-  Tmax=0.
-  Tmin=Tmax-abs(iceramp)
-  Tw=T-mapl_celsius_to_kelvin
-
-! water fraction
-  IF (Tw>Tmax) THEN
-    water_f=1.
-  ELSE IF (Tw<Tmin) THEN
-    water_f=0.
-  ELSE
-    water_f=(Tw-Tmin)/(Tmax-Tmin);
-  END IF
-
-end function water_f
-
 
 subroutine Poisson(istart,iend,jstart,jend,mu,POI,seed)
 
