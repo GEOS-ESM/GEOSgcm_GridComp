@@ -468,7 +468,8 @@ module gfdl_mp_mod
     real :: pgaut_qs_crt = 0.6e-3 ! snow to graupel autoconversion threshold (0.6e-3 in Purdue Lin scheme) (kg/m^3)
  
     integer :: c_paut_scheme = 1   ! choose autoconversion scheme
-    real    :: c_paut        = 0.5 ! cloud water to rain autoconversion efficiency
+    real    :: c_paut_s      = 0.25 ! stable regime cloud water to rain autoconversion efficiency
+    real    :: c_paut_u      = 0.5  ! unstable regime cloud water to rain autoconversion efficiency
 
     ! -----------------------------------------------------------------------
     ! collection efficiencies for accretion
@@ -580,6 +581,9 @@ module gfdl_mp_mod
     real :: cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type
     real :: fac_ev_inst, fac_ev_cond, fac_ev_subl ! resolution dependent scaling of cloud evaporation / sublimation (1 = off)
     !$OMP THREADPRIVATE(cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type, fac_ev_inst, fac_ev_cond, fac_ev_subl)
+    ! per-level cloud liquid process sums over one call (kg/kg): 1 autoconversion, 2 accretion by rain, 3 instant evaporation, 4 evaporation, 5 condensation
+    real :: dg_proc (0:300, 5)
+    !$OMP THREADPRIVATE(dg_proc)
 
     real (kind = r8) :: lv00, li00, li20, cpaut0, ql_exponent, ccn_exponent 
     real (kind = r8) :: d1_vap, d1_ice, c1_vap, c1_liq, c1_ice
@@ -608,7 +612,7 @@ module gfdl_mp_mod
         vr_min, vs_min, vg_min, vh_min, ql_mlt, qa_tend, do_cf, cfflag, fix_negative, vw_max, vi_max, vs_max, &
         vh_max, vg_max, vr_max, qs_mlt, ql0_max, psaut_qi_crt_max, psaut_qi_crt, pwbf_qi_crt, pgaut_qs_crt, ifflag, &
         rh_inc, rh_inr, const_vw, const_vi, const_vs, const_vg, const_vr, rthreshu, rthreshs, &
-        ccn_l, ccn_o, igflag, c_paut_scheme, c_paut, tau_imlt, tau_v2l, tau_l2v, tau_i2s, &
+        ccn_l, ccn_o, igflag, c_paut_scheme, c_paut_s, c_paut_u, tau_imlt, tau_v2l, tau_l2v, tau_i2s, &
         tau_l2r, qi_lim, do_hail, inflag, c_psacw, c_psaci, c_pracs, &
         c_psacr, c_pgacr, c_pgacs, c_pgacw, c_pgaci, c_phacw, c_phaci, z_slope_liq, z_slope_ice, &
         prog_ccn, c_pracw, c_praci, rad_snow, rad_graupel, rad_rain, cld_min, &
@@ -752,7 +756,8 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
         water, rain, ice, snow, graupel, hydrostatic, is, ie, ks, ke, ktop, &
         qa_dt, &
         revap, rsubl, &
-        prefluxw, prefluxr, prefluxi, prefluxs, prefluxg)
+        prefluxw, prefluxr, prefluxi, prefluxs, prefluxg, &
+        dg1, dg2, dg3, dg4, dg5)
 
     implicit none
 
@@ -778,6 +783,7 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
     real, intent (out), dimension (is:ie, ks:ke) :: qa_dt
     real, intent (out), dimension (is:ie, ks:ke) :: revap, rsubl
     real, intent (out), dimension (is:ie, ks:ke) :: prefluxw, prefluxr, prefluxi, prefluxs, prefluxg
+    real, intent (out), dimension (is:ie, ks:ke) :: dg1, dg2, dg3, dg4, dg5
 
     real, intent (out), dimension (is:ie) :: water, rain, ice, snow, graupel
 
@@ -827,6 +833,12 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
     prefluxs = 0.0
     prefluxg = 0.0
 
+    dg1 = 0.0
+    dg2 = 0.0
+    dg3 = 0.0
+    dg4 = 0.0
+    dg5 = 0.0
+
     mppcw = 0.0
     mppew = 0.0
     mppe1 = 0.0
@@ -875,7 +887,7 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
         mppds, mppdg, mppsi, mpps1, mppss, mppsg, mppfw, mppfr, mppmi, mppms, &
         mppmg, mppm1, mppm2, mppm3, mppar, mppas, mppag, mpprs, mpprg, mppxr, &
         mppxs, mppxg, last_step, do_inline_mp, .false., .true., &
-        use_cond, moist_kappa)
+        use_cond, moist_kappa, dg1, dg2, dg3, dg4, dg5)
 
 end subroutine gfdl_mp_driver
 
@@ -938,7 +950,7 @@ subroutine setup_mp
         ql_exponent  = 7.0 / 3.0
         ccn_exponent = -1.0 / 3.0
         aone   = (2.0 / 9.0) * ((3.0 / 4.0) ** (4.0 / 3.0)) / (pi ** (1.0 / 3.0))
-        cpaut0 = c_paut * aone * grav / visd
+        cpaut0 = aone * grav / visd
     case (2)
         ! Khairoutdinov and Kogan (2000) Formulation
         ! DOI: 10.1175/1520-0493(2000)128<0229:ANCPPI>2.0.CO;2
@@ -947,7 +959,7 @@ subroutine setup_mp
         ! Empirical KK2000 pre-factor in SI units. 
         ! NOTE: If your ccn input is in #/cm3, multiply this constant by 1.0e6**(-1.79) 
         ! inside your localized c_praut evaluation if necessary.
-        cpaut0 = c_paut * 1350.0
+        cpaut0 = 1350.0
     case default
         stop 'c_paut_scheme invalid'
     end select
@@ -1410,7 +1422,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         mppds, mppdg, mppsi, mpps1, mppss, mppsg, mppfw, mppfr, mppmi, mppms, &
         mppmg, mppm1, mppm2, mppm3, mppar, mppas, mppag, mpprs, mpprg, mppxr, &
         mppxs, mppxg, last_step, do_inline_mp, do_mp_fast, do_mp_full, &
-        use_cond, moist_kappa)
+        use_cond, moist_kappa, dg1, dg2, dg3, dg4, dg5)
 
     implicit none
 
@@ -1436,6 +1448,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
     real, intent (inout), dimension (:, :) :: revap, rsubl
     real, intent (inout), dimension (:, :) :: prefluxw, prefluxr, prefluxi, prefluxs, prefluxg
     real, intent (inout), dimension (:, :) :: qa_dt
+    real, intent (inout), optional, dimension (:, :) :: dg1, dg2, dg3, dg4, dg5
 
     real, intent (inout), dimension (:, :) :: q_con, cappa
 
@@ -1558,8 +1571,8 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         ! Adjust autoconversion rates and thresholds using decoupled regimes 
         ! -----------------------------------------------------------------------
         ! Autoconversion rate is controlled by EIS:
-        !   high EIS reduces the conversion efficiency.
-        cpaut = cpaut0 * (0.5 * fac_eis + 1.0 * (1.0 - fac_eis))
+        !   high EIS (stable) uses c_paut_s, low EIS (unstable) uses c_paut_u.
+        cpaut = cpaut0 * (c_paut_s * fac_eis + c_paut_u * (1.0 - fac_eis))
         ! Critical radius is controlled by CAPE-derived convective fraction:
         !   high convective fraction approaches rthreshu;
         !   low convective fraction approaches rthreshs.
@@ -1731,6 +1744,8 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         ! fast microphysics loop
         ! -----------------------------------------------------------------------
 
+        dg_proc = 0.0
+
         if (do_mp_fast) then
 
             call mp_fast (ks, ke, tz, qaz, qvz, qlz, qrz, qiz, qsz, qgz, dtm, dp, den, &
@@ -1757,6 +1772,17 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
                 mppm2 (i), mppm3 (i), mppar (i), mppas (i), mppag (i), mpprs (i), &
                 mpprg (i), mppxr (i), mppxs (i), mppxg (i), convt, last_step)
 
+        endif
+
+        ! per-level cloud liquid process tendencies (kg/kg/s), positive = process magnitude
+        if (present (dg1)) then
+            do k = ks, ke
+                dg1 (i, k) = dg_proc (k, 1) / dtm
+                dg2 (i, k) = dg_proc (k, 2) / dtm
+                dg3 (i, k) = dg_proc (k, 3) / dtm
+                dg4 (i, k) = dg_proc (k, 4) / dtm
+                dg5 (i, k) = dg_proc (k, 5) / dtm
+            enddo
         endif
 
         ! -----------------------------------------------------------------------
@@ -3407,6 +3433,7 @@ subroutine pracw (ks, ke, dts, dp, tz, qa, qv, ql, qr, qi, qs, qg, den, denfac, 
             endif
             sink = min(ql(k), sink)
 
+            dg_proc (k, 2) = dg_proc (k, 2) + sink
             mppxr = mppxr + sink * dp (k) * convt
 
             call update_qq (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
@@ -3507,6 +3534,7 @@ subroutine praut (ks, ke, dts, dp, tz, qak, qvk, qlk, qrk, qik, qsk, qgk, den, c
                     sink = min(ql0_max, ql (k), sink) * qadum (k)
 
                     mppar = mppar + sink * dp (k) * convt
+                    dg_proc (k, 1) = dg_proc (k, 1) + sink
 
                     call update_qq (qak (k), qvk (k), qlk (k), qrk (k), qik (k), qsk (k), qgk (k), &
                         0., - sink, sink, 0., 0., 0., 'praut')
@@ -3543,6 +3571,7 @@ subroutine praut (ks, ke, dts, dp, tz, qak, qvk, qlk, qrk, qik, qsk, qgk, den, c
                     sink = min(ql0_max, ql (k), sink) * qadum (k)
 
                     mppar = mppar + sink * dp (k) * convt
+                    dg_proc (k, 1) = dg_proc (k, 1) + sink
 
                     call update_qq (qak (k), qvk (k), qlk (k), qrk (k), qik (k), qsk (k), qgk (k), &
                         0., - sink, sink, 0., 0., 0., 'praut')
@@ -5041,6 +5070,7 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
 
              ! resolution dependent evap / subl: 0 at coarse, 1 at fine (onemsig_evap_mask bit 1)
              evap = evap * fac_ev_inst
+             dg_proc (k, 3) = dg_proc (k, 3) + evap
              subl = subl * fac_ev_inst
 
              mppe1 = mppe1 + evap * dp (k) * convt
@@ -5116,6 +5146,7 @@ subroutine pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             endif
             sink = sink * fac_ev_cond ! resolution dependent cloud evaporation (onemsig_evap_mask bit 2)
             mppew = mppew + sink * dp (k) * convt
+            dg_proc (k, 4) = dg_proc (k, 4) + sink
         else
             if (do_cond_timescale) then
                 factor = min (1., fac_v2l * (rh_fac_cond * (- dq) / qsw))
@@ -5124,6 +5155,7 @@ subroutine pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             endif
             sink = - min (qv (k), factor * (- dq) / (1. + tcp3 (k) * dqdt))
             mppcw = mppcw - sink * dp (k) * convt
+            dg_proc (k, 5) = dg_proc (k, 5) - sink
         endif
 
         call update_qt (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
@@ -6977,6 +7009,7 @@ subroutine praut_simp (ks, ke, dts, dp, tz, qa, qv, ql, qr, qi, qs, qg, mppar, c
 
             sink = fac_l2r * (ql (k) - ql0_max)
             mppar = mppar + sink * dp (k) * convt
+                    dg_proc (k, 1) = dg_proc (k, 1) + sink
 
             call update_qq (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
                 0., - sink, sink, 0., 0., 0., 'praut_simp')
