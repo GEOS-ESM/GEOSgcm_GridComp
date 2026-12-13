@@ -4057,6 +4057,7 @@ contains
     real, pointer, dimension(:,:)       :: PTR2D
 
     Iam = 'SeqRun'
+    STATUS = ESMF_SUCCESS
 
     call MAPL_TimerOn (STATE,GCNames(I))
      t1 = MPI_Wtime(status); VERIFY_(STATUS)
