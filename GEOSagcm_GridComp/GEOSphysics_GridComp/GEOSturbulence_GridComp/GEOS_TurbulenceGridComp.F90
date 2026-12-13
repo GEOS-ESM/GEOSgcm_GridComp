@@ -275,6 +275,7 @@ contains
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_INITIALIZE, Initialize, _RC)
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run1, _RC)
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run2, _RC)
+    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run3, _RC)
 
 ! Get number of EDMF updrafts
 ! ----------------------------
@@ -1959,6 +1960,38 @@ end if
        VLOCATION  = MAPL_VLocationCenter,                                    &
                                                                   _RC)
 
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'zonal_wind_after_update',                               &
+       UNITS      = 'm s-1',                                                 &
+       SHORT_NAME = 'UAFUPDATE',                                             &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'meridional_wind_after_update',                          &
+       UNITS      = 'm s-1',                                                 &
+       SHORT_NAME = 'VAFUPDATE',                                             &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'estimated_boundary_layer_temperature_tendency',         &
+       UNITS      = 'K s-1',                                                 &
+       SHORT_NAME = 'DTDT_BL_EST',                                           &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'estimated_boundary_layer_specific_humidity_tendency',   &
+       UNITS      = 'kg kg-1 s-1',                                           &
+       SHORT_NAME = 'DQDT_BL_EST',                                           &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'SHOCPRNUM',                                 &
        LONG_NAME  = 'Prandtl_number_from_SHOC',                  &
@@ -2504,6 +2537,7 @@ end if
     call MAPL_TimerAdd(GC,   name="---DECOMP"   ,_RC)
     call MAPL_TimerAdd(GC,   name="-RUN2"       ,_RC)
     call MAPL_TimerAdd(GC,   name="--UPDATE"    ,_RC)
+    call MAPL_TimerAdd(GC,   name="-RUN3"       ,_RC)
     
 ! Set generic init and final methods
 ! ----------------------------------
@@ -2611,7 +2645,7 @@ end if
 
 ! !INTERFACE:
 
-  subroutine RUN1 ( GC, IMPORT, EXPORT, CLOCK, RC )
+  subroutine RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, PHASE, RC )
 
 ! !ARGUMENTS:
 
@@ -2619,6 +2653,7 @@ end if
     type(ESMF_State),    intent(inout) :: IMPORT
     type(ESMF_State),    intent(inout) :: EXPORT
     type(ESMF_Clock),    intent(inout) :: CLOCK
+    integer,             intent(in   ) :: PHASE   ! 1: REFRESH(+DIFFUSE or estimate); 2: DIFFUSE only
     integer, optional,   intent(  out) :: RC
 
 ! !DESCRIPTION: The first run stage of {\tt GEOS\_TurbulenceGridComp} computes the diffusivities,
@@ -2689,6 +2724,15 @@ end if
    
     real, dimension(:,:), pointer   :: EVAP, SH
 
+! Sequential-physics BL estimate (flag 1, phase 1)
+    real                                :: SEQ
+    logical, save                       :: REFRESH_DONE = .false.
+    type (ESMF_TimeInterval)            :: TSTEP_HB
+    real(kind=ESMF_KIND_R8)             :: HB_DT
+    real, dimension(:,:,:), pointer     :: DTDT_BL_EST, DQDT_BL_EST, S_EST, Q_EST
+    real, dimension(:,:),   pointer     :: SHAT_EST, QHAT_EST
+    real(kind=MAPL_R8), dimension(:,:,:), allocatable :: SX_EST
+
 ! Idealized SCM surface layer variables
     real, dimension(:,:), pointer :: cu_scm, ct_scm, ssurf_scm, qsurf_scm
 
@@ -2717,6 +2761,10 @@ end if
 
     call MAPL_TimerOn(MAPL,"TOTAL")
     call MAPL_TimerOn(MAPL,"-RUN1")
+
+! Sequential physics flag (0: legacy, 1: sequential)
+!---------------------------------------------------
+    call MAPL_GetResource(MAPL, SEQ, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
 
 ! Get parameters from generic state.
 !-----------------------------------
@@ -2839,9 +2887,17 @@ end if
 
     call ESMF_ConfigGetAttribute(CF, DT, Label="RUN_DT:" , _RC)
 
-! If its time, do the refresh
+! If its time, do the refresh (phase 1 only).
+! Flag 1 requires TURBULENCE_DT == HEARTBEAT_DT so that REFRESH rings
+!  every step and the LU/K used by the later DIFFUSE is from this step.
 ! ---------------------------
 
+    if ( PHASE == 1 ) then
+    if ( SEQ >= 1. ) then
+       call ESMF_ClockGet(CLOCK, timeStep=TSTEP_HB, _RC)
+       call ESMF_TimeIntervalGet(TSTEP_HB, s_r8=HB_DT, _RC)
+       _ASSERT(abs(real(DT,kind=MAPL_R8)-HB_DT) < 1.0d-3, 'SEQUENTIAL_PHYSICS=1 requires TURBULENCE_DT == HEARTBEAT_DT')
+    end if
     if ( ESMF_AlarmIsRinging(ALARM, rc=status) ) then
        VERIFY_(STATUS)
        call ESMF_AlarmRingerOff(ALARM, _RC)
@@ -2849,14 +2905,48 @@ end if
        call MAPL_TimerOn (MAPL,"--REFRESHKS")
         call REFRESH(IM,JM,LM,_RC)
        call MAPL_TimerOff(MAPL,"--REFRESHKS")
+       REFRESH_DONE = .true.
+    endif
     endif
 
+    if ( PHASE == 2 ) then
+       _ASSERT(REFRESH_DONE, 'DIFFUSE called before REFRESH ran; SEQUENTIAL_PHYSICS=1 needs TURBULENCE_DT==HEARTBEAT_DT')
+    end if
+
+! Flag 1, phase 1: non-destructive estimate of the BL tendencies.
+!  Solves the REFRESH tridiagonal systems for S+YS and QV+YQV with the
+!  current LU matrices; S, QV and all state are left untouched.
+! ---------------------------------------------------------------
+
+    if ( PHASE == 1 .and. SEQ >= 1. ) then
+       call MAPL_GetPointer(EXPORT, DTDT_BL_EST, 'DTDT_BL_EST', ALLOC=.TRUE., _RC)
+       call MAPL_GetPointer(EXPORT, DQDT_BL_EST, 'DQDT_BL_EST', ALLOC=.TRUE., _RC)
+       call MAPL_GetPointer(IMPORT, S_EST,  'S',    _RC)
+       call MAPL_GetPointer(IMPORT, Q_EST,  'QV',   _RC)
+       call MAPL_GetPointer(IMPORT, SHAT_EST, 'SHAT', _RC)
+       call MAPL_GetPointer(IMPORT, QHAT_EST, 'QHAT', _RC)
+
+       allocate(SX_EST(IM,JM,LM), stat=STATUS)
+       VERIFY_(STATUS)
+       SX_EST = S_EST + YS
+       call VTRISOLVE(AKSS,BKSS,CKSS,SX_EST,SHAT_EST,.TRUE.)
+       DTDT_BL_EST = ( (SX_EST - S_EST)/DT )/MAPL_CP
+
+       SX_EST = Q_EST + YQV
+       call VTRISOLVE(AKQQ,BKQQ,CKQQ,SX_EST,QHAT_EST,.TRUE.)
+       DQDT_BL_EST = ( (SX_EST - Q_EST)/DT )
+       deallocate(SX_EST)
+    end if
+
 ! Solve the free atmosphere problem
+!  (flag 0: phase 1; flag 1: phase 2)
 ! ---------------------------------
 
+    if ( (PHASE == 1 .and. SEQ < 1.) .or. (PHASE == 2 .and. SEQ >= 1.) ) then
     call MAPL_TimerOn (MAPL,"--DIFFUSE")
      call DIFFUSE(IM,JM,LM,_RC)
     call MAPL_TimerOff(MAPL,"--DIFFUSE")
+    endif
 
 !  All done with RUN1
 !--------------------
@@ -3159,7 +3249,7 @@ end if
 ! Under SYNCUV the coefficients use the winds after Moist; the winds
 !  that are diffused are always the U and V imports (see DIFFUSE).
      call MAPL_GetResource(MAPL, SYNCUV, 'SYNCUV:', DEFAULT=1.0, _RC)
-     if ( SYNCUV.ge.1. ) then
+     if ( SYNCUV.ge.1. .and. SEQ < 1. ) then
         call MAPL_GetPointer(IMPORT,  U, 'UAFMOIST', _RC)
         call MAPL_GetPointer(IMPORT,  V, 'VAFMOIST', _RC)
      else
@@ -3591,29 +3681,29 @@ end if
       ! boundaries for the updraft area (min/max sigma of w pdf)
       call MAPL_GetResource (MAPL, MFPARAMS%PWMIN,     "EDMF_PWMIN:",         default=1.2,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%PWMAX,     "EDMF_PWMAX:",         default=3.,    RC=STATUS)
-      call MAPL_GetResource (MAPL, MFPARAMS%ENTUFAC,   "EDMF_ENTUFAC:",       default=1.2,   RC=STATUS)  
+      call MAPL_GetResource (MAPL, MFPARAMS%ENTUFAC,   "EDMF_ENTUFAC:",       default=2.0,   RC=STATUS)  
       call MAPL_GetResource (MAPL, MFPARAMS%WA,        "EDMF_WA:",            default=1.0,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%WB,        "EDMF_WB:",            default=1.5,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%WC,        "EDMF_WC:",            default=0.05,  RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%WCTHRESH,  "EDMF_WCTHRESH:",      default=11.,   RC=STATUS)
       ! coefficients for surface forcing, appropriate for L137
-      call MAPL_GetResource (MAPL, MFPARAMS%AlphaW,    "EDMF_ALPHAW:",        default=0.07,  RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%AlphaW,    "EDMF_ALPHAW:",        default=0.05,  RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%AlphaQT,   "EDMF_ALPHAQT:",       default=1.0,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%AlphaTH,   "EDMF_ALPHATH:",       default=1.0,   RC=STATUS) 
       ! Entrainment rate options
       call MAPL_GetResource (MAPL, MFPARAMS%ET,        "EDMF_ET:",            default=2,     RC=STATUS)
       ! constant entrainment rate   
-      call MAPL_GetResource (MAPL, MFPARAMS%ENT0,      "EDMF_ENT0:",          default=0.40,  RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENT0,      "EDMF_ENT0:",          default=0.25,  RC=STATUS)
       ! L0 if ET==1
       call MAPL_GetResource (MAPL, MFPARAMS%L0,        "EDMF_L0:",            default=100.,  RC=STATUS)
       ! L0fac if ET==2
-      call MAPL_GetResource (MAPL, MFPARAMS%L0fac,     "EDMF_L0FAC:",         default=12.5,  RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%L0fac,     "EDMF_L0FAC:",         default=10.0,  RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%ZMAX,      "EDMF_ZMAX:",          default=2500., RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%ZINV,      "EDMF_ZINV:",          default=1500., RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%ZMIN,      "EDMF_ZMIN:",          default= 500., RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%MFLIMFAC,  "EDMF_MFLIMFAC:",      default=2.0,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%ICE_RAMP,  "EDMF_ICE_RAMP:",      default=-40.0, RC=STATUS )
-      call MAPL_GetResource (MAPL, MFPARAMS%ENTRAIN,   "EDMF_ENTRAIN:",       default=0,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENTRAIN,   "EDMF_ENTRAIN:",       default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%STOCHFRAC, "EDMF_STOCHASTIC:",    default=0.4,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%DISCRETE,  "EDMF_DISCRETE_TYPE:", default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%IMPLICIT,  "EDMF_IMPLICIT:",      default=1,     RC=STATUS)
@@ -3622,12 +3712,11 @@ end if
       call MAPL_GetResource (MAPL, MFPARAMS%TREFF,     "EDMF_TREFF:",         default=1.,    RC=STATUS)
       ! 0: as before.  CONDHEAT 1: heating and phase change of the condensation inside the updrafts is computed explicitly (replaces the
       ! diagnosis from the flux divergence); NEWTON 1: Newton-Raphson saturation adjustment; ENTSPREAD 1: entrainment spread 0.7-1.3;
-      ! ENTHI 1: entrainment increased above ZMAX in both entrainment branches; RNG 1: thread safe random numbers for the stochastic entrainment
-      call MAPL_GetResource (MAPL, MFPARAMS%CONDHEAT,  "EDMF_CONDHEAT:",      default=0,     RC=STATUS)
-      call MAPL_GetResource (MAPL, MFPARAMS%NEWTON,    "EDMF_NEWTON:",        default=0,     RC=STATUS)
-      call MAPL_GetResource (MAPL, MFPARAMS%ENTSPREAD, "EDMF_ENTSPREAD:",     default=0,     RC=STATUS)
-      call MAPL_GetResource (MAPL, MFPARAMS%ENTHI,     "EDMF_ENTHI:",         default=0,     RC=STATUS)
-      call MAPL_GetResource (MAPL, MFPARAMS%RNG,       "EDMF_RNG:",           default=0,     RC=STATUS)
+      ! RNG 1: thread safe random numbers for the stochastic entrainment
+      call MAPL_GetResource (MAPL, MFPARAMS%CONDHEAT,  "EDMF_CONDHEAT:",      default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%NEWTON,    "EDMF_NEWTON:",        default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENTSPREAD, "EDMF_ENTSPREAD:",     default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%RNG,       "EDMF_RNG:",           default=1,     RC=STATUS)
     else
        MFPARAMS%TREFF = 0.
        MFPARAMS%DOTRACERS = .false.
@@ -5600,7 +5689,38 @@ if ( (trim(name) /= 'S'   ) .and. (trim(name) /= 'Q'   ) .and. &
     RETURN_(ESMF_SUCCESS)
   end subroutine DIFFUSE
 
-end subroutine RUN1
+end subroutine RUN1_IMPL
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN1 -- First run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN1 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=0: REFRESH (if alarm rings) + DIFFUSE.
+!    SEQUENTIAL_PHYSICS=1: REFRESH (if alarm rings) + non-destructive
+!    boundary-layer tendency estimate (DTDT_BL_EST, DQDT_BL_EST).
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+
+    Iam = 'Run1'
+    call RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, 1, _RC)
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine RUN1
 
 
 !*********************************************************************
@@ -5614,7 +5734,7 @@ end subroutine RUN1
 
 ! !INTERFACE:
 
-  subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
+  subroutine RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, RC )
 
 ! !ARGUMENTS:
 
@@ -5754,7 +5874,7 @@ end subroutine RUN1
       real, dimension(IM,JM,0:LM)         :: ZL0
       real, allocatable                   :: tmp3d(:,:,:)
       !  pointers to export of S after update
-      real, dimension(:,:,:), pointer     :: SAFUPDATE
+      real, dimension(:,:,:), pointer     :: SAFUPDATE, UAFUPDATE, VAFUPDATE
 
 ! The following variables are for SHVC parameterization
 
@@ -6022,6 +6142,8 @@ end subroutine RUN1
 ! Get pointer to export S after update required for SYNCTQ (ALLOC=.TRUE.)
 !----------------------------------------------------
     call MAPL_GetPointer(EXPORT, SAFUPDATE ,  'SAFUPDATE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, UAFUPDATE ,  'UAFUPDATE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, VAFUPDATE ,  'VAFUPDATE' , ALLOC=.TRUE., _RC)
 
        if (associated(INTDIS) .and. DO_SHOC /= 0) then
           INTDIS(:,:,1:LM) = -1.*TKEDISS(:,:,1:LM)*DP(:,:,1:LM)/MAPL_CP
@@ -6300,6 +6422,12 @@ end subroutine RUN1
        if( name=='S' ) then 
           if(associated(SAFUPDATE)) SAFUPDATE = SX
        endif
+       if( name=='U' ) then 
+          if(associated(UAFUPDATE)) UAFUPDATE = SX
+       endif
+       if( name=='V' ) then 
+          if(associated(VAFUPDATE)) VAFUPDATE = SX
+       endif
 
 ! Update surface fluxes
 ! ---------------------
@@ -6431,7 +6559,89 @@ end subroutine RUN1
       RETURN_(ESMF_SUCCESS)
     end subroutine UPDATE
 
+  end subroutine RUN2_IMPL
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN2 -- Second run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=0: UPDATE (legacy second stage).
+!    SEQUENTIAL_PHYSICS=1: DIFFUSE only (after MOIST).
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    character(len=ESMF_MAXSTR)          :: COMP_NAME
+    type (MAPL_MetaComp), pointer       :: MAPL
+    real                                :: SEQUENTIAL_PHYSICS
+
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
+    Iam = trim(COMP_NAME) // 'Run2'
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
+    call MAPL_GetResource(MAPL, SEQUENTIAL_PHYSICS, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
+
+    if (SEQUENTIAL_PHYSICS >= 1.) then
+       call RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, 2, _RC)
+    else
+       call RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, _RC)
+    end if
+
+    RETURN_(ESMF_SUCCESS)
   end subroutine RUN2
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN3 -- Third run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN3 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=1: UPDATE (changes at the surface).
+!    SEQUENTIAL_PHYSICS=0: no-op.
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    character(len=ESMF_MAXSTR)          :: COMP_NAME
+    type (MAPL_MetaComp), pointer       :: MAPL
+    real                                :: SEQUENTIAL_PHYSICS
+
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
+    Iam = trim(COMP_NAME) // 'Run3'
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
+    call MAPL_GetResource(MAPL, SEQUENTIAL_PHYSICS, 'SEQUENTIAL_PHYSICS:', DEFAULT=0.0, _RC)
+
+    if (SEQUENTIAL_PHYSICS >= 1.) then
+       call MAPL_TimerOn(MAPL,"-RUN3")
+       call RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, _RC)
+       call MAPL_TimerOff(MAPL,"-RUN3")
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine RUN3
 
 
 !*********************************************************************
