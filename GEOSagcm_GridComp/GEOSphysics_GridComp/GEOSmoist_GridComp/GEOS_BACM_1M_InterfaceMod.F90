@@ -306,7 +306,8 @@ subroutine BACM_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     type (ESMF_Alarm   )            :: ALARM
     type (ESMF_TimeInterval)        :: TINT
     real(ESMF_KIND_R8)              :: DT_R8
-    real                            :: DT_MOIST
+    real                            :: DT_MOIST, GF_DT
+    real, allocatable, dimension(:,:,:) :: CNV_PRC3_SCL
 
     ! Local variables
 
@@ -396,6 +397,7 @@ subroutine BACM_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     call ESMF_AlarmGet(ALARM, RingInterval=TINT, RC=STATUS); VERIFY_(STATUS)
     call ESMF_TimeIntervalGet(TINT,   S_R8=DT_R8,RC=STATUS); VERIFY_(STATUS)
     DT_MOIST = DT_R8
+    call MAPL_GetResource(MAPL, GF_DT, 'GF_DT:', default=DT_MOIST, RC=STATUS); VERIFY_(STATUS)
 
     ! Internal State
     call MAPL_GetPointer(INTERNAL, Q,        'Q'       , RC=STATUS); VERIFY_(STATUS)
@@ -612,6 +614,11 @@ subroutine BACM_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     call MAPL_GetPointer(EXPORT, WTHV2,     'WTHV2'  , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT, WQL,       'WQL'    , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
 
+         ! CNV_PRC3 is a per-GF_DT increment held between GF alarms; PROGNO_CLOUD
+         ! needs a per-DT_MOIST increment and modifies it, so pass a scaled copy
+         allocate(CNV_PRC3_SCL(IM,JM,LM))
+         CNV_PRC3_SCL = CNV_PRC3 * (DT_MOIST/GF_DT)
+
          call  PROGNO_CLOUD (     &
               IM*JM, LM         , &
               DT_MOIST          , &
@@ -633,7 +640,7 @@ subroutine BACM_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
               SL3               , &   ! <- turb
               CNV_MFD           , &   ! <- deep
               CNV_DQCDT         , &   ! <- deep              
-              CNV_PRC3          , &   ! <- deep   
+              CNV_PRC3_SCL      , &   ! <- deep   
               CNV_UPDF          , &   ! <- deep
               MFD_SC            , &   ! <- shlw   
               QLDET_SC          , &   ! <- shlw   
@@ -714,6 +721,7 @@ subroutine BACM_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
               NACTL,    &
               NACTI,    &
               "GF" )
+         deallocate(CNV_PRC3_SCL)
          ! update T
          T = TH*PK
          ! Exports
