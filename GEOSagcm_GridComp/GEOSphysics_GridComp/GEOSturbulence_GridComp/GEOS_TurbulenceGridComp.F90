@@ -2138,6 +2138,24 @@ end if
                                                                   _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
+       LONG_NAME  = 'environment_area_fraction_for_mass_flux',               &
+       SHORT_NAME = 'AE3',                                                   &
+       UNITS      = '1',                                                     &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationEdge,                                      &
+       RESTART    = MAPL_RestartSkip,                            &
+                                                                  _RC)
+
+    call MAPL_AddInternalSpec(GC,                                            &
+       LONG_NAME  = 'updraft_vertical_velocity_area_weighted_for_mass_flux', &
+       SHORT_NAME = 'AW3',                                                   &
+       UNITS      = 'm s-1',                                                 &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationEdge,                                      &
+       RESTART    = MAPL_RestartSkip,                            &
+                                                                  _RC)
+
+    call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_ahat_for_qq',                      &
        SHORT_NAME = 'AKQQ',                                                   &
        UNITS      = '1',                                                     &
@@ -2903,7 +2921,7 @@ end if
        call ESMF_AlarmRingerOff(ALARM, _RC)
 
        call MAPL_TimerOn (MAPL,"--REFRESHKS")
-        call REFRESH(IM,JM,LM,_RC)
+        call REFRESH(IM,JM,LM,0,_RC)
        call MAPL_TimerOff(MAPL,"--REFRESHKS")
        REFRESH_DONE = .true.
     endif
@@ -2911,6 +2929,17 @@ end if
 
     if ( PHASE == 2 ) then
        _ASSERT(REFRESH_DONE, 'DIFFUSE called before REFRESH ran; SEQUENTIAL_PHYSICS=1 needs TURBULENCE_DT==HEARTBEAT_DT')
+    end if
+
+! Flag 2, phase 2: rebuild the state-dependent matrices (RHOE, RDZ, DMI,
+!  Beljaars, A/B/C, LU) from the post-MOIST state using the saved K, AE3,
+!  AW3 and Y terms from phase 1.
+! ---------------------------------------------------------------
+
+    if ( PHASE == 2 .and. SEQ >= 2. ) then
+       call MAPL_TimerOn (MAPL,"--REFRESHKS")
+        call REFRESH(IM,JM,LM,2,_RC)
+       call MAPL_TimerOff(MAPL,"--REFRESHKS")
     end if
 
 ! Flag 1, phase 1: non-destructive estimate of the BL tendencies.
@@ -2966,11 +2995,12 @@ end if
 
 ! !INTERFACE:
 
-   subroutine REFRESH(IM,JM,LM,RC)
+   subroutine REFRESH(IM,JM,LM,MODE,RC)
 
 ! !ARGUMENTS:
 
      integer,           intent(IN)       :: IM,JM,LM
+     integer,           intent(IN)       :: MODE   ! 0: physics + matrices; 2: matrices only, rebuilt from current state
      integer, optional, intent(OUT)      :: RC
 
 ! !DESCRIPTION: 
@@ -3102,7 +3132,8 @@ end if
                                             edmf_entx, edmf_tke,          &
                                             edmf_dqrdt, edmf_dqsdt
 
-   real, dimension(IM,JM,0:LM)          ::  ae3,aw3,aws3,awqv3,awql3,awqi3,awu3,awv3
+   real, dimension(:,:,:), pointer      ::  ae3,aw3
+   real, dimension(IM,JM,0:LM)          ::  aws3,awqv3,awql3,awqi3,awu3,awv3
 
    real, dimension(IM,JM) :: zpbl_test
 
@@ -3239,6 +3270,9 @@ end if
     call ESMF_StateGet(IMPORT, 'TR' ,    TR,     _RC)
 
     call ESMF_FieldBundleGet(TR, fieldCOUNT=NTR, _RC)
+
+    call MAPL_GetPointer(INTERNAL, AE3, 'AE3', _RC)
+    call MAPL_GetPointer(INTERNAL, AW3, 'AW3', _RC)
 
 ! Get Sounding from the import state
 !-----------------------------------
@@ -3536,6 +3570,13 @@ end if
      call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , _RC)
 ! Initialize some arrays
 
+      ALLOC_ZPBL2   = .FALSE.
+      ALLOC_ZPBL10p = .FALSE.
+      ALLOC_TCZPBL  = .FALSE.
+      ALLOC_ZPBLRI  = .FALSE.
+
+      if (MODE /= 2) then
+
       LWCRT = RADLW - RADLWC
 
       KH    = 0.0
@@ -3582,6 +3623,8 @@ end if
                    ALLOC_ZPBLRI = .TRUE.
       endif
 
+      end if   ! MODE /= 2
+
       do L=0,LM
          ZL0(:,:,L) = ZLE(:,:,L) - ZLE(:,:,LM) ! edge height above the surface 
       enddo
@@ -3624,10 +3667,12 @@ end if
       RDZ = RDZ(:,:,1:LM-1) / (Z(:,:,1:LM-1)-Z(:,:,2:LM))
       DMI = (MAPL_GRAV*DT)/(PLE(:,:,1:LM)-PLE(:,:,0:LM-1))
 
+      if (MODE /= 2) then
       TSM = THV
       USM = U
       VSM = V
-      if (DO_SHOC == 0) then
+      end if
+      if (DO_SHOC == 0 .and. MODE /= 2) then
       !===> Running 1-2-1 smooth of bottom levels of THV, U and V
       if (SMTH_HGT > 0) then
         TSM(:,:,LM) = THV(:,:,LM-1)*0.25 + THV(:,:,LM  )*0.75
@@ -3723,6 +3768,9 @@ end if
     end if
 
     call MAPL_GetResource(MAPL, SCM_SL,        'SCM_SL:',        DEFAULT=0 )
+    _ASSERT(MODE /= 2 .or. SCM_SL == 0, 'SEQUENTIAL_PHYSICS=2 not supported with SCM_SL')
+
+    if (MODE /= 2) then
 
 
 if (SCM_SL /= 0) then
@@ -5019,6 +5067,8 @@ end if
          PPBL = MAX(PPBL,PLO(:,:,KPBLMIN))
       end if
 
+      end if   ! MODE /= 2 (end of physics part)
+
       RHOAW3=RHOE*AW3  ! mass flux (positive)
 
       ! Second difference coefficients for scalars; RDZ is RHO/DZ, DMI is (G DT)/DP
@@ -5033,8 +5083,10 @@ end if
       ! Fill KH at level LM+1 with CT / RDZ for diagnostic output
       ! ---------------------------------------------------------
 
+      if (MODE /= 2) then
       KH(:,:,LM) = CT * Z(:,:,LM)*((MAPL_RGAS * TV(:,:,LM))/PLE(:,:,LM))
       TKH = KH
+      end if
 
       ! Water vapor exchange coefficient can differ at the surface
       !-----------------------------------------------------------
@@ -5059,7 +5111,9 @@ end if
       ! Fill KM at level LM with CU / RDZ for diagnostic output
       ! -------------------------------------------------------
 
+      if (MODE /= 2) then
       KM(:,:,LM) = CU * Z(:,:,LM)*(MAPL_RGAS * TV(:,:,LM)) / PLE(:,:,LM)   !Z/rho
+      end if
 
       ! Setup the tridiagonal matrix
       ! ----------------------------
@@ -5133,7 +5187,7 @@ end if
 ! (these are added in the diffuse and vrtisolve)
    
    ! Add prescribed surface fluxes
-   if ( SCM_SL /= 0 .and. (SCM_SL_FLUX == 1 .or. SCM_SL_FLUX == 2) ) then
+   if ( SCM_SL /= 0 .and. (SCM_SL_FLUX == 1 .or. SCM_SL_FLUX == 2) .and. MODE /= 2 ) then
       YS(:,:,LM)  = YS(:,:,LM)  + DMI(:,:,LM)*SH(:,:)!/RHOE(:,:,LM)
       YQV(:,:,LM) = YQV(:,:,LM) + DMI(:,:,LM)*EVAP(:,:)!/RHOE(:,:,LM)
    end if
@@ -5164,7 +5218,7 @@ end if
       if (associated(AKVODT)) AKVODT = -AKV/DT
       if (associated(CKVODT)) CKVODT = -CKV/DT
 
-      call MAPL_TimerOff(MAPL,"---POSTLOCK")
+      if (MODE /= 2) call MAPL_TimerOff(MAPL,"---POSTLOCK")
 
 !BOP
 !
