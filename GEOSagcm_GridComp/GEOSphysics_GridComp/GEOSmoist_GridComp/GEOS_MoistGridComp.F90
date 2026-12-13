@@ -4969,6 +4969,174 @@ contains
     VERIFY_(STATUS)
 
     call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLLSDT_macro',                                         &
+         LONG_NAME ='LS liquid tendency due to macrophysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLCNDT_macro',                                         &
+         LONG_NAME ='CN liquid tendency due to macrophysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQILSDT_macro',                                         &
+         LONG_NAME ='LS ice tendency due to macrophysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQICNDT_macro',                                         &
+         LONG_NAME ='CN ice tendency due to macrophysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQALSDT_macro',                                         &
+         LONG_NAME ='LS cloud fraction tendency due to macrophysics',               &
+         UNITS     ='s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQACNDT_macro',                                         &
+         LONG_NAME ='CN cloud fraction tendency due to macrophysics',               &
+         UNITS     ='s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLLSDT_micro',                                         &
+         LONG_NAME ='LS liquid tendency due to microphysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLCNDT_micro',                                         &
+         LONG_NAME ='CN liquid tendency due to microphysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQILSDT_micro',                                         &
+         LONG_NAME ='LS ice tendency due to microphysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQICNDT_micro',                                         &
+         LONG_NAME ='CN ice tendency due to microphysics',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQALSDT_micro',                                         &
+         LONG_NAME ='LS cloud fraction tendency due to microphysics',               &
+         UNITS     ='s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQACNDT_micro',                                         &
+         LONG_NAME ='CN cloud fraction tendency due to microphysics',               &
+         UNITS     ='s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='EISFAC',                                         &
+         LONG_NAME ='EIS factor used in RHCRIT (0-1)',               &
+         UNITS     ='1',                                           &
+         DIMS      = MAPL_DimsHorzOnly,                            &
+         VLOCATION = MAPL_VLocationNone,                RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='RHCMIN',                                         &
+         LONG_NAME ='RHCRIT at PBL top (EIS-weighted)',               &
+         UNITS     ='1',                                           &
+         DIMS      = MAPL_DimsHorzOnly,                            &
+         VLOCATION = MAPL_VLocationNone,                RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='RHCFRE',                                         &
+         LONG_NAME ='RHCRIT free-troposphere floor',               &
+         UNITS     ='1',                                           &
+         DIMS      = MAPL_DimsHorzOnly,                            &
+         VLOCATION = MAPL_VLocationNone,                RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='RHCTURN',                                         &
+         LONG_NAME ='Height where RHCRIT turns from BL to free troposphere',               &
+         UNITS     ='m',                                           &
+         DIMS      = MAPL_DimsHorzOnly,                            &
+         VLOCATION = MAPL_VLocationNone,                RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLDT_praut',                                         &
+         LONG_NAME ='Cloud liquid tendency due to autoconversion to rain (microphysics)',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLDT_pracw',                                         &
+         LONG_NAME ='Cloud liquid tendency due to accretion by rain (microphysics)',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLDT_pinst',                                         &
+         LONG_NAME ='Cloud liquid tendency due to instant evaporation (microphysics)',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLDT_pevap',                                         &
+         LONG_NAME ='Cloud liquid tendency due to evaporation (microphysics)',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
+         SHORT_NAME='DQLDT_pcond',                                         &
+         LONG_NAME ='Cloud liquid tendency due to condensation (microphysics)',               &
+         UNITS     ='kg kg-1 s-1',                                           &
+         DIMS      = MAPL_DimsHorzVert,                            &
+         VLOCATION = MAPL_VLocationCenter,              RC=STATUS  )
+    VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec(GC,                               &
          SHORT_NAME='DQVDT_macro',                                         &
          LONG_NAME ='QV tendency due to macrophysics ',               &
          UNITS     ='kg kg-1 s-1',                                           &
