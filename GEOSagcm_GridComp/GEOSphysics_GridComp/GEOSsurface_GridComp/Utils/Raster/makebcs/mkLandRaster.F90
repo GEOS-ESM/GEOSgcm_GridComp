@@ -135,7 +135,7 @@ Program MakeLandRaster
   if(I > 19) then
      print *, "Wrong Number of arguments: ", i
      print *, trim(Usage)
-     call exit(1)
+     error stop 1
   end if
   
   nxt = 1
@@ -144,7 +144,7 @@ Program MakeLandRaster
      call get_command_argument(nxt,arg)
      if(arg(1:1)/='-') then
         print *, trim(Usage)
-        call exit(1)
+        error stop 1
      end if
      opt=arg(2:2)
      if(len(trim(arg))==2) then
@@ -177,7 +177,7 @@ Program MakeLandRaster
         read(arg,*) maxtiles
      case default
         print *, trim(Usage)
-        call exit(1)
+        error stop 1
      end select
      
      nxt = nxt + 1
@@ -410,20 +410,20 @@ Program MakeLandRaster
       
   ! lat/lon coords of raster grid cells
 
-  xmin = -180.0_8               ! western  edge of grid
-  xmax =  180.0_8               ! eastern  edge of grid
-  ymin =  -90.0_8               ! southern edge of grid
-  ymax =   90.0_8               ! northern edge of grid
+  xmin = -180.0_REAL64               ! western  edge of grid
+  xmax =  180.0_REAL64               ! eastern  edge of grid
+  ymin =  -90.0_REAL64               ! southern edge of grid
+  ymax =   90.0_REAL64               ! northern edge of grid
   
   dx    = (xmax-xmin)/nx        ! raster grid spacing (longitude)
   dy    = (ymax-ymin)/ny        ! raster grid spacing (latitude)
 
-  d2r   = (2._8*PI)/360.0_8     ! degree-to-radians conversion
+  d2r   = (2._REAL64*PI)/360.0_REAL64     ! degree-to-radians conversion
   
   ! Compute sin and cos at longitude centers of raster cells
   
   do i = 1,nx
-     xs = (xmin + dx*(i-0.5_8))*d2r    ! radians
+     xs = (xmin + dx*(i-0.5_REAL64))*d2r    ! radians
      cc(i) = cos(xs)
      ss(i) = sin(xs)
   enddo
@@ -434,7 +434,7 @@ Program MakeLandRaster
         raster(:,j) = (raster(:,j)/10000)*10000
      end where
 
-     ys  = ymin + dy*(j-0.5_8)
+     ys  = ymin + dy*(j-0.5_REAL64)
      da  = (sin(d2r*(ys+0.5*dy)) -   &
             sin(d2r*(ys-0.5*dy)) )*(dx*d2r)
 
@@ -463,7 +463,7 @@ Program MakeLandRaster
            if(ip>maxtiles) then
               print *, "Exceeded maxtiles = ", maxtiles, &
                        ". Use -t option to increase."
-              call exit(1)
+              error stop 1
            end if
            
            if (lis_mode) then
@@ -568,7 +568,7 @@ Program MakeLandRaster
   ! All done
   
   if(Verb) print * , 'Terminated normally'
-  call exit(0)
+  stop
   
 end Program MakeLandRaster
   
