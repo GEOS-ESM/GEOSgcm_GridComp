@@ -7,9 +7,6 @@ export NDSL_LITERAL_PRECISION=32
 export GT4PY_COMPILE_OPT_LEVEL=0
 export NDSL_LOGLEVEL=Debug
 
-# stree optimization
-export NDSL_STREE_OPT=False
-
 # verbose debugging flags
 export NDSL_VERBOSE_ORCHESTRATION=False
 export NDSL_VERBOSE_SCHEDULE_TREE_OPTIMIZATIONS=False

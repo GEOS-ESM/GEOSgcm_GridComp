@@ -123,7 +123,7 @@ module GEOS_IssmGridCompMod
      type (T_ISSM_STATE), pointer :: ptr
   end type ISSM_WRAP
 
-  integer                      :: num_outputs = 6          ! number of output fields that ISSM sends to GEOS
+  integer                      :: num_outputs = 7          ! number of output fields that ISSM sends to GEOS
   logical                      :: ISSM_RST_FOUND = .false. ! restart found flag
   type(T_ISSM_STATE), pointer  :: internal_state=>null()   ! internal state for regridding and halo operations
 
