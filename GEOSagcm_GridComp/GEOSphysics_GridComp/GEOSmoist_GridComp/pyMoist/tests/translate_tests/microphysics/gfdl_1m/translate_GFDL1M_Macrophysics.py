@@ -232,11 +232,11 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
         # stages, overwriting the exact phase-boundary values loaded above.
         code._macrophysics(
             state=state,
-            gfdl_1m_layer_height_above_surface=locals.layer_height_above_surface,
-            gfdl_1m_mass=locals.mass,
-            gfdl_1m_p_mb=locals.p_mb,
-            gfdl_1m_saturation_specific_humidity_ice=locals.saturation_specific_humidity_ice,
-            gfdl_1m_saturation_specific_humidity_liquid=locals.saturation_specific_humidity_liquid,
+            layer_height_above_surface=locals.layer_height_above_surface,
+            mass=locals.mass,
+            p_mb=locals.p_mb,
+            saturation_specific_humidity_ice=locals.saturation_specific_humidity_ice,
+            saturation_specific_humidity_liquid=locals.saturation_specific_humidity_liquid,
         )
 
         # Return the requested phase fields and convert KPBLSC back to the
