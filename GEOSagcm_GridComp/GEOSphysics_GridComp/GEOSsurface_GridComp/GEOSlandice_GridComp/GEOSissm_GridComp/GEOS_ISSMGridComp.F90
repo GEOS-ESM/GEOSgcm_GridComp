@@ -109,7 +109,8 @@ module GEOS_IssmGridCompMod
      type(ESMF_RouteHandle)        :: routehandle_g2m ! routehandle for regridding grid to mesh
      type(ESMF_RouteHandle)        :: halohandle      ! routehandle for field halos
      integer, pointer,dimension(:) :: halo_idx        ! indices of halo nodes in arrays
-     integer, pointer,dimension(:) :: owned_idx       ! indices of owned nodes in arrays
+     integer, pointer,dimension(:) :: owned_idx       ! indices of owned nodes in arrays (ESMF mesh order)
+     integer, pointer,dimension(:) :: internal_idx    ! indices of owned nodes in arrays (sorted by nodeId, MAPL internal order)
      integer, pointer,dimension(:) :: halolist        ! list of halo nodeIds
      type(ESMF_DistGrid)           :: nodalDistgrid   ! distgrid (owned nodes)
      type(ESMF_GRID)               :: grid            ! original grid (atmosphere)
@@ -123,7 +124,7 @@ module GEOS_IssmGridCompMod
      type (T_ISSM_STATE), pointer :: ptr
   end type ISSM_WRAP
 
-  integer                      :: num_outputs = 6          ! number of output fields that ISSM sends to GEOS
+  integer                      :: num_outputs = 7          ! number of output fields that ISSM sends to GEOS
   logical                      :: ISSM_RST_FOUND = .false. ! restart found flag
   type(T_ISSM_STATE), pointer  :: internal_state=>null()   ! internal state for regridding and halo operations
 
@@ -393,6 +394,9 @@ contains
     type(ESMF_Array)                       :: meshArray               ! array for creating mesh fields
     integer, pointer,dimension(:)          :: halo_idx      => null() ! indices of halo nodes in arrays
     integer, pointer,dimension(:)          :: owned_idx     => null() ! indices of owned nodes in arrays
+    integer, pointer,dimension(:)          :: internal_idx  => null() ! indices of owned nodes in arrays, sorted by nodeId
+    integer, pointer,dimension(:)          :: sort_perm     => null() ! sorted position -> mesh owned position
+    integer, pointer,dimension(:)          :: sortedNodeIds => null() ! ownedNodeIds sorted in ascending order
 
     ! owned node coordinates (longitude,latitude)
     real(dp),pointer,dimension(:)          :: ownedNodeCoords => null()
@@ -447,6 +451,7 @@ contains
     ! restart redistribution
     real, pointer, dimension(:)            :: restartNodeIds=> null() ! nodeIds for restart ordering
     type(ESMF_DistGrid)                    :: restartDistgrid         ! distgrid from reading restarts
+    type(ESMF_DistGrid)                    :: internalDistgrid        ! distgrid of MAPL internal state (sorted nodeIds)
     logical                                :: distgrid_match          ! check if distgrid from restarts matches nodal disgrid (locally)
     logical                                :: needRedist              ! global check for consistent distgrid across all processes
     integer,allocatable,dimension(:)       :: localFlag, globalFlag   ! arrays for vm operations
@@ -558,6 +563,19 @@ contains
        end if
     end do
 
+    ! MAPL tile I/O (restarts) assumes the tiles on each PET are stored in ascending
+    ! global-index order; ISSM's owned nodes are not. Keep the MAPL internal state
+    ! sorted by nodeId so restarts are written in global (serial) order regardless
+    ! of the number of PETs. sort_perm(k) is the position (in the mesh owned ordering)
+    ! of the k-th smallest owned nodeId.
+    allocate(sortedNodeIds(num_owned_nodes))
+    allocate(sort_perm(num_owned_nodes))
+    allocate(internal_idx(num_owned_nodes))
+    sortedNodeIds = ownedNodeIds
+    sort_perm = [(k, k=1,num_owned_nodes)]
+    call MAPL_Sort(sortedNodeIds, sort_perm)
+    internal_idx = owned_idx(sort_perm)
+
     ! create array with halo information
     meshArray=ESMF_ArrayCreate(nodalDistgrid,typekind=ESMF_TYPEKIND_R8,haloSeqIndexList=halolist,_RC)
 
@@ -593,12 +611,14 @@ contains
 
     allocate(internal_state%halo_idx(num_halo_nodes))
     allocate(internal_state%owned_idx(num_owned_nodes))
+    allocate(internal_state%internal_idx(num_owned_nodes))
     allocate(internal_state%halolist(num_halo_nodes))
     internal_state%routehandle_m2g = routehandle_m2g
     internal_state%routehandle_g2m = routehandle_g2m
     internal_state%halohandle = halohandle
     internal_state%halo_idx = halo_idx
     internal_state%owned_idx = owned_idx
+    internal_state%internal_idx = internal_idx
     internal_state%grid = grid
     internal_state%mesh = mesh
     internal_state%halolist = halolist
@@ -612,13 +632,14 @@ contains
     ! Create losctream that match mesh element id, then set it to this GC and MAPL
     ! note: original attached/atmospheric grid and landice tile locstream have
     ! been stored in the internal state
+    ! the locstream (and therefore the MAPL internal state) uses the sorted nodeId order
     allocate(ownedNodeLons(num_owned_nodes))
     allocate(ownedNodeLats(num_owned_nodes))
-    ownedNodeLons = ownedNodeCoords(1::2)*MAPL_DEGREES_TO_RADIANS
-    ownedNodeLats = ownedNodeCoords(2::2)*MAPL_DEGREES_TO_RADIANS
+    ownedNodeLons = ownedNodeCoords(2*sort_perm-1)*MAPL_DEGREES_TO_RADIANS
+    ownedNodeLats = ownedNodeCoords(2*sort_perm  )*MAPL_DEGREES_TO_RADIANS
 
     mesh_grid = create_mesh_grid(_RC)
-    call MAPL_LocstreamCreate(mesh_locstream, mesh_grid, local_id=ownedNodeIds, &
+    call MAPL_LocstreamCreate(mesh_locstream, mesh_grid, local_id=sortedNodeIds, &
          tilelons=ownedNodeLons, tilelats=ownedNodeLats,  _RC)
     call MAPL%grid%set(mesh_grid, _RC)
     call ESMF_GridCompSet(gc, grid=mesh_grid, _RC)
@@ -703,23 +724,24 @@ contains
     end if
     
     if (ISSM_RST_FOUND) then
-       ! check if the nodal distgrid created above matches the distgrid read from the restart
-       ! it will only be different if running over a different number of processes than when
-       ! the restart was written. if it is, we redistribute the restart arrays correctly
+       ! check if the internal (sorted) node ordering matches the ordering read from the restart.
+       ! restarts written in global order always match; older restarts (written in the unsorted
+       ! ISSM order) may not, in which case we redistribute the restart arrays correctly
        allocate(localFlag(1))
        allocate(globalFlag(1))
-       distgrid_match = all(ownedNodeIds==nint(restartNodeIds))
+       distgrid_match = all(sortedNodeIds==nint(restartNodeIds))
        localFlag(1) = 0
        if (distgrid_match) localFlag(1) = 1
        call ESMF_VMAllReduce(vm, sendData=localFlag, recvData=globalFlag, count=1, reduceflag=ESMF_REDUCE_MIN, _RC)
        needRedist = (globalFlag(1) == 0)
 
        if (needRedist) then
-	  ! create routehandle for redistribution, and redistribute all restarts from the
-	  ! restart distgrid to the current distgrid (nodalDistgrid)
+          ! create routehandle for redistribution, and redistribute all restarts from the
+          ! restart distgrid to the internal distgrid (sorted nodeIds)
           restartDistgrid = ESMF_DistGridCreate(arbSeqIndexList=nint(restartNodeIds), _RC)
+          internalDistgrid = ESMF_DistGridCreate(arbSeqIndexList=sortedNodeIds, _RC)
           restartArray=ESMF_ArrayCreate(distgrid=restartDistgrid,typekind=ESMF_TYPEKIND_R4,_RC)
-          nodalArray=ESMF_ArrayCreate(distgrid=nodalDistgrid,typekind=ESMF_TYPEKIND_R4,_RC)
+          nodalArray=ESMF_ArrayCreate(distgrid=internalDistgrid,typekind=ESMF_TYPEKIND_R4,_RC)
           call ESMF_ArrayRedistStore(srcArray=restartArray, dstArray=nodalArray, routehandle=redisthandle,_RC)
 
           call apply_redist(ICESURF_IN,_RC)
@@ -733,6 +755,9 @@ contains
 
           call ESMF_ArrayDestroy(restartArray, _RC)
           call ESMF_ArrayDestroy(nodalArray, _RC)
+          call ESMF_ArrayRedistRelease(redisthandle, _RC)
+          call ESMF_DistGridDestroy(restartDistgrid, _RC)
+          call ESMF_DistGridDestroy(internalDistgrid, _RC)
 
        end if
 
@@ -775,13 +800,13 @@ contains
        OMLS_HALO(:)  = GEOS_RESTARTS(4*num_nodes+1:5*num_nodes)
        IMLS_HALO(:)  = GEOS_RESTARTS(5*num_nodes+1:6*num_nodes)
 
-       ! filter out halo points (keep the owned indices) for restarts
-       if(associated(ICESURF_IN)) ICESURF_IN = ICESURF_HALO(owned_idx)
-       if(associated(ICETHICK_IN)) ICETHICK_IN = ICETHICK_HALO(owned_idx)
-       if(associated(ICEVX_IN)) ICEVX_IN = ICEVX_HALO(owned_idx)
-       if(associated(ICEVY_IN)) ICEVY_IN = ICEVY_HALO(owned_idx)
-       if(associated(OMLS_IN)) OMLS_IN = OMLS_HALO(owned_idx)
-       if(associated(IMLS_IN)) IMLS_IN = IMLS_HALO(owned_idx)
+       ! filter out halo points (keep the owned indices, sorted by nodeId) for restarts
+       if(associated(ICESURF_IN)) ICESURF_IN = ICESURF_HALO(internal_idx)
+       if(associated(ICETHICK_IN)) ICETHICK_IN = ICETHICK_HALO(internal_idx)
+       if(associated(ICEVX_IN)) ICEVX_IN = ICEVX_HALO(internal_idx)
+       if(associated(ICEVY_IN)) ICEVY_IN = ICEVY_HALO(internal_idx)
+       if(associated(OMLS_IN)) OMLS_IN = OMLS_HALO(internal_idx)
+       if(associated(IMLS_IN)) IMLS_IN = IMLS_HALO(internal_idx)
 
     end if
 
@@ -789,16 +814,16 @@ contains
     !-----------------------------------
 
     call MAPL_GetPointer(EXPORT, ICESURF_EX, 'ICESURF',alloc=.true., _RC)
-    if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_HALO(owned_idx)
+    if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_HALO(internal_idx)
 
     call MAPL_GetPointer(EXPORT, ICETHICK_EX, 'ICETHICK',alloc=.true., _RC)
-    if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_HALO(owned_idx)
+    if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_HALO(internal_idx)
 
     call MAPL_GetPointer(EXPORT, ICEVX_EX, 'ICEVX',alloc=.true.,_RC)
-    if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_HALO(owned_idx)
+    if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_HALO(internal_idx)
 
     call MAPL_GetPointer(EXPORT, ICEVY_EX, 'ICEVY',alloc=.true.,_RC)
-    if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_HALO(owned_idx)
+    if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_HALO(internal_idx)
 
     ! Finally, set the tile export state so landice can access values before ISSM runs
     !-----------------------------------
@@ -821,7 +846,7 @@ contains
 
 
     ! set nodeIds internal associated with restart
-    if(associated(restartNodeIds)) restartNodeIds(:) = ownedNodeIds(:)
+    if(associated(restartNodeIds)) restartNodeIds(:) = sortedNodeIds(:)
 
     call ESMF_VMBarrier(vm, _RC)
 
@@ -836,6 +861,9 @@ contains
     if(associated(elementMask))     deallocate(elementMask)
     if(associated(halo_idx))        deallocate(halo_idx)
     if(associated(owned_idx))       deallocate(owned_idx)
+    if(associated(internal_idx))    deallocate(internal_idx)
+    if(associated(sort_perm))       deallocate(sort_perm)
+    if(associated(sortedNodeIds))   deallocate(sortedNodeIds)
     if(associated(halolist))        deallocate(halolist)
     if(associated(ownedNodeCoords)) deallocate(ownedNodeCoords)
     if(associated(ownedNodeIds))    deallocate(ownedNodeIds)
@@ -879,7 +907,8 @@ contains
 
       allocate(VAR_DP(num_nodes))
       VAR_DP(:) = 0.0_dp
-      VAR_DP(1:num_owned_nodes) = REAL(VAR_IN,kind=dp)
+      ! VAR_IN is in sorted nodeId order; reorder into the mesh owned ordering
+      VAR_DP(sort_perm) = REAL(VAR_IN,kind=dp)
 
       ! create array with halo information
       meshArray=ESMF_ArrayCreate(nodalDistgrid,typekind=ESMF_TYPEKIND_R8,haloSeqIndexList=halolist,_RC)
@@ -921,7 +950,7 @@ contains
       real, pointer, dimension(:)                    :: redistPtr
 
       restartArray=ESMF_ArrayCreate(distgrid=restartDistgrid,farrayPtr=VAR_RS,_RC)
-      redistArray=ESMF_ArrayCreate(distgrid=nodalDistgrid,typekind=ESMF_TYPEKIND_R4,_RC)
+      redistArray=ESMF_ArrayCreate(distgrid=internalDistgrid,typekind=ESMF_TYPEKIND_R4,_RC)
 
       ! redistribute the data
       call ESMF_ArrayRedist(srcArray=restartArray, dstArray=redistArray, routehandle=redisthandle,_RC)
@@ -1166,7 +1195,7 @@ contains
        ! save ICESMB on mesh elements
        call MAPL_GetPointer(EXPORT  , ICESMB_EX , 'ICESMB_ISSM' , _RC)
 
-       if(associated(ICESMB_EX)) ICESMB_EX = ICESMB_MESH(internal_state%owned_idx)
+       if(associated(ICESMB_EX)) ICESMB_EX = ICESMB_MESH(internal_state%internal_idx)
 
        ! *************************************************************************** !
        !  RUN ISSM WITH SMB INPUT AND ICE-ELEVATION OUTPUT
@@ -1199,35 +1228,35 @@ contains
 
        ! set pointers to tile-mesh exports
        call MAPL_GetPointer(EXPORT, ICESURF_EX, 'ICESURF', _RC)
-       if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_MESH(internal_state%owned_idx)
+       if(associated(ICESURF_EX)) ICESURF_EX = ICESURF_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(EXPORT, ICEVX_EX, 'ICEVX', _RC)
-       if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_MESH(internal_state%owned_idx)
+       if(associated(ICEVX_EX)) ICEVX_EX = ICEVX_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(EXPORT, ICEVY_EX, 'ICEVY', _RC)
-       if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_MESH(internal_state%owned_idx)
+       if(associated(ICEVY_EX)) ICEVY_EX = ICEVY_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(EXPORT, ICETHICK_EX, 'ICETHICK', _RC)
-       if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_MESH(internal_state%owned_idx)
+       if(associated(ICETHICK_EX)) ICETHICK_EX = ICETHICK_MESH(internal_state%internal_idx)
 
        ! set pointers to tile-mesh internals
        call MAPL_GetPointer(INTERNAL, ICESURF_IN, 'ICESURF', _RC)
-       if(associated(ICESURF_IN)) ICESURF_IN = ICESURF_MESH(internal_state%owned_idx)
+       if(associated(ICESURF_IN)) ICESURF_IN = ICESURF_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(INTERNAL, ICETHICK_IN, 'ICETHICK', _RC)
-       if(associated(ICETHICK_IN)) ICETHICK_IN = ICETHICK_MESH(internal_state%owned_idx)
+       if(associated(ICETHICK_IN)) ICETHICK_IN = ICETHICK_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(INTERNAL, ICEVX_IN, 'ICEVX', _RC)
-       if(associated(ICEVX_IN)) ICEVX_IN = ICEVX_MESH(internal_state%owned_idx)
+       if(associated(ICEVX_IN)) ICEVX_IN = ICEVX_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(INTERNAL, ICEVY_IN, 'ICEVY', _RC)
-       if(associated(ICEVY_IN)) ICEVY_IN = ICEVY_MESH(internal_state%owned_idx)
+       if(associated(ICEVY_IN)) ICEVY_IN = ICEVY_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(INTERNAL, OMLS_IN, 'OMLS', _RC)
-       if(associated(OMLS_IN)) OMLS_IN = OMLS_MESH(internal_state%owned_idx)
+       if(associated(OMLS_IN)) OMLS_IN = OMLS_MESH(internal_state%internal_idx)
 
        call MAPL_GetPointer(INTERNAL, IMLS_IN, 'IMLS', _RC)
-       if(associated(IMLS_IN)) IMLS_IN = IMLS_MESH(internal_state%owned_idx)
+       if(associated(IMLS_IN)) IMLS_IN = IMLS_MESH(internal_state%internal_idx)
 
        ! *************************************************************************** !
        ! REGRID MESH FIELDS ONTO LANDICE TILES AND EXPORT VIA PRIVATE INTERNAL STATE
