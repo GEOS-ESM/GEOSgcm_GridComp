@@ -29,6 +29,9 @@ from .SHOCMF.translate_CheckMassFlux import TranslateCheckMassFlux
 from .SHOCMF.translate_RescaleUpdraftProperties import TranslateRescaleUpdraftProperties
 from .SHOCMF.translate_WriteUpdraftProperties import TranslateWriteUpdraftProperties
 from .SHOCMF.translate_ComputeVarsForSolver import TranslateComputeVarsForSolver
+from .SHOCMF.translate_FlipOutputs import TranslateFlipOutputs
+from .SHOCMF.translate_FlipOutputsForSolver import TranslateFlipOutputsForSolver
+from .SHOCMF.translate_ComputeEDMFDiagnostics import TranslateComputeEDMFDiagnostics
 
 __all__ = [
     "TranslateInvertInterfaceVars",

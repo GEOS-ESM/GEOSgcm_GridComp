@@ -778,7 +778,7 @@ def compute_vars_for_solver(
         sum1 = 0.0
         sum2 = 0.0
 
-    with computation(FORWARD), interval(...):
+    with computation(PARALLEL), interval(...):
         idx = 0
         while idx < nup2:
             sum1 = sum1 + (UPA[0,0,0][idx]*UPQT[0,0,0][idx])
@@ -797,7 +797,7 @@ def compute_vars_for_solver(
     with computation(FORWARD), interval(-1,None):
         s_aqt3[0,0,1] = (1.0 - sum2)*(QTE[0,0,1]-QTI[0,0,1])**3 
 
-    with computation(FORWARD), interval(...):
+    with computation(PARALLEL), interval(...):
         idx = 0
         while idx < nup2:
             s_aw=s_aw+UPA[0,0,0][idx]*UPW[0,0,0][idx]
@@ -832,11 +832,15 @@ def compute_vars_for_solver(
                 s_awqi = s_awqi + UPA[0,0,0][idx]*UPW[0,0,0][idx]*(UPQI[0,0,0][idx] - QII)
 
             s_awqt  = s_awqt  + UPA[0,0,0][idx]*UPW[0,0,0][idx]*(UPQT[0,0,0][idx] - QTI)
-            kidx = k_end+k_start-K
-            mftke[0,0,1] = mftke[0,0,1] + UPA.at(K=kidx, ddim=[idx])*0.5*UPW.at(K=kidx, ddim=[idx])*UPW.at(K=kidx, ddim=[idx])
-           
             idx = idx + 1
 
+    with computation(FORWARD), interval(...):
+        idx = 0
+        while idx < nup2:
+            kidx = k_end+k_start-K
+            mftke[0,0,1] = mftke[0,0,1] + UPA.at(K=kidx, ddim=[idx])*0.5*UPW.at(K=kidx, ddim=[idx])*UPW.at(K=kidx, ddim=[idx])
+            idx = idx + 1
+                
     with computation(FORWARD), interval(...):
         idx = 0
         while idx < nup2:
@@ -845,6 +849,168 @@ def compute_vars_for_solver(
 
             s_buoyf=s_buoyf+(mfthvt-mft*THV)*exf
             idx = idx + 1
+
+
+def flip_outputs(
+    dry_a: FloatField,
+    moist_a: FloatField,
+    dry_a3: FloatField,
+    moist_a3: FloatField,
+):
+    from __externals__ import k_end
+
+    with computation(PARALLEL), interval(...):
+        kinv = k_end - K
+        dry_a3 = dry_a.at(K=kinv)
+        moist_a3 = moist_a.at(K=kinv)
+
+        # NOTE: Add `if associated` code here
+        # if (associated(dry_w3))     dry_w3(IH,JH,KTS-1:KTE)     = dry_w(KTE:KTS-1:-1)
+        # if (associated(moist_w3))   moist_w3(IH,JH,KTS-1:KTE)   = moist_w(KTE:KTS-1:-1)
+        # if (associated(dry_qt3))    dry_qt3(IH,JH,KTS-1:KTE)    = dry_qt(KTE:KTS-1:-1)
+        # if (associated(moist_qt3))  moist_qt3(IH,JH,KTS-1:KTE)  = moist_qt(KTE:KTS-1:-1)
+        # if (associated(dry_thl3))   dry_thl3(IH,JH,KTS-1:KTE)   = dry_thl(KTE:KTS-1:-1)
+        # if (associated(moist_thl3)) moist_thl3(IH,JH,KTS-1:KTE) = moist_thl(KTE:KTS-1:-1)
+        # if (associated(dry_u3))     dry_u3(IH,JH,KTS-1:KTE)     = dry_u(KTE:KTS-1:-1)
+        # if (associated(moist_u3))   moist_u3(IH,JH,KTS-1:KTE)   = moist_u(KTE:KTS-1:-1)
+        # if (associated(dry_v3))     dry_v3(IH,JH,KTS-1:KTE)     = dry_v(KTE:KTS-1:-1)
+        # if (associated(moist_v3))   moist_v3(IH,JH,KTS-1:KTE)   = moist_v(KTE:KTS-1:-1)
+        # if (associated(moist_qc3))  moist_qc3(IH,JH,KTS-1:KTE)  = moist_qc(KTE:KTS-1:-1)
+
+def flip_outputs_for_solver(
+    s_aw: FloatField,
+    s_aws: FloatField,
+    s_awqv: FloatField,
+    s_awql: FloatField,
+    s_awqi: FloatField,
+    s_awu: FloatField,
+    s_awv: FloatField,
+    s_awhl: FloatField,
+    s_awqt: FloatField,
+    dry_a: FloatField,
+    moist_a: FloatField,
+    wthv: FloatFieldIJ,
+    ztop: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
+    aw3: FloatField,
+    aws3: FloatField,
+    awqv3: FloatField,
+    awql3: FloatField,
+    awqi3: FloatField,
+    awu3: FloatField,
+    awv3: FloatField,
+    ae3: FloatField,
+    mfwhl: FloatField,
+    mfwqt: FloatField,
+):
+    from __externals__ import k_end
+
+    with computation(PARALLEL), interval(0,-1):
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                kinv = k_end - K
+                aw3 = s_aw.at(K=kinv)
+                aws3 = s_aws.at(K=kinv)
+                awqv3 = s_awqv.at(K=kinv)
+                awql3 = s_awql.at(K=kinv)
+                awqi3 = s_awqi.at(K=kinv)
+                awu3 = s_awu.at(K=kinv)
+                awv3 = s_awv.at(K=kinv)
+                ae3 = 1.0 - dry_a.at(K=kinv) - moist_a.at(K=kinv)
+                mfwhl = s_awhl.at(K=kinv)
+                mfwqt = s_awqt.at(K=kinv)
+
+    with computation(FORWARD), interval(0,1):
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                s_awqv = 0.0
+                s_awql = 0.0
+                s_awqi = 0.0
+
+
+def compute_edmf_diagnostics(
+    s_buoyf: FloatField,
+    s_aw2: FloatField,
+    s_aw3: FloatField,
+    s_ahlqt: FloatField,
+    moist_a: FloatField,
+    s_aqt3: FloatField,
+    s_ahl3: FloatField,
+    buoyf: FloatField,
+    mfw2: FloatField,
+    mfw3: FloatField,
+    mfhlqt: FloatField,
+    mfqt3: FloatField,
+    mfhl3: FloatField,
+    wthv: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
+    ztop: FloatFieldIJ,
+    phis: FloatFieldIJ,
+):
+    from __externals__ import k_end
+
+    with computation(PARALLEL), interval(...):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            if ztop > 100.0:
+                kinv = k_end - K
+                buoyf = s_buoyf.at(K=kinv)
+                mfw2 = 0.5 * (s_aw2.at(K=kinv) + s_aw2.at(K=kinv+1))
+                mfw3 = 0.5 * (s_aw3.at(K=kinv) + s_aw3.at(K=kinv+1))
+                mfhlqt = 0.5 * (s_ahlqt.at(K=kinv) + s_ahlqt.at(K=kinv+1))
+
+                moist_area = 0.0
+                k_idx = 0
+                while k_idx <= kinv:
+                    moist_area = moist_area + moist_a.at(K=k_idx+1)
+                    k_idx = k_idx + 1
+
+                if moist_area <= 1e-4:
+                    mfqt3 = 0.0
+                    mfhl3 = 0.0
+                else:
+                    mfqt3 = 0.5 * (s_aqt3.at(K=kinv) + s_aqt3.at(K=kinv+1))
+                    mfhl3 = 0.5 * (s_ahl3.at(K=kinv) + s_ahl3.at(K=kinv+1))
+
+
+def mask_and_flip_edmf_plumes(
+    nup2: IntFieldIJ,
+    UPA: FloatField_UpdraftProperties,
+    UPW: FloatField_UpdraftProperties,
+    UPTHL: FloatField_UpdraftProperties,
+    UPQT: FloatField_UpdraftProperties,
+    # EDMF_PLUMES_W: FloatField_UpdraftProperties,
+    # EDMF_PLUMES_THL: FloatField_UpdraftProperties,
+    # EDMF_PLUMES_QT: FloatField_UpdraftProperties,
+    wthv: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
+    ztop: FloatFieldIJ,
+    phis: FloatFieldIJ,
+):
+    from __externals__ import k_end
+
+    with computation(PARALLEL), interval(...):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            if ztop > 100.0:
+                idx = 0
+                while idx < nup2:
+                    if UPA[0,0,0][idx] == 0.0:
+                        UPW[0,0,0][idx] = constants.MAPL_UNDEF
+                        UPTHL[0,0,0][idx] = constants.MAPL_UNDEF
+                        UPQT[0,0,0][idx] = constants.MAPL_UNDEF
+                    idx = idx + 1
+
+    # with computation(PARALLEL), interval(...):
+    #     if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+    #         if ztop > 100.0:
+    #             kinv = k_end - K
+    #             idx = 0
+    #             while idx < nup2:
+    #                 EDMF_PLUMES_W[0,0,0][idx] = UPW.at(K=kinv, ddim=[idx])
+    #                 EDMF_PLUMES_THL[0,0,0][idx] = UPTHL.at(K=kinv, ddim=[idx])
+    #                 EDMF_PLUMES_QT[0,0,0][idx] = UPQT.at(K=kinv, ddim=[idx])
+    #                 idx = idx + 1
+
 
 class RUN_EDMF(NDSLRuntime):
     def __init__(
@@ -952,6 +1118,25 @@ class RUN_EDMF(NDSLRuntime):
             externals={"IMPLICIT":config.IMPLICIT},
         )
 
+        self._compute_edmf_diagnostics = self.stencil_factory.from_dims_halo(
+            func=compute_edmf_diagnostics,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+        )
+
+        self._flip_outputs = self.stencil_factory.from_dims_halo(
+            func=flip_outputs,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        )
+
+        self._flip_outputs_for_solver = self.stencil_factory.from_dims_halo(
+            func=flip_outputs_for_solver,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        )
+
+        self._mask_and_flip_edmf_plumes = self.stencil_factory.from_dims_halo(
+            func=mask_and_flip_edmf_plumes,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        )
 
 
 
@@ -1180,6 +1365,85 @@ class RUN_EDMF(NDSLRuntime):
 
         # NOTE Add stencil for if calc_avg_diag
         # This section only computes if diagnostic fields are requested. If not, the stencil is skipped.
+
+        #self._compute_vars_for_solver(
+        #     s_aw=
+        #     s_aws=
+        #     s_awqv=
+        #     s_awql=
+        #     s_awqi=
+        #     s_awu: FloatField,
+        #     s_awv: FloatField,
+        #     s_buoyf: FloatField,
+        #     s_aqt2: FloatField,
+        #     s_awqt: FloatField,
+        #     s_aw2: FloatField,
+        #     s_aw3: FloatField,
+        #     s_aqt3: FloatField,
+        #     s_ahl3: FloatField,
+        #     s_ahl2: FloatField,
+        #     s_awhl: FloatField,
+        #     s_ahlqt: FloatField,
+        #     nup2: IntFieldIJ,
+        #     UPA: FloatField_UpdraftProperties,
+        #     UPQT: FloatField_UpdraftProperties,
+        #     QTI: FloatField,
+        #     QTE: FloatField,
+        #     UPW: FloatField_UpdraftProperties,
+        #     exfh: FloatField,
+        #     UPTHL: FloatField_UpdraftProperties,
+        #     THLI: FloatField,
+        #     zw: FloatField,
+        #     phis: FloatFieldIJ,
+        #     QLI: FloatField,
+        #     QII: FloatField,
+        #     UPQL: FloatField_UpdraftProperties,
+        #     UPQI: FloatField_UpdraftProperties,
+        #     UPU: FloatField_UpdraftProperties,
+        #     UPV: FloatField_UpdraftProperties,
+        #     UI: FloatField,
+        #     VI: FloatField,
+        #     QVI: FloatField,
+        #     mftke: FloatField,
+        #     UPTHV: FloatField_UpdraftProperties,
+        #     THV: FloatField,
+        #     exf: FloatField,
+        # )
+
+        # self._flip_outputs(
+        #     dry_a=,
+        #     moist_a=,
+        #     dry_a3=,
+        #     moist_a3=
+        # )
+
+        # self._flip_outputs_for_solver(
+        #     s_aw: FloatField,
+        #     s_aws: FloatField,
+        #     s_awqv: FloatField,
+        #     s_awql: FloatField,
+        #     s_awqi: FloatField,
+        #     s_awu: FloatField,
+        #     s_awv: FloatField,
+        #     s_awhl: FloatField,
+        #     s_awqt: FloatField,
+        #     dry_a: FloatField,
+        #     moist_a: FloatField,
+        #     wthv: FloatFieldIJ,
+        #     ztop: FloatFieldIJ,
+        #     phis: FloatFieldIJ,
+        #     tmp_solver: FloatFieldIJ,
+        #     aw3: FloatField,
+        #     aws3: FloatField,
+        #     awqv3: FloatField,
+        #     awql3: FloatField,
+        #     awqi3: FloatField,
+        #     awu3: FloatField,
+        #     awv3: FloatField,
+        #     ae3: FloatField,
+        #     mfwhl: FloatField,
+        #     mfwqt: FloatField,
+        # )
 
 
 

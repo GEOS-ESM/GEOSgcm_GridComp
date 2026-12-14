@@ -4008,11 +4008,6 @@ end if
          DSL__BUOYF(:, :, 1:LM) = BUOYF(:,:,1:LM)
          DSL__MFTKE(:, :, 0:LM) = MFTKE(:,:,0:LM)
          DSL__DRYCBLH(:, :) = DRYCBLH(:,:)
-         print *, "SHOC geometry rank, min|dZ|, zero dZ, min|dP|, zero dP:", rank, &
-              minval(abs(ZLE(:,:,0:LM-1)-ZLE(:,:,1:LM))), &
-              count(ZLE(:,:,0:LM-1) == ZLE(:,:,1:LM)), &
-              minval(abs(PLE(:,:,1:LM)-PLE(:,:,0:LM-1))), &
-              count(PLE(:,:,1:LM) == PLE(:,:,0:LM-1))
          call MAPL_pybridge_gcrun_with_internal( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT, INTERNAL )
          call cpu_time(finish)
          if (rank == 0) print *, 'NDSL SHOC time taken (with interface) = ', finish - start, 's'
