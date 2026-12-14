@@ -531,27 +531,27 @@ class GFDL1MMicrophysics(NDSLRuntime):
         tendencies_du_dt_micro: Quantity,
         tendencies_dv_dt_micro: Quantity,
         tendencies_dvapor_dt_micro: Quantity,
-        gfdl_1m_dummy_field_no_read_no_write: Quantity,
-        gfdl_1m_dcloud_fraction_dt: Quantity,
-        gfdl_1m_dp: Quantity,
-        gfdl_1m_layer_thickness: Quantity,
-        gfdl_1m_layer_thickness_negative: Quantity,
-        gfdl_1m_mass: Quantity,
-        gfdl_1m_p_mb: Quantity,
-        gfdl_1m_reflectivity: Quantity,
-        gfdl_1m_temporary_3d: Quantity,
+        dummy_field_no_read_no_write: Quantity,
+        dcloud_fraction_dt: Quantity,
+        dp: Quantity,
+        layer_thickness: Quantity,
+        layer_thickness_negative: Quantity,
+        mass: Quantity,
+        p_mb: Quantity,
+        reflectivity: Quantity,
+        temporary_3d: Quantity,
     ):
         """Run the complete cloud microphysics section, including the GFDLMPV3 driver."""
 
         self.pre_run_checks(gfdl1m_radar=gfdl1m_radar)
 
         self._copy(input=mixing_ratio.vapor, output=tendencies_dvapor_dt_micro)
-        self._add(summand_1=mixing_ratio.convective_ice, summand_2=mixing_ratio.large_scale_ice, sum=gfdl_1m_temporary_3d)
-        self._copy(input=gfdl_1m_temporary_3d, output=tendencies_dice_dt_micro)
-        self._add(summand_1=mixing_ratio.convective_liquid, summand_2=mixing_ratio.large_scale_liquid, sum=gfdl_1m_temporary_3d)
-        self._copy(input=gfdl_1m_temporary_3d, output=tendencies_dliquid_dt_micro)
-        self._add(summand_1=cloud_fraction.convective, summand_2=cloud_fraction.large_scale, sum=gfdl_1m_temporary_3d)
-        self._copy(input=gfdl_1m_temporary_3d, output=tendencies_dcloud_fraction_dt_micro)
+        self._add(summand_1=mixing_ratio.convective_ice, summand_2=mixing_ratio.large_scale_ice, sum=temporary_3d)
+        self._copy(input=temporary_3d, output=tendencies_dice_dt_micro)
+        self._add(summand_1=mixing_ratio.convective_liquid, summand_2=mixing_ratio.large_scale_liquid, sum=temporary_3d)
+        self._copy(input=temporary_3d, output=tendencies_dliquid_dt_micro)
+        self._add(summand_1=cloud_fraction.convective, summand_2=cloud_fraction.large_scale, sum=temporary_3d)
+        self._copy(input=temporary_3d, output=tendencies_dcloud_fraction_dt_micro)
         self._copy(input=mixing_ratio.graupel, output=tendencies_dgraupel_dt_micro)
         self._copy(input=mixing_ratio.rain, output=tendencies_drain_dt_micro)
         self._copy(input=mixing_ratio.snow, output=tendencies_dsnow_dt_micro)
@@ -559,8 +559,8 @@ class GFDL1MMicrophysics(NDSLRuntime):
         self._copy(input=atmos_u, output=tendencies_du_dt_micro)
         self._copy(input=atmos_v, output=tendencies_dv_dt_micro)
 
-        self._flip_sign(input=gfdl_1m_layer_thickness, output=gfdl_1m_layer_thickness_negative)
-        self._set_value(field=gfdl_1m_dcloud_fraction_dt, value=Float(0.0))
+        self._flip_sign(input=layer_thickness, output=layer_thickness_negative)
+        self._set_value(field=dcloud_fraction_dt, value=Float(0.0))
         self._set_value_k_interface(field=non_anvil_large_scale.ice_precip_flux, value=Float(0.0))
         self._set_value_k_interface(field=non_anvil_large_scale.liquid_precip_flux, value=Float(0.0))
 
@@ -569,10 +569,10 @@ class GFDL1MMicrophysics(NDSLRuntime):
             convective=cloud_fraction.convective,
             combined=radiation_field.cloud_fraction,
         )
-        self._add(summand_1=mixing_ratio.convective_liquid, summand_2=mixing_ratio.large_scale_liquid, sum=gfdl_1m_temporary_3d)
-        self._copy(input=gfdl_1m_temporary_3d, output=radiation_field.liquid)
-        self._add(summand_1=mixing_ratio.convective_ice, summand_2=mixing_ratio.large_scale_ice, sum=gfdl_1m_temporary_3d)
-        self._copy(input=gfdl_1m_temporary_3d, output=radiation_field.ice)
+        self._add(summand_1=mixing_ratio.convective_liquid, summand_2=mixing_ratio.large_scale_liquid, sum=temporary_3d)
+        self._copy(input=temporary_3d, output=radiation_field.liquid)
+        self._add(summand_1=mixing_ratio.convective_ice, summand_2=mixing_ratio.large_scale_ice, sum=temporary_3d)
+        self._copy(input=temporary_3d, output=radiation_field.ice)
         self._copy(input=mixing_ratio.vapor, output=radiation_field.vapor)
         self._copy(input=mixing_ratio.graupel, output=radiation_field.graupel)
         self._copy(input=mixing_ratio.rain, output=radiation_field.rain)
@@ -602,10 +602,10 @@ class GFDL1MMicrophysics(NDSLRuntime):
                 precipitation_at_surface_water=precipitation_at_surface_water,
                 radiation_field=radiation_field,
                 surface_surface_geopotential_height=surface_surface_geopotential_height,
-                gfdl_1m_dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
-                gfdl_1m_dp=gfdl_1m_dp,
-                gfdl_1m_layer_thickness_negative=gfdl_1m_layer_thickness_negative,
-                gfdl_1m_reflectivity=gfdl_1m_reflectivity,
+                gfdl_1m_dcloud_fraction_dt=dcloud_fraction_dt,
+                gfdl_1m_dp=dp,
+                gfdl_1m_layer_thickness_negative=layer_thickness_negative,
+                gfdl_1m_reflectivity=reflectivity,
             )
             self._convert_mm_per_day_to_kg_per_m2_per_s(non_anvil_large_scale.evaporation)
             self._convert_mm_per_day_to_kg_per_m2_per_s(non_anvil_large_scale.sublimation)
@@ -627,7 +627,7 @@ class GFDL1MMicrophysics(NDSLRuntime):
             convective_cloud_fraction=cloud_fraction.convective,
             convective_ice=mixing_ratio.convective_ice,
             convective_liquid=mixing_ratio.convective_liquid,
-            dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
+            dcloud_fraction_dt=dcloud_fraction_dt,
             graupel=mixing_ratio.graupel,
             large_scale_cloud_fraction=cloud_fraction.large_scale,
             large_scale_ice=mixing_ratio.large_scale_ice,
@@ -646,47 +646,47 @@ class GFDL1MMicrophysics(NDSLRuntime):
         )
 
         if gfdl1m_fill_negative_tendency_cloud_micro.vapor is not None:
-            self._fill_negative_q(q=mixing_ratio.vapor, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.vapor, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.vapor, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.vapor, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.vapor, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.vapor, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.large_scale_liquid is not None:
             self._fill_negative_q(
                 q=mixing_ratio.large_scale_liquid,
                 dqdt=gfdl1m_fill_negative_tendency_cloud_micro.large_scale_liquid,
-                mass=gfdl_1m_mass,
+                mass=mass,
                 fill_dqdt=True,
             )
         else:
-            self._fill_negative_q(q=mixing_ratio.large_scale_liquid, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.large_scale_liquid, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.convective_liquid is not None:
             self._fill_negative_q(
                 q=mixing_ratio.convective_liquid,
                 dqdt=gfdl1m_fill_negative_tendency_cloud_micro.convective_liquid,
-                mass=gfdl_1m_mass,
+                mass=mass,
                 fill_dqdt=True,
             )
         else:
-            self._fill_negative_q(q=mixing_ratio.convective_liquid, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.convective_liquid, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.large_scale_ice is not None:
-            self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.large_scale_ice, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.large_scale_ice, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.convective_ice is not None:
-            self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.convective_ice, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.convective_ice, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.rain is not None:
-            self._fill_negative_q(q=mixing_ratio.rain, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.rain, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.rain, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.rain, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.rain, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.rain, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.snow is not None:
-            self._fill_negative_q(q=mixing_ratio.snow, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.snow, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.snow, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.snow, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.snow, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.snow, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
         if gfdl1m_fill_negative_tendency_cloud_micro.graupel is not None:
-            self._fill_negative_q(q=mixing_ratio.graupel, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.graupel, mass=gfdl_1m_mass, fill_dqdt=True)
+            self._fill_negative_q(q=mixing_ratio.graupel, dqdt=gfdl1m_fill_negative_tendency_cloud_micro.graupel, mass=mass, fill_dqdt=True)
         else:
-            self._fill_negative_q(q=mixing_ratio.graupel, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+            self._fill_negative_q(q=mixing_ratio.graupel, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
 
         self._precip_diagnostics(
             freezing_rainfall=surface_freezing_rainfall,
@@ -741,7 +741,7 @@ class GFDL1MMicrophysics(NDSLRuntime):
 
         self._radiation_coupling_scale_aware(
             t=atmos_t,
-            p_mb=gfdl_1m_p_mb,
+            p_mb=p_mb,
             cloud_particle_effective_radius_liquid=cloud_particle_effective_radius.liquid,
             cloud_particle_effective_radius_ice=cloud_particle_effective_radius.ice,
             concentration_liquid=concentration.liquid,
@@ -766,14 +766,14 @@ class GFDL1MMicrophysics(NDSLRuntime):
             vapor=mixing_ratio.vapor,
         )
 
-        self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.convective_liquid, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.graupel, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.large_scale_liquid, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.rain, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.snow, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
-        self._fill_negative_q(q=mixing_ratio.vapor, dqdt=gfdl_1m_dummy_field_no_read_no_write, mass=gfdl_1m_mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.convective_ice, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.convective_liquid, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.graupel, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.large_scale_ice, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.large_scale_liquid, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.rain, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.snow, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
+        self._fill_negative_q(q=mixing_ratio.vapor, dqdt=dummy_field_no_read_no_write, mass=mass, fill_dqdt=False)
 
         self._update_microphysics_tendencies(
             dcloud_fraction_dt_micro=tendencies_dcloud_fraction_dt_micro,

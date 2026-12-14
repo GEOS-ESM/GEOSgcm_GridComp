@@ -116,15 +116,15 @@ class GFDL1MDiagnostics(NDSLRuntime):
         tendencies_du_dt_micro: Quantity,
         tendencies_dv_dt_macro: Quantity,
         tendencies_dv_dt_micro: Quantity,
-        gfdl_1m_edge_height_above_surface: Quantity,
-        gfdl_1m_layer_thickness: Quantity,
-        gfdl_1m_mass: Quantity,
-        gfdl_1m_p_mb: Quantity,
-        gfdl_1m_reflectivity: Quantity,
-        gfdl_1m_temporary_3d: Quantity,
-        gfdl_1m_temporary_3d_2: Quantity,
-        gfdl_1m_u_unmodified: Quantity,
-        gfdl_1m_v_unmodified: Quantity,
+        edge_height_above_surface: Quantity,
+        layer_thickness: Quantity,
+        mass: Quantity,
+        p_mb: Quantity,
+        reflectivity: Quantity,
+        temporary_3d: Quantity,
+        temporary_3d_2: Quantity,
+        u_unmodified: Quantity,
+        v_unmodified: Quantity,
     ):
         """Compute various diagnostic terms outputs."""
         if cloud_large_scale_rainwater_source is not None:
@@ -139,19 +139,19 @@ class GFDL1MDiagnostics(NDSLRuntime):
             self._add(
                 summand_1=tendencies_du_dt_macro,
                 summand_2=tendencies_du_dt_micro,
-                sum=gfdl_1m_temporary_3d,
+                sum=temporary_3d,
             )
             self._add(
                 summand_1=tendencies_dv_dt_macro,
                 summand_2=tendencies_dv_dt_micro,
-                sum=gfdl_1m_temporary_3d_2,
+                sum=temporary_3d_2,
             )
             self._dissipative_kinetic_energy_heating(
-                mass=gfdl_1m_mass,
-                u=gfdl_1m_u_unmodified,
-                v=gfdl_1m_v_unmodified,
-                du=gfdl_1m_temporary_3d,
-                dv=gfdl_1m_temporary_3d_2,
+                mass=mass,
+                u=u_unmodified,
+                v=v_unmodified,
+                du=temporary_3d,
+                dv=temporary_3d_2,
                 dt=tendencies_dt_dt_friction_pressure_weighted,
             )
 
@@ -169,11 +169,11 @@ class GFDL1MDiagnostics(NDSLRuntime):
             radar_reflectivity_max=radar_reflectivity_max,
             radar_reflectivity_maximum_composite_10cm=radar_reflectivity_maximum_composite_10cm,
             radar_reflectivity_minus_10_c=radar_reflectivity_minus_10_c,
-            gfdl_1m_edge_height_above_surface=gfdl_1m_edge_height_above_surface,
-            gfdl_1m_layer_thickness=gfdl_1m_layer_thickness,
-            gfdl_1m_p_mb=gfdl_1m_p_mb,
-            gfdl_1m_reflectivity=gfdl_1m_reflectivity,
-            gfdl_1m_temporary_3d_2=gfdl_1m_temporary_3d_2,
+            gfdl_1m_edge_height_above_surface=edge_height_above_surface,
+            gfdl_1m_layer_thickness=layer_thickness,
+            gfdl_1m_p_mb=p_mb,
+            gfdl_1m_reflectivity=reflectivity,
+            gfdl_1m_temporary_3d_2=temporary_3d_2,
         )
 
         if mass_fraction.suspended_graupel is not None:
@@ -189,7 +189,7 @@ class GFDL1MDiagnostics(NDSLRuntime):
                 large_scale_ice=mixing_ratio.large_scale_ice,
                 graupel=mixing_ratio.graupel,
                 snow=mixing_ratio.snow,
-                mass=gfdl_1m_mass,
+                mass=mass,
                 ice_water_path=cloud_ice_water_path,
             )
 
@@ -198,6 +198,6 @@ class GFDL1MDiagnostics(NDSLRuntime):
                 convective_liquid=mixing_ratio.convective_liquid,
                 large_scale_liquid=mixing_ratio.large_scale_liquid,
                 rain=mixing_ratio.rain,
-                mass=gfdl_1m_mass,
+                mass=mass,
                 liquid_water_path=cloud_liquid_water_path,
             )
