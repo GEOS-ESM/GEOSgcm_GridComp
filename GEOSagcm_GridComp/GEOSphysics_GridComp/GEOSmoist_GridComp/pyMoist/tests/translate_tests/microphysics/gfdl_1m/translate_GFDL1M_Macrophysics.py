@@ -238,11 +238,11 @@ class TranslateGFDL1M_Macrophysics(TranslateFortranData2Py):
             tendencies_dvapor_dt_macro=state.microphysics_state.tendencies.dvapor_dt_macro,
             total_water=state.microphysics_state.total_water,
             vertical_motion=state.microphysics_state.vertical_motion,
-            gfdl_1m_layer_height_above_surface=locals.layer_height_above_surface,
-            gfdl_1m_mass=locals.mass,
-            gfdl_1m_p_mb=locals.p_mb,
-            gfdl_1m_saturation_specific_humidity_ice=locals.saturation_specific_humidity_ice,
-            gfdl_1m_saturation_specific_humidity_liquid=locals.saturation_specific_humidity_liquid,
+            layer_height_above_surface=locals.layer_height_above_surface,
+            mass=locals.mass,
+            p_mb=locals.p_mb,
+            saturation_specific_humidity_ice=locals.saturation_specific_humidity_ice,
+            saturation_specific_humidity_liquid=locals.saturation_specific_humidity_liquid,
         )
 
         # Return the requested phase fields and convert KPBLSC back to the

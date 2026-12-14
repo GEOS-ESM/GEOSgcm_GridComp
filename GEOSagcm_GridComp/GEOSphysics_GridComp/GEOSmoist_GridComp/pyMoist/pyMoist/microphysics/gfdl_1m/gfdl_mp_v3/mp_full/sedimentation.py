@@ -593,7 +593,7 @@ class Sedimentation(NDSLRuntime):
         )
 
         # initialize locals for sedimentation
-        self._sedimentation_locals = SedimentationLocals.make_locals(quantity_factory)
+        self._locals = SedimentationLocals.make_locals(quantity_factory)
 
         # make config visible at runtime
         self._mp_config = mp_config
@@ -601,77 +601,77 @@ class Sedimentation(NDSLRuntime):
 
     def __call__(
         self,
-        gfdl_mp_v3_convection_fraction: Quantity,
-        gfdl_mp_v3_density: Quantity,
-        gfdl_mp_v3_density_factor: Quantity,
-        gfdl_mp_v3_dry_dp: Quantity,
-        gfdl_mp_v3_dz: Quantity,
-        gfdl_mp_v3_mixing_ratio_graupel: Quantity,
-        gfdl_mp_v3_mixing_ratio_ice: Quantity,
-        gfdl_mp_v3_mixing_ratio_liquid: Quantity,
-        gfdl_mp_v3_mixing_ratio_rain: Quantity,
-        gfdl_mp_v3_mixing_ratio_snow: Quantity,
-        gfdl_mp_v3_mixing_ratio_vapor: Quantity,
-        gfdl_mp_v3_t: Quantity,
-        gfdl_mp_v3_total_energy_delta: Quantity,
-        gfdl_mp_v3_u: Quantity,
-        gfdl_mp_v3_v: Quantity,
-        gfdl_mp_v3_w: Quantity,
-        mp_full_precip_graupel: Quantity,
-        mp_full_precip_ice: Quantity,
-        mp_full_precip_liquid: Quantity,
-        mp_full_precip_rain: Quantity,
-        mp_full_precip_snow: Quantity,
-        mp_full_surface_precip_graupel: Quantity,
-        mp_full_surface_precip_ice: Quantity,
-        mp_full_surface_precip_liquid: Quantity,
-        mp_full_surface_precip_rain: Quantity,
-        mp_full_surface_precip_snow: Quantity,
-        mp_full_terminal_velocity_graupel: Quantity,
-        mp_full_terminal_velocity_ice: Quantity,
-        mp_full_terminal_velocity_liquid: Quantity,
-        mp_full_terminal_velocity_rain: Quantity,
-        mp_full_terminal_velocity_snow: Quantity,
+        convection_fraction: Quantity,
+        density: Quantity,
+        density_factor: Quantity,
+        dry_dp: Quantity,
+        dz: Quantity,
+        mixing_ratio_graupel: Quantity,
+        mixing_ratio_ice: Quantity,
+        mixing_ratio_liquid: Quantity,
+        mixing_ratio_rain: Quantity,
+        mixing_ratio_snow: Quantity,
+        mixing_ratio_vapor: Quantity,
+        t: Quantity,
+        total_energy_delta: Quantity,
+        u: Quantity,
+        v: Quantity,
+        w: Quantity,
+        precip_graupel: Quantity,
+        precip_ice: Quantity,
+        precip_liquid: Quantity,
+        precip_rain: Quantity,
+        precip_snow: Quantity,
+        surface_precip_graupel: Quantity,
+        surface_precip_ice: Quantity,
+        surface_precip_liquid: Quantity,
+        surface_precip_rain: Quantity,
+        surface_precip_snow: Quantity,
+        terminal_velocity_graupel: Quantity,
+        terminal_velocity_ice: Quantity,
+        terminal_velocity_liquid: Quantity,
+        terminal_velocity_rain: Quantity,
+        terminal_velocity_snow: Quantity,
     ):
 
         # reset locals
-        self._set_value_2d(mp_full_surface_precip_ice, Float(0.0))
-        self._set_value_2d(mp_full_surface_precip_liquid, Float(0.0))
-        self._set_value_2d(mp_full_surface_precip_graupel, Float(0.0))
-        self._set_value_2d(mp_full_surface_precip_rain, Float(0.0))
-        self._set_value_2d(mp_full_surface_precip_snow, Float(0.0))
+        self._set_value_2d(surface_precip_ice, Float(0.0))
+        self._set_value_2d(surface_precip_liquid, Float(0.0))
+        self._set_value_2d(surface_precip_graupel, Float(0.0))
+        self._set_value_2d(surface_precip_rain, Float(0.0))
+        self._set_value_2d(surface_precip_snow, Float(0.0))
 
-        self._set_value(mp_full_precip_ice, Float(0.0))
-        self._set_value(mp_full_precip_liquid, Float(0.0))
-        self._set_value(mp_full_precip_graupel, Float(0.0))
-        self._set_value(mp_full_precip_rain, Float(0.0))
-        self._set_value(mp_full_precip_snow, Float(0.0))
+        self._set_value(precip_ice, Float(0.0))
+        self._set_value(precip_liquid, Float(0.0))
+        self._set_value(precip_graupel, Float(0.0))
+        self._set_value(precip_rain, Float(0.0))
+        self._set_value(precip_snow, Float(0.0))
 
-        self._set_value(mp_full_terminal_velocity_ice, Float(0.0))
-        self._set_value(mp_full_terminal_velocity_liquid, Float(0.0))
-        self._set_value(mp_full_terminal_velocity_graupel, Float(0.0))
-        self._set_value(mp_full_terminal_velocity_rain, Float(0.0))
-        self._set_value(mp_full_terminal_velocity_snow, Float(0.0))
+        self._set_value(terminal_velocity_ice, Float(0.0))
+        self._set_value(terminal_velocity_liquid, Float(0.0))
+        self._set_value(terminal_velocity_graupel, Float(0.0))
+        self._set_value(terminal_velocity_rain, Float(0.0))
+        self._set_value(terminal_velocity_snow, Float(0.0))
 
         # --------------------------------------------------
         # calculate heat capacities and latent heat coefficients
         # --------------------------------------------------
         self._calc_mhc_lhc_wrapper(
-            t=gfdl_mp_v3_t,
-            vapor=gfdl_mp_v3_mixing_ratio_vapor,
-            ice=gfdl_mp_v3_mixing_ratio_ice,
-            liquid=gfdl_mp_v3_mixing_ratio_liquid,
-            graupel=gfdl_mp_v3_mixing_ratio_graupel,
-            rain=gfdl_mp_v3_mixing_ratio_rain,
-            snow=gfdl_mp_v3_mixing_ratio_snow,
-            total_liquid=self._sedimentation_locals.total_liquid,
-            total_solid=self._sedimentation_locals.total_solid,
-            cvm=self._sedimentation_locals.cvm,
-            total_energy=self._sedimentation_locals.total_energy,
-            lcpk=self._sedimentation_locals.lcpk,
-            icpk=self._sedimentation_locals.icpk,
-            tcpk=self._sedimentation_locals.tcpk,
-            tcp3=self._sedimentation_locals.tcp3,
+            t=t,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            total_liquid=self._locals.total_liquid,
+            total_solid=self._locals.total_solid,
+            cvm=self._locals.cvm,
+            total_energy=self._locals.total_energy,
+            lcpk=self._locals.lcpk,
+            icpk=self._locals.icpk,
+            tcpk=self._locals.tcpk,
+            tcp3=self._locals.tcp3,
         )
 
         # --------------------------------------------------
@@ -679,10 +679,10 @@ class Sedimentation(NDSLRuntime):
         # --------------------------------------------------
         if self._mp_namelist.DO_PSD_ICE_FALL:
             self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-                condensate=gfdl_mp_v3_mixing_ratio_ice,
-                density=gfdl_mp_v3_density,
-                density_factor=gfdl_mp_v3_density_factor,
-                terminal_velocity=mp_full_terminal_velocity_ice,
+                condensate=mixing_ratio_ice,
+                density=density,
+                density_factor=density_factor,
+                terminal_velocity=terminal_velocity_ice,
                 tva=self._mp_config.TVAI,
                 tvb=self._mp_config.TVBI,
                 blin=self._mp_namelist.BLINI,
@@ -694,11 +694,11 @@ class Sedimentation(NDSLRuntime):
             )
         else:
             self._compute_terminal_velocity_ice(
-                t=gfdl_mp_v3_t,
-                ice=gfdl_mp_v3_mixing_ratio_ice,
-                density=gfdl_mp_v3_density,
-                terminal_velocity_ice=mp_full_terminal_velocity_ice,
-                convection_fraction=gfdl_mp_v3_convection_fraction,
+                t=t,
+                ice=mixing_ratio_ice,
+                density=density,
+                terminal_velocity_ice=terminal_velocity_ice,
+                convection_fraction=convection_fraction,
             )
 
         if self._mp_namelist.DO_SEDI_MELT_QI:
@@ -712,46 +712,46 @@ class Sedimentation(NDSLRuntime):
             )
 
         self._set_heights(
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            terminal_velocity=mp_full_terminal_velocity_ice,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            terminal_velocity=terminal_velocity_ice,
         )
 
         self._compute_terminal_fall(
-            t=gfdl_mp_v3_t,
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            dry_dp=gfdl_mp_v3_dry_dp,
-            vapor=gfdl_mp_v3_mixing_ratio_vapor,
-            ice=gfdl_mp_v3_mixing_ratio_ice,
-            liquid=gfdl_mp_v3_mixing_ratio_liquid,
-            graupel=gfdl_mp_v3_mixing_ratio_graupel,
-            rain=gfdl_mp_v3_mixing_ratio_rain,
-            snow=gfdl_mp_v3_mixing_ratio_snow,
-            terminal_velocity=mp_full_terminal_velocity_ice,
-            precip_at_surface=mp_full_surface_precip_ice,
-            precip=mp_full_precip_ice,
-            dtotal_energy=gfdl_mp_v3_total_energy_delta,
-            u=gfdl_mp_v3_u,
-            v=gfdl_mp_v3_v,
-            w=gfdl_mp_v3_w,
+            t=t,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            dry_dp=dry_dp,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            terminal_velocity=terminal_velocity_ice,
+            precip_at_surface=surface_precip_ice,
+            precip=precip_ice,
+            dtotal_energy=total_energy_delta,
+            u=u,
+            v=v,
+            w=w,
             mode=Int(1),
         )
 
-        self._ensure_non_negative_at_toa(field=mp_full_precip_ice)
+        self._ensure_non_negative_at_toa(field=precip_ice)
 
         # --------------------------------------------------
         # terminal fall and melting of falling snow into rain
         # --------------------------------------------------
         self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-            condensate=gfdl_mp_v3_mixing_ratio_snow,
-            density=gfdl_mp_v3_density,
-            density_factor=gfdl_mp_v3_density_factor,
-            terminal_velocity=mp_full_terminal_velocity_snow,
+            condensate=mixing_ratio_snow,
+            density=density,
+            density_factor=density_factor,
+            terminal_velocity=terminal_velocity_snow,
             tva=self._mp_config.TVAS,
             tvb=self._mp_config.TVBS,
             blin=self._mp_namelist.BLINS,
@@ -773,47 +773,47 @@ class Sedimentation(NDSLRuntime):
             )
 
         self._set_heights(
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            terminal_velocity=mp_full_terminal_velocity_snow,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            terminal_velocity=terminal_velocity_snow,
         )
 
         self._compute_terminal_fall(
-            t=gfdl_mp_v3_t,
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            dry_dp=gfdl_mp_v3_dry_dp,
-            vapor=gfdl_mp_v3_mixing_ratio_vapor,
-            ice=gfdl_mp_v3_mixing_ratio_ice,
-            liquid=gfdl_mp_v3_mixing_ratio_liquid,
-            graupel=gfdl_mp_v3_mixing_ratio_graupel,
-            rain=gfdl_mp_v3_mixing_ratio_rain,
-            snow=gfdl_mp_v3_mixing_ratio_snow,
-            terminal_velocity=mp_full_terminal_velocity_snow,
-            precip_at_surface=mp_full_surface_precip_snow,
-            precip=mp_full_precip_snow,
-            dtotal_energy=gfdl_mp_v3_total_energy_delta,
-            u=gfdl_mp_v3_u,
-            v=gfdl_mp_v3_v,
-            w=gfdl_mp_v3_w,
+            t=t,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            dry_dp=dry_dp,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            terminal_velocity=terminal_velocity_snow,
+            precip_at_surface=surface_precip_snow,
+            precip=precip_snow,
+            dtotal_energy=total_energy_delta,
+            u=u,
+            v=v,
+            w=w,
             mode=Int(5),
         )
 
-        self._ensure_non_negative_at_toa(field=mp_full_precip_snow)
+        self._ensure_non_negative_at_toa(field=precip_snow)
 
         # --------------------------------------------------
         # terminal fall and melting of falling graupel into rain
         # --------------------------------------------------
         if self._mp_namelist.DO_HAIL:
             self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-                condensate=gfdl_mp_v3_mixing_ratio_graupel,
-                density=gfdl_mp_v3_density,
-                density_factor=gfdl_mp_v3_density_factor,
-                terminal_velocity=mp_full_terminal_velocity_graupel,
+                condensate=mixing_ratio_graupel,
+                density=density,
+                density_factor=density_factor,
+                terminal_velocity=terminal_velocity_graupel,
                 tva=self._mp_config.TVAG,
                 tvb=self._mp_config.TVBG,
                 blin=self._mp_namelist.BLING,
@@ -825,10 +825,10 @@ class Sedimentation(NDSLRuntime):
             )
         else:
             self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-                condensate=gfdl_mp_v3_mixing_ratio_graupel,
-                density=gfdl_mp_v3_density,
-                density_factor=gfdl_mp_v3_density_factor,
-                terminal_velocity=mp_full_terminal_velocity_graupel,
+                condensate=mixing_ratio_graupel,
+                density=density,
+                density_factor=density_factor,
+                terminal_velocity=terminal_velocity_graupel,
                 tva=self._mp_config.TVAG,
                 tvb=self._mp_config.TVBG,
                 blin=self._mp_namelist.BLING,
@@ -850,47 +850,47 @@ class Sedimentation(NDSLRuntime):
             )
 
         self._set_heights(
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            terminal_velocity=mp_full_terminal_velocity_graupel,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            terminal_velocity=terminal_velocity_graupel,
         )
 
         self._compute_terminal_fall(
-            t=gfdl_mp_v3_t,
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            dry_dp=gfdl_mp_v3_dry_dp,
-            vapor=gfdl_mp_v3_mixing_ratio_vapor,
-            ice=gfdl_mp_v3_mixing_ratio_ice,
-            liquid=gfdl_mp_v3_mixing_ratio_liquid,
-            graupel=gfdl_mp_v3_mixing_ratio_graupel,
-            rain=gfdl_mp_v3_mixing_ratio_rain,
-            snow=gfdl_mp_v3_mixing_ratio_snow,
-            terminal_velocity=mp_full_terminal_velocity_graupel,
-            precip_at_surface=mp_full_surface_precip_graupel,
-            precip=mp_full_precip_graupel,
-            dtotal_energy=gfdl_mp_v3_total_energy_delta,
-            u=gfdl_mp_v3_u,
-            v=gfdl_mp_v3_v,
-            w=gfdl_mp_v3_w,
+            t=t,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            dry_dp=dry_dp,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            terminal_velocity=terminal_velocity_graupel,
+            precip_at_surface=surface_precip_graupel,
+            precip=precip_graupel,
+            dtotal_energy=total_energy_delta,
+            u=u,
+            v=v,
+            w=w,
             mode=Int(3),
         )
 
-        self._ensure_non_negative_at_toa(field=mp_full_precip_graupel)
+        self._ensure_non_negative_at_toa(field=precip_graupel)
 
         # --------------------------------------------------
         # terminal fall of cloud water
         # --------------------------------------------------
         if self._mp_namelist.DO_PSD_WATER_FALL:
             self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-                condensate=gfdl_mp_v3_mixing_ratio_liquid,
-                density=gfdl_mp_v3_density,
-                density_factor=gfdl_mp_v3_density_factor,
-                terminal_velocity=mp_full_terminal_velocity_liquid,
+                condensate=mixing_ratio_liquid,
+                density=density,
+                density_factor=density_factor,
+                terminal_velocity=terminal_velocity_liquid,
                 tva=self._mp_config.TVAW,
                 tvb=self._mp_config.TVBW,
                 blin=self._mp_namelist.BLINW,
@@ -901,46 +901,46 @@ class Sedimentation(NDSLRuntime):
                 const_v=self._mp_namelist.CONST_VW,
             )
             self._set_heights(
-                ze=self._sedimentation_locals.ze,
-                zs=self._sedimentation_locals.zs,
-                zt=self._sedimentation_locals.zt,
-                dz=gfdl_mp_v3_dz,
-                terminal_velocity=mp_full_terminal_velocity_liquid,
+                ze=self._locals.ze,
+                zs=self._locals.zs,
+                zt=self._locals.zt,
+                dz=dz,
+                terminal_velocity=terminal_velocity_liquid,
             )
 
             self._compute_terminal_fall(
-                t=gfdl_mp_v3_t,
-                ze=self._sedimentation_locals.ze,
-                zs=self._sedimentation_locals.zs,
-                zt=self._sedimentation_locals.zt,
-                dz=gfdl_mp_v3_dz,
-                dry_dp=gfdl_mp_v3_dry_dp,
-                vapor=gfdl_mp_v3_mixing_ratio_vapor,
-                ice=gfdl_mp_v3_mixing_ratio_ice,
-                liquid=gfdl_mp_v3_mixing_ratio_liquid,
-                graupel=gfdl_mp_v3_mixing_ratio_graupel,
-                rain=gfdl_mp_v3_mixing_ratio_rain,
-                snow=gfdl_mp_v3_mixing_ratio_snow,
-                terminal_velocity=mp_full_terminal_velocity_liquid,
-                precip_at_surface=mp_full_surface_precip_liquid,
-                precip=mp_full_precip_liquid,
-                dtotal_energy=gfdl_mp_v3_total_energy_delta,
-                u=gfdl_mp_v3_u,
-                v=gfdl_mp_v3_v,
-                w=gfdl_mp_v3_w,
+                t=t,
+                ze=self._locals.ze,
+                zs=self._locals.zs,
+                zt=self._locals.zt,
+                dz=dz,
+                dry_dp=dry_dp,
+                vapor=mixing_ratio_vapor,
+                ice=mixing_ratio_ice,
+                liquid=mixing_ratio_liquid,
+                graupel=mixing_ratio_graupel,
+                rain=mixing_ratio_rain,
+                snow=mixing_ratio_snow,
+                terminal_velocity=terminal_velocity_liquid,
+                precip_at_surface=surface_precip_liquid,
+                precip=precip_liquid,
+                dtotal_energy=total_energy_delta,
+                u=u,
+                v=v,
+                w=w,
                 mode=Int(2),
             )
 
-            self._ensure_non_negative_at_toa(field=mp_full_precip_liquid)
+            self._ensure_non_negative_at_toa(field=precip_liquid)
 
         # --------------------------------------------------
         # terminal fall of rain
         # --------------------------------------------------
         self._compute_terminal_velocity_graupel_rain_snow_wrapper(
-            condensate=gfdl_mp_v3_mixing_ratio_rain,
-            density=gfdl_mp_v3_density,
-            density_factor=gfdl_mp_v3_density_factor,
-            terminal_velocity=mp_full_terminal_velocity_rain,
+            condensate=mixing_ratio_rain,
+            density=density,
+            density_factor=density_factor,
+            terminal_velocity=terminal_velocity_rain,
             tva=self._mp_config.TVAR,
             tvb=self._mp_config.TVBR,
             blin=self._mp_namelist.BLINR,
@@ -952,34 +952,34 @@ class Sedimentation(NDSLRuntime):
         )
 
         self._set_heights(
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            terminal_velocity=mp_full_terminal_velocity_rain,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            terminal_velocity=terminal_velocity_rain,
         )
 
         self._compute_terminal_fall(
-            t=gfdl_mp_v3_t,
-            ze=self._sedimentation_locals.ze,
-            zs=self._sedimentation_locals.zs,
-            zt=self._sedimentation_locals.zt,
-            dz=gfdl_mp_v3_dz,
-            dry_dp=gfdl_mp_v3_dry_dp,
-            vapor=gfdl_mp_v3_mixing_ratio_vapor,
-            ice=gfdl_mp_v3_mixing_ratio_ice,
-            liquid=gfdl_mp_v3_mixing_ratio_liquid,
-            graupel=gfdl_mp_v3_mixing_ratio_graupel,
-            rain=gfdl_mp_v3_mixing_ratio_rain,
-            snow=gfdl_mp_v3_mixing_ratio_snow,
-            terminal_velocity=mp_full_terminal_velocity_rain,
-            precip_at_surface=mp_full_surface_precip_rain,
-            precip=mp_full_precip_rain,
-            dtotal_energy=gfdl_mp_v3_total_energy_delta,
-            u=gfdl_mp_v3_u,
-            v=gfdl_mp_v3_v,
-            w=gfdl_mp_v3_w,
+            t=t,
+            ze=self._locals.ze,
+            zs=self._locals.zs,
+            zt=self._locals.zt,
+            dz=dz,
+            dry_dp=dry_dp,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            terminal_velocity=terminal_velocity_rain,
+            precip_at_surface=surface_precip_rain,
+            precip=precip_rain,
+            dtotal_energy=total_energy_delta,
+            u=u,
+            v=v,
+            w=w,
             mode=Int(4),
         )
 
-        self._ensure_non_negative_at_toa(field=mp_full_precip_rain)
+        self._ensure_non_negative_at_toa(field=precip_rain)
