@@ -2,14 +2,18 @@ import dace
 from ndsl import NDSLRuntime, OptimizationConfig, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, K, computation, erfc, exp, float32, int32, int64, interval, isnan, log, sqrt, tanh, erf
-from ndsl.dsl.typing import Bool, BoolFieldIJ, FloatField, FloatFieldIJ, IntField, IntFieldIJ, Int
+from ndsl.dsl.typing import Bool, BoolFieldIJ, Float, FloatField, FloatFieldIJ, IntField, IntFieldIJ, Int
 
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
 from pyTurbulence.SHOCMF.locals import SHOCMFLocals
 from pyTurbulence.SHOCMF.state import SHOCMFState
 from pyTurbulence.SHOCMF.shocmf_functions import condensation_edmfA, condensation_edmf
 import pyTurbulence.constants as constants
-from pyTurbulence.field_types import FloatField_UpdraftProperties
+from pyTurbulence.field_types import (
+    FloatField_UpdraftProperties,
+    IntField_UpdraftProperties,
+)
+from pyTurbulence.SHOCMF.types import IntFieldIJ_Seed
 from pyMoist.saturation_tables.tables.liquid_exact import liquid_exact
 from pyMoist.saturation_tables.tables.ice_exact import ice_exact
 from pyMoist.saturation_tables.formulation import SaturationFormulation
@@ -291,6 +295,69 @@ def flip_variables(
             if ztop > 100.0:
                 dp = p-p[0,0,1]
 
+
+def compute_entrainment(
+    nup2: IntFieldIJ,
+    L0: FloatFieldIJ,
+    zw: FloatField,
+    thl: FloatField,
+    wthv: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    ztop: FloatFieldIJ,
+    the_seed: IntFieldIJ_Seed,
+    ENTi: IntField_UpdraftProperties,
+    ENTf: FloatField_UpdraftProperties,
+    ENT: FloatField_UpdraftProperties,
+):
+    from __externals__ import ENTRAIN, ENT0, STOCHFRAC
+
+    # Poisson sampling is deferred; ENTi is supplied by the caller for now.
+    with computation(FORWARD), interval(0, 1):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            if ztop > 100.0:
+                thl100 = 100.0 * thl
+                thl100_next = 100.0 * thl[0, 0, 1]
+                seed1: Int = int32(
+                    1_000_000 * (thl100 - int32(thl100))
+                )
+                seed2: Int = int32(
+                    1_000_000 * (thl100_next - int32(thl100_next))
+                )
+                if seed1 == 0:
+                    seed1 = 5
+                if seed2 == 0:
+                    seed2 = -5
+                the_seed[0, 0][0] = seed1
+                the_seed[0, 0][1] = seed2
+
+    # poisson(ENTf, ENTi, the_seed[0, 0])
+
+    with computation(PARALLEL), interval(...):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            if ztop > 100.0:
+                dz = zw[0, 0, 1] - zw
+                idx = 0
+                while idx < nup2:
+                    ENTf[0, 0, 0][idx] = dz / L0
+
+                    if L0 > 0.0:
+                        if ENTRAIN == 0 or ENTRAIN == 4:
+                            ENT[0, 0, 0][idx] = (
+                                (1.0 - STOCHFRAC) * ENT0 / L0
+                                + STOCHFRAC
+                                * float32(ENTi[0, 0, 0][idx])
+                                * ENT0
+                                / dz
+                            )
+                            if zw[0,0,1] > 2500.0:
+                                ENT[0, 0, 0][idx] = ENT[0, 0, 0][idx] * (
+                                    1.0 + (zw[0,0,1] - 2500.0) / 500.0
+                                )
+                    else:
+                        ENT[0, 0, 0][idx] = 0.0
+
+                    idx = idx + 1
 
 def surface_conditions(
     wmin: FloatFieldIJ,
@@ -1143,6 +1210,11 @@ class RUN_EDMF(NDSLRuntime):
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
+        self._compute_entrainment = self.stencil_factory.from_dims_halo(
+            func=compute_entrainment,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+        )
+
         self._flip_variables = self.stencil_factory.from_dims_halo(
             func=flip_variables,
             compute_dims=[I_DIM, J_DIM, K_DIM],
@@ -1243,6 +1315,8 @@ class RUN_EDMF(NDSLRuntime):
             compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
         )
 
+        if config.ENTRAIN == 1:
+            raise NotImplementedError("ENTRAIN == 1 path in `compute_entrainment` has not been ported yet.")
 
 
     def __call__(
@@ -1350,7 +1424,20 @@ class RUN_EDMF(NDSLRuntime):
         #     pw3=,
         # )
 
-        #Poisson
+        # self._compute_entrainment(
+        #     nup2=,
+        #     L0=,
+        #     zw=,
+        #     thl=,
+        #     wthv=,
+        #     tmp_solver=,
+        #     phis=,
+        #     ztop=,
+        #     the_seed=,
+        #     ENTi=,
+        #     ENTf=,
+        #     ENT=,
+        # )
 
         #self._surface_conditions(
         #     wmin=,
