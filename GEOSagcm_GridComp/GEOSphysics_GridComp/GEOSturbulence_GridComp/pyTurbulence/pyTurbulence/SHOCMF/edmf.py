@@ -1012,6 +1012,66 @@ def mask_and_flip_edmf_plumes(
     #                 idx = idx + 1
 
 
+def compute_explicit_state_update(
+    pw3: FloatField,
+    rhoe3: FloatField,
+    aws3: FloatField,
+    awqv3: FloatField,
+    awql3: FloatField,
+    awqi3: FloatField,
+    awu3: FloatField,
+    awv3: FloatField,
+    dmi: FloatField,
+    YS: FloatField,
+    YQV: FloatField,
+    YQL: FloatField,
+    YQI: FloatField,
+    YU: FloatField,
+    YV: FloatField,
+):
+    from __externals__ import dt, k_end
+
+    with computation(PARALLEL), interval(0, -1):
+        dmi = constants.MAPL_GRAV * dt / (
+            pw3[0,0,1] - pw3
+        )
+        YS = (
+            rhoe3[0,0,1] * aws3[0,0,1]
+            - rhoe3 * aws3
+        )
+        YQV = (
+            rhoe3[0,0,1] * awqv3[0,0,1]
+            - rhoe3 * awqv3
+        )
+        YQL = (
+            rhoe3[0,0,1] * awql3[0,0,1]
+            - rhoe3 * awql3
+        )
+        YQI = (
+            rhoe3[0,0,1] * awqi3[0,0,1]
+            - rhoe3 * awqi3
+        )
+        YU = (
+            rhoe3[0,0,1] * awu3[0,0,1]
+            - rhoe3 * awu3
+        )
+        YV = (
+            rhoe3[0,0,1] * awv3[0,0,1]
+            - rhoe3 * awv3
+        )
+
+    with computation(FORWARD), interval(-1, None):
+        dmi = constants.MAPL_GRAV * dt / (
+            pw3[0,0,1] - pw3
+        )
+        YS = -rhoe3 * aws3
+        YQV = -rhoe3 * awqv3
+        YQL = -rhoe3 * awql3
+        YQI = -rhoe3 * awqi3
+        YU = -rhoe3 * awu3
+        YV = -rhoe3 * awv3
+
+
 class RUN_EDMF(NDSLRuntime):
     def __init__(
         self,
@@ -1121,6 +1181,12 @@ class RUN_EDMF(NDSLRuntime):
         self._compute_edmf_diagnostics = self.stencil_factory.from_dims_halo(
             func=compute_edmf_diagnostics,
             compute_dims=[I_DIM, J_DIM, K_DIM],
+        )
+
+        self._compute_explicit_state_update = self.stencil_factory.from_dims_halo(
+            func=compute_explicit_state_update,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"dt": config.dt},
         )
 
         self._flip_outputs = self.stencil_factory.from_dims_halo(
@@ -1443,6 +1509,24 @@ class RUN_EDMF(NDSLRuntime):
         #     ae3: FloatField,
         #     mfwhl: FloatField,
         #     mfwqt: FloatField,
+        # )
+
+        # self._compute_explicit_state_update(
+        #     pw3=,
+        #     rhoe3=,
+        #     aws3=,
+        #     awqv3=,
+        #     awql3=,
+        #     awqi3=,
+        #     awu3=,
+        #     awv3=,
+        #     dmi=,
+        #     YS=,
+        #     YQV=,
+        #     YQL=,
+        #     YQI=,
+        #     YU=,
+        #     YV=,
         # )
 
 

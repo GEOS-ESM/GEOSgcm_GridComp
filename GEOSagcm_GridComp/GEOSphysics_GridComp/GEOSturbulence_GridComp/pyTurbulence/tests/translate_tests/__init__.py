@@ -32,6 +32,9 @@ from .SHOCMF.translate_ComputeVarsForSolver import TranslateComputeVarsForSolver
 from .SHOCMF.translate_FlipOutputs import TranslateFlipOutputs
 from .SHOCMF.translate_FlipOutputsForSolver import TranslateFlipOutputsForSolver
 from .SHOCMF.translate_ComputeEDMFDiagnostics import TranslateComputeEDMFDiagnostics
+from .SHOCMF.translate_ComputeExplicitSolverTendencies import (
+    TranslateComputeExplicitSolverTendencies,
+)
 
 __all__ = [
     "TranslateInvertInterfaceVars",
