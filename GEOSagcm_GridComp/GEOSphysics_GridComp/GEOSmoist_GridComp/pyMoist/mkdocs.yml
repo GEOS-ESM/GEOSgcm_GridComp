@@ -1,4 +1,12 @@
 site_name: pyMoist Documentation
+exclude_docs: |
+  /microphysics/gfdl_1m/driver/
+  /microphysics/gfdl_1m/PhaseChange/
+  /microphysics/gfdl_1m/finalize.md
+  /microphysics/gfdl_1m/radiation_coupling.md
+  /microphysics/gfdl_1m/shared_stencils.md
+  /shared/gt4py_workarounds.md
+  /shared/numerical_recipes.md
 theme:
   name: material
   features:
@@ -11,7 +19,7 @@ plugins:
   - mkdocstrings:
       handlers:
         python:
-          paths: [./pyMoist]  # Adjust this path to where your Python modules are
+          paths: [.]
           options:
             # Filter out anything that starts with an underscore.
             # Exceptions for `__init__(...)` and `__call__(...)` methods.
@@ -53,12 +61,10 @@ nav:
   - Home: index.md
   - Top Level:
       - "constants": top/constants.md
-      - "convective_tracers": top/convective_tracers.md
-      - "field_types": top/field_types.md
   - Fortran interface:
       - "geos_pymoist": fortran/geos_pymoist.md
       - "Parametrization interfaces":
-          - "GF2020_interface": fortran/param_interfaces/convection/GF202_interface.md
+          - "GF2020_interface": fortran/param_interfaces/convection/GF_2020_interface.md
           - "UW_interface": fortran/param_interfaces/convection/UW_interface.md
           - "GFDL_1M": fortran/param_interfaces/microphysics/GFDL1M_interface.md
       - "Internals":
@@ -66,7 +72,7 @@ nav:
           - "managed_state": "fortran/managed_state.md"
           - "memory_factory": "fortran/memory_factory.md"
           - "moist_workarounds": "fortran/moist_workarounds.md"
-          - "profiler": "fortran/profiler.md"
+          - "cuda_profiler": "fortran/cuda_profiler.md"
   - Saturation Tables:
       - "tables":
           - "constants": saturation_tables/tables/constants.md
@@ -78,38 +84,11 @@ nav:
       - "saturation_specific_humidity_functions": saturation_tables/saturation_specific_humidity_functions.md
       - "types": saturation_tables/types.md
   - GFDL One Moment Microphysics (GFDL_1M):
-      - "driver":
-          - "check_flags": microphysics/GFDL_1M/driver/check_flags.md
-          - "config_constants": microphysics/GFDL_1M/driver/config_constants.md
-          - "constants": microphysics/GFDL_1M/driver/constants.md
-          - "driver": microphysics/GFDL_1M/driver/driver.md
-          - "fall_speed": microphysics/GFDL_1M/driver/fall_speed.md
-          - "finish": microphysics/GFDL_1M/driver/finish.md
-          - "ice_cloud": microphysics/GFDL_1M/driver/ice_cloud.md
-          - "locals": microphysics/GFDL_1M/driver/locals.md
-          - "masks": microphysics/GFDL_1M/driver/masks.md
-          - "sat_tables": microphysics/GFDL_1M/driver/sat_tables.md
-          - "setup": microphysics/GFDL_1M/driver/setup.md
-          - "stencils": microphysics/GFDL_1M/driver/stencils.md
-          - "terminal_fall": microphysics/GFDL_1M/driver/terminal_fall.md
-          - "warm_rain": microphysics/GFDL_1M/driver/warm_rain.md
-      - "PhaseChange":
-          - "config": microphysics/GFDL_1M/PhaseChange/config.md
-          - "constants": microphysics/GFDL_1M/PhaseChange/constants.md
-          - "evaporate": microphysics/GFDL_1M/PhaseChange/evaporate.md
-          - "hydrostatic_pdf": microphysics/GFDL_1M/PhaseChange/hydrostatic_pdf.md
-          - "melt_freeze": microphysics/GFDL_1M/PhaseChange/melt_freeze.md
-          - "phase_change": microphysics/GFDL_1M/PhaseChange/phase_change.md
-          - "rh_calculations": microphysics/GFDL_1M/PhaseChange/rh_calculations.md
-          - "sublimate": microphysics/GFDL_1M/PhaseChange/sublimate.md
-      - "config": microphysics/GFDL_1M/config.md
-      - "finalize": microphysics/GFDL_1M/finalize.md
-      - "GFDL_1M": microphysics/GFDL_1M/GFDL_1M.md
-      - "locals": microphysics/GFDL_1M/locals.md
-      - "radiation_coupling": microphysics/GFDL_1M/radiation_coupling.md
-      - "setup": microphysics/GFDL_1M/setup.md
-      - "state": microphysics/GFDL_1M/state.md
-      - "shared_stencils": microphysics/GFDL_1M/shared_stencils.md
+      - "config": microphysics/gfdl_1m/config.md
+      - "GFDL_1M": microphysics/gfdl_1m/gfdl_1m.md
+      - "locals": microphysics/gfdl_1m/locals.md
+      - "preprocessing": microphysics/gfdl_1m/preprocessing.md
+      - "state": microphysics/gfdl_1m/state.md
   - University of Washington Shallow Convection (UW):
       - "compute_uwshcu": convection/UW/compute_uwshcu.md
       - "config": convection/UW/config.md
@@ -118,6 +97,40 @@ nav:
       - "uwshcu_functions": convection/UW/uwshcu_functions.md
   - Grell-Freitas Deep Convection (GF 2020):
       - "config": convection/GF_2020/config.md
+      - "cumulus_parameterization":
+          - "air_density": convection/GF_2020/cumulus_parameterization/air_density.md
+          - "buoyancy": convection/GF_2020/cumulus_parameterization/buoyancy.md
+          - "check_config": convection/GF_2020/cumulus_parameterization/check_config.md
+          - "config": convection/GF_2020/cumulus_parameterization/config.md
+          - "constants": convection/GF_2020/cumulus_parameterization/constants.md
+          - "convective_tracers": convection/GF_2020/cumulus_parameterization/convective_tracers.md
+          - "cumulus_parameterization": convection/GF_2020/cumulus_parameterization/cumulus_parameterization.md
+          - "diurnal_cycle": convection/GF_2020/cumulus_parameterization/diurnal_cycle.md
+          - "downdraft": convection/GF_2020/cumulus_parameterization/downdraft.md
+          - "entrainment": convection/GF_2020/cumulus_parameterization/entrainment.md
+          - "environment": convection/GF_2020/cumulus_parameterization/environment.md
+          - "field_types": convection/GF_2020/cumulus_parameterization/field_types.md
+          - "get_levels": convection/GF_2020/cumulus_parameterization/get_levels.md
+          - "kinetic_energy_to_heating": convection/GF_2020/cumulus_parameterization/kinetic_energy_to_heating.md
+          - "large_scale_forcing": convection/GF_2020/cumulus_parameterization/large_scale_forcing.md
+          - "locals": convection/GF_2020/cumulus_parameterization/locals.md
+          - "mass_conservation": convection/GF_2020/cumulus_parameterization/mass_conservation.md
+          - "moist_static_energy": convection/GF_2020/cumulus_parameterization/moist_static_energy.md
+          - "plume_dependent_constants": convection/GF_2020/cumulus_parameterization/plume_dependent_constants.md
+          - "precip": convection/GF_2020/cumulus_parameterization/precip.md
+          - "prepare_output": convection/GF_2020/cumulus_parameterization/prepare_output.md
+          - "profiles": convection/GF_2020/cumulus_parameterization/profiles.md
+          - "setup":
+              - "set_constants": convection/GF_2020/cumulus_parameterization/setup/set_constants.md
+              - "setup": convection/GF_2020/cumulus_parameterization/setup/setup.md
+          - "shared_functions": convection/GF_2020/cumulus_parameterization/shared_functions.md
+          - "shared_stencils": convection/GF_2020/cumulus_parameterization/shared_stencils.md
+          - "smoothing": convection/GF_2020/cumulus_parameterization/smoothing.md
+          - "sounding": convection/GF_2020/cumulus_parameterization/sounding.md
+          - "state": convection/GF_2020/cumulus_parameterization/state.md
+          - "triggers": convection/GF_2020/cumulus_parameterization/triggers.md
+          - "updraft": convection/GF_2020/cumulus_parameterization/updraft.md
+          - "vertical_discretization": convection/GF_2020/cumulus_parameterization/vertical_discretization.md
       - "finalize": convection/GF_2020/finalize.md
       - "GF_2020": convection/GF_2020/GF_2020.md
       - "locals": convection/GF_2020/locals.md
@@ -125,9 +138,7 @@ nav:
       - "state": convection/GF_2020/state.md
   - Shared:
       - "Interpolations": shared/interpolations.md
-      - "Numerical Recipes": shared/numerical_recipes.md
       - "Common Atmospheric Recipes": shared/atmos_recipes.md
-      - "GT4Py Workarounds": shared/gt4py_workarounds.md
-      - "In cloud processes": shared/incloud_processes.md
+      - "In cloud processes": shared/cloud_processes.md
       - "Radiation Coupling": shared/radiation_coupling.md
       - "Redistribute Clouds (microphysics)": shared/redistribute_clouds.md

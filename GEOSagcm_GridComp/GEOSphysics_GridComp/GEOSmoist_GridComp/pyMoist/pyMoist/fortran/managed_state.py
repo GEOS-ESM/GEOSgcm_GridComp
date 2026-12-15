@@ -75,7 +75,7 @@ class MAPLManagedState:
                 _pull_from_fortran(
                     mapl_field_,
                     mapl_state_,
-                    "".join(ndsl_field_.split(".")[1:]),
+                    ".".join(ndsl_field_.split(".")[1:]),
                     getattr(ndsl_state_, inner_dataclass),
                 )
             else:
@@ -121,7 +121,7 @@ class MAPLManagedState:
                 _push_back_to_fortran(
                     mapl_field_,
                     mapl_state_,
-                    "".join(ndsl_field_.split(".")[1:]),
+                    ".".join(ndsl_field_.split(".")[1:]),
                     ndsl_state_.__getattribute__(inner_dataclass),
                 )
             else:
