@@ -7,7 +7,6 @@ from ndsl.dsl.typing import Bool, Float, FloatField, Int
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import D2_ICE, DC_VAP, DELT, E00, LI2, LV0, RVGAS, SATURATION_TABLE_LENGTH, SATURATION_TABLE_TMIN, TICE
 from pyMoist.shared.cloud_processes import ice_fraction
 
-
 GFDLMPV3SaturationTable = GlobalTable[(Float, (int(SATURATION_TABLE_LENGTH)))]
 
 
@@ -248,17 +247,46 @@ class GFDLMPV3Tables:
         if stencil_factory.config.dace_config.do_compile:
             MPI.COMM_WORLD.Barrier()
 
-        # turn the 1x1 quantities into proper 1D arrays so that they work with the GlobalTable mechanics
-        self.table_0 = self._table_0[0, 0, :]
-        self.table_1 = self._table_1[0, 0, :]
-        self.table_2 = self._table_2[0, 0, :]
-        self.table_3 = self._table_3[0, 0, :]
-        self.table_4 = self._table_4[0, 0, :]
-        self.dtable_0 = self._dtable_0[0, 0, :]
-        self.dtable_1 = self._dtable_1[0, 0, :]
-        self.dtable_2 = self._dtable_2[0, 0, :]
-        self.dtable_3 = self._dtable_3[0, 0, :]
-        self.dtable_4 = self._dtable_4[0, 0, :]
+    # Return 1D views with distinct identities for nested DaCe graphs.
+    @property
+    def table_0(self):
+        return self._table_0[0, 0, :].view()
+
+    @property
+    def table_1(self):
+        return self._table_1[0, 0, :].view()
+
+    @property
+    def table_2(self):
+        return self._table_2[0, 0, :].view()
+
+    @property
+    def table_3(self):
+        return self._table_3[0, 0, :].view()
+
+    @property
+    def table_4(self):
+        return self._table_4[0, 0, :].view()
+
+    @property
+    def dtable_0(self):
+        return self._dtable_0[0, 0, :].view()
+
+    @property
+    def dtable_1(self):
+        return self._dtable_1[0, 0, :].view()
+
+    @property
+    def dtable_2(self):
+        return self._dtable_2[0, 0, :].view()
+
+    @property
+    def dtable_3(self):
+        return self._dtable_3[0, 0, :].view()
+
+    @property
+    def dtable_4(self):
+        return self._dtable_4[0, 0, :].view()
 
 
 # Table needs to be calculated only once

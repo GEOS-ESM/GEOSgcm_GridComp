@@ -1471,15 +1471,9 @@ class GFDLMPV3Driver(NDSLRuntime):
         # The driver and MPFull capture the same arrays in nested graphs. Separate
         # views preserve the data while giving their closures distinct identities.
         self._table_0 = self._saturation_tables.table_0
-        self._table_1 = self._saturation_tables.table_1
         self._table_2 = self._saturation_tables.table_2
-        self._table_3 = self._saturation_tables.table_3
-        self._table_4 = self._saturation_tables.table_4
         self._dtable_0 = self._saturation_tables.dtable_0
-        self._dtable_1 = self._saturation_tables.dtable_1
         self._dtable_2 = self._saturation_tables.dtable_2
-        self._dtable_3 = self._saturation_tables.dtable_3
-        self._dtable_4 = self._saturation_tables.dtable_4
 
         # initialize subcomponents
         self._mp_full = MPFull(
