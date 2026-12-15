@@ -1072,6 +1072,40 @@ def compute_explicit_state_update(
         YV = -rhoe3 * awv3
 
 
+def adjust_solver_tendencies(
+    dmi: FloatField,
+    YS: FloatField,
+    YQV: FloatField,
+    YQL: FloatField,
+    YQI: FloatField,
+    YU: FloatField,
+    YV: FloatField,
+):
+    with computation(PARALLEL), interval(...):
+        if YQI < 0.0 and YQL > 0.0:
+            tmp3d = min(YQL, -YQI)
+            YQL = YQL - tmp3d
+            YQI = YQI + tmp3d
+            YS = YS + tmp3d * constants.MAPL_ALHF
+
+        if YQI < 0.0:
+            YQV = YQV + YQI
+            YS = YS - YQI * constants.MAPL_ALHS
+            YQI = 0.0
+
+        if YQL < 0.0:
+            YQV = YQV + YQL
+            YS = YS - YQL * constants.MAPL_ALHL
+            YQL = 0.0
+
+        YS = dmi * YS
+        YQV = dmi * YQV
+        YQL = dmi * YQL
+        YQI = dmi * YQI
+        YU = dmi * YU
+        YV = dmi * YV
+
+
 class RUN_EDMF(NDSLRuntime):
     def __init__(
         self,
@@ -1187,6 +1221,11 @@ class RUN_EDMF(NDSLRuntime):
             func=compute_explicit_state_update,
             compute_dims=[I_DIM, J_DIM, K_DIM],
             externals={"dt": config.dt},
+        )
+
+        self._adjust_solver_tendencies = self.stencil_factory.from_dims_halo(
+            func=adjust_solver_tendencies,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
         self._flip_outputs = self.stencil_factory.from_dims_halo(
@@ -1520,6 +1559,16 @@ class RUN_EDMF(NDSLRuntime):
         #     awqi3=,
         #     awu3=,
         #     awv3=,
+        #     dmi=,
+        #     YS=,
+        #     YQV=,
+        #     YQL=,
+        #     YQI=,
+        #     YU=,
+        #     YV=,
+        # )
+
+        # self._adjust_solver_tendencies(
         #     dmi=,
         #     YS=,
         #     YQV=,

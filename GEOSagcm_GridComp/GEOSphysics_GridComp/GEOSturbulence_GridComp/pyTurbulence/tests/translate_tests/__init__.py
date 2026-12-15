@@ -35,6 +35,7 @@ from .SHOCMF.translate_ComputeEDMFDiagnostics import TranslateComputeEDMFDiagnos
 from .SHOCMF.translate_ComputeExplicitSolverTendencies import (
     TranslateComputeExplicitSolverTendencies,
 )
+from .SHOCMF.translate_AdjustSolverTendencies import TranslateAdjustSolverTendencies
 
 __all__ = [
     "TranslateInvertInterfaceVars",
