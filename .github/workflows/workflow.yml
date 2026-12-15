@@ -23,14 +23,19 @@ jobs:
       matrix:
         compiler: [ifort, gfortran-15, ifx]
         build-type: [Debug]
-        fixture-repo: [GEOS-ESM/GEOSgcm, GEOS-ESM/GEOSldas]
+        # Turn off GEOSldas until we can update for FMS 2026
+        #fixture-repo: [GEOS-ESM/GEOSgcm, GEOS-ESM/GEOSldas]
+        fixture-repo: [GEOS-ESM/GEOSgcm]
         include:
           # Set run-mepo-develop: false for GEOSldas builds
-          - fixture-repo: GEOS-ESM/GEOSldas
-            run-mepo-develop: false
+          #- fixture-repo: GEOS-ESM/GEOSldas
+            #run-mepo-develop: false
           # GEOSgcm uses run-mepo-develop: true
           - fixture-repo: GEOS-ESM/GEOSgcm
-            run-mepo-develop: true
+            run-mepo-develop: false
+            update-other-branches: false
+            baselibs-version: v9.14.0
+            fixture-ref: feature/v12-remove-mom5
 
     uses: GEOS-ESM/CI-workflows/.github/workflows/geosgcm_build_tests.yml@project/geosgcm
     with:
@@ -38,6 +43,9 @@ jobs:
       cmake-build-type: ${{ matrix.build-type }}
       fixture-repo: ${{ matrix.fixture-repo }}
       run-mepo-develop: ${{ matrix.run-mepo-develop }}
+      update-other-branches: ${{ matrix.update-other-branches }}
+      baselibs-version: ${{ matrix.baselibs-version }}
+      fixture-ref: ${{ matrix.fixture-ref }}
 
   spack_build:
     strategy:
@@ -47,7 +55,10 @@ jobs:
         include:
           # GEOSgcm uses run-mepo-develop: true
           - fixture-repo: GEOS-ESM/GEOSgcm
-            run-mepo-develop: true
+            run-mepo-develop: false
+            update-other-branches: false
+            baselibs-version: v9.14.0
+            fixture-ref: feature/v12-remove-mom5
     uses: GEOS-ESM/CI-workflows/.github/workflows/spack_gcc_build.yml@project/geosgcm
     secrets:
       BUILDCACHE_USERNAME: ${{ secrets.BUILDCACHE_USERNAME }}
@@ -55,5 +66,9 @@ jobs:
     with:
       fixture-repo: ${{ matrix.fixture-repo }}
       run-mepo-develop: ${{ matrix.run-mepo-develop }}
+      fixture-ref: ${{ matrix.fixture-ref }}
+      update-other-branches: ${{ matrix.update-other-branches }}
+      baselibs-version: ${{ matrix.baselibs-version }}
       load-fms: true
+      fms-version: '2026'
 
