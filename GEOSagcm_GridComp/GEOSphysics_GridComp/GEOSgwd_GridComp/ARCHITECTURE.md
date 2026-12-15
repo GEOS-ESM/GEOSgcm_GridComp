@@ -65,6 +65,7 @@ All specs come from `GWD_StateSpecs.rc`; that file is the source of truth for th
 ## 4.2 Exports
 - Aliased copies of the state after GWD: `PLE_EXP`, `T_EXP`, `Q_EXP`, `U_EXP`, `V_EXP`, `SGH_EXP`, `PREF_EXP` (exported under the names `PLE`, `T`, `Q`, `U`, `V`, `SGH`, `PREF`). Physics connects `U`, `V`, `T` to Moist (`GEOS_PhysicsGridComp.F90`, SetServices, "Moist Imports").
 - Tendencies: `DUDT`, `DVDT`, `DTDT` (mass-weighted), `TTMGW`; split by source `*_ORO`, `*_BKG`, `*_RAY`; stresses `TAUOROX/Y`, `TAUBKGX/Y`, `TAUGWX/Y`, `BKG_TAU_*`, `TAUGW*_TOT/EAST/WEST`; energy diagnostics such as `PEGWD`, `FEGW`; ridge diagnostics `RDG1_*`.
+- Beres source diagnostics (2-D, filled only when an NCAR source is active; from `gw_beres_src`, `gdiag` array, `NGDIAG` in `gw_convect`): `BKG_Q0` (peak heating rate used for the stress, K s-1; convective columns include `hr_cf`), `BKG_HDEPTH` (heating depth after `qbo_hdepth_scaling`), `BKG_HDIDX`, `BKG_MMULT` (frontal moist multiplier), `BKG_SRCLEV`, `BKG_CNVFLAG` (1 convective, 0 frontal), `BKG_CNV_TAUE/TAUW` (convective source stress in eastward/westward waves, before efficiency) and `BKG_CNV_CE/CW` (stress-weighted mean phase speed). Diagnostics only; they do not change any tendency.
 - Physics reads `DUDT`, `DVDT`, `DTDT` (as `UIG`, `VIG`, `TIG`) to build the total tendencies, and `TAUOROX`, `TAUOROY` are connected to Moist (`GEOS_PhysicsGridComp.F90`, Run, SetServices).
 
 ### 4.3 Internal state and restarts

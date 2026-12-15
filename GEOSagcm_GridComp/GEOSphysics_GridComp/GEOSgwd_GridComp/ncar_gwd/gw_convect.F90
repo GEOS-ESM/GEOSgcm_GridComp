@@ -17,6 +17,15 @@ public :: BeresSourceDesc
 public :: gw_beres_ifc
 public :: gw_beres_src
 public :: gw_beres_init
+public :: NGDIAG
+
+! Number of source diagnostics returned in gdiag by gw_beres_src:
+!  1 q0 (K s-1; convective: peak heating times hr_cf, frontal: peak microphysics heating)
+!  2 hdepth (m, after qbo_hdepth_scaling)   3 hd_idx   4 moist_mult
+!  5 launch level index                     6 convective-regime flag (1 convective, 0 frontal)
+!  7,8 convective tau0 (Pa) in eastward/westward waves
+!  9,10 tau0-weighted mean phase speed (m s-1) of eastward/westward convective waves
+integer, parameter :: NGDIAG = 10
 
 real, parameter :: PI      = 3.14159265358979323846 ! pi
 real, parameter :: rad2deg = 180./PI
@@ -210,7 +219,7 @@ end subroutine gw_beres_init
 !------------------------------------
 subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
      netdt, zm, src_level, tend_level, tau, tau_0_ubc, ubm, ubi, xv, yv, &
-     bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, &
+     bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, gdiag, &
      c, dtdtm, speed)
 !-----------------------------------------------------------------------
 ! Driver for multiple gravity wave drag parameterization.
@@ -254,6 +263,9 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
   real, intent(out) :: bkg_tau_cnv(ncol)
   real, intent(out) :: bkg_tau_dry(ncol)
   real, intent(out) :: bkg_tau_mst(ncol)
+
+  ! source diagnostics (see NGDIAG)
+  real, intent(out) :: gdiag(ncol,NGDIAG)
 
   ! Wave Reynolds stress.
   real(GW_PRC), intent(out) :: tau(ncol,-band%ngwv:band%ngwv,pver+1)
@@ -322,6 +334,7 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
   bkg_tau_cnv = 0.0
   bkg_tau_dry = 0.0
   bkg_tau_mst = 0.0
+  gdiag = 0.0
 
   !-----------------------------------------------------------------------
   ! Calculate heating depth.
@@ -372,6 +385,9 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
   ! Values above the max in the table still get the highest value, though.
   where (hdepth < max(desc%min_hdepth, desc%hd(1))) hd_idx = 0
 
+  gdiag(:,2) = hdepth
+  gdiag(:,3) = real(hd_idx)
+
   ! =========================================================================
   ! NEW CONFIGURATION: DYNAMIC SOURCE & RESOLUTION DECOUPLING BLOCK
   ! =========================================================================
@@ -396,6 +412,9 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
         end do
 
         tau_0_ubc(i) = tau_0_ubc_cnv
+        gdiag(i,1) = q0(i)
+        gdiag(i,5) = real(desc%k(i))
+        gdiag(i,6) = 1.0
      else
         ! -------------------------------------------------------------------
         ! B. SHALLOW/FRONTAL SOURCE REGIME (Frontal Masking & Launch Level)
@@ -444,6 +463,9 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
         boti(i)   = pver ! Anchor bottom array to surface
 
         tau_0_ubc(i) = tau_0_ubc_frt
+        gdiag(i,1) = q0(i)
+        gdiag(i,4) = moist_mult(i)
+        gdiag(i,5) = real(desc%k(i))
      endif
   end do
 
@@ -534,6 +556,12 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
 
         ! Adjust for critical level filtering.
         tau0(Umini(i):Umaxi(i)) = 0.0
+
+        ! source spectrum moments (before efficiency scaling)
+        gdiag(i,7) = sum(tau0(1:band%ngwv))
+        gdiag(i,8) = sum(tau0(-band%ngwv:-1))
+        if (gdiag(i,7) > 0.0) gdiag(i,9)  = sum(tau0(1:band%ngwv)*band%cref(1:band%ngwv))/gdiag(i,7)
+        if (gdiag(i,8) > 0.0) gdiag(i,10) = sum(tau0(-band%ngwv:-1)*band%cref(-band%ngwv:-1))/gdiag(i,8)
  
         tau(i,:,topi(i)+1) = tau0
 
@@ -598,7 +626,7 @@ subroutine gw_beres_ifc(band, ncol, pver, dt, effgw_dp, &
      u, v, t, pref, pint, delp, rdelp, piln, &
      zm, zi, nm, ni, rhoi, kvtt, &
      netdt, desc, alpha, &
-     bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, &
+     bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, gdiag, &
      utgw, vtgw, ttgw, flx_heat, dtdtm, speed, &
      taugwx, taugwy, fegw, fepgw, &
      taugwx_east, taugwx_west, taugwy_east, taugwy_west, &
@@ -673,6 +701,7 @@ subroutine gw_beres_ifc(band, ncol, pver, dt, effgw_dp, &
   real, intent(out) :: bkg_tau_cnv(ncol)     ! Convective source stress (Pa)
   real, intent(out) :: bkg_tau_dry(ncol)     ! Dry/katabatic source stress (Pa)
   real, intent(out) :: bkg_tau_mst(ncol)     ! Moist source stress (Pa)
+  real, intent(out) :: gdiag(ncol,NGDIAG)    ! Source diagnostics (see NGDIAG)
 
   !------ Output: Energy diagnostics ------
   real, intent(inout) :: flx_heat(ncol)      ! Energy change (J/m^2)
@@ -734,7 +763,7 @@ subroutine gw_beres_ifc(band, ncol, pver, dt, effgw_dp, &
   call gw_beres_src(ncol, pver, band, desc, pint, &
        u, v, netdt, zm, src_level, tend_level, tau, &
        tau_0_ubc, ubm, ubi, xv, yv, &
-       bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, &
+       bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, gdiag, &
        c, dtdtm=dtdtm, speed=speed)
 
   !-----------------------------------------------------------------------
