@@ -391,7 +391,8 @@ contains
       ! 1. Default to classic rigid latitude tuning
       NCAR_BKG_TAU = 6.4 
       ! 2. Set baselines for independent runs
-      call MAPL_GetResource( MAPL, NCAR_ET_FAC_DTDTM,   Label="NCAR_ET_FAC_DTDTM:",   default=0.75,   _RC)
+      ! 2.0 (tuned on C360 L137 replay forecasts) strengthens the winter-hemisphere stratospheric drag; only the NCAR background scheme uses it
+      call MAPL_GetResource( MAPL, NCAR_ET_FAC_DTDTM,   Label="NCAR_ET_FAC_DTDTM:",   default=2.0,    _RC)
       call MAPL_GetResource( MAPL, NCAR_ET_FAC_WS300,   Label="NCAR_ET_FAC_WS300:",   default=1.25,   _RC)
       if (NCAR_ET_FAC_DTDTM /= 0.0 .or. NCAR_ET_FAC_WS300 /= 0.0) NCAR_BKG_TAU = 3.0*sigma
       call MAPL_GetResource( MAPL, NCAR_BKG_TAU,     Label="NCAR_BKG_TAU:",     default=NCAR_BKG_TAU, _RC)
