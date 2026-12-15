@@ -3854,6 +3854,7 @@ end if
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
 
     ! average ICESMB (divided by ice density) over time steps between ISSM runs
+#ifdef HAVE_ISSM
     if(DO_ISSM==1) then
        if(associated(ICEEQUIVSMB)) ICEEQUIVSMB = ICEEQUIVSMB + (ICESMB/RHOICE-ICEEQUIVSMB)/(ISSM_NSTEPS+1)
        ISSM_NSTEPS = ISSM_NSTEPS + 1 ! accumulated timesteps since last ISSM run
@@ -3861,7 +3862,8 @@ end if
        ! update internal state
        ICEEQUIVSMB_IN(:) = ICEEQUIVSMB(:)
     end if
-    
+#endif
+
 ! Update snow and landice albedos to anticipate
 !   next radiation calculation
 !-----------------------------------------------
