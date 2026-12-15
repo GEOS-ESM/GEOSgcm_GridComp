@@ -370,7 +370,7 @@ contains
       call MAPL_GetResource( MAPL, NCAR_FRT_TAU_TOP_ZERO, Label="NCAR_FRT_TAU_TOP_ZERO:", default=   5.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_ORO_TAU_TOP_ZERO, Label="NCAR_ORO_TAU_TOP_ZERO:", default=   5.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=(1.0 - 0.45*sigma), _RC)
-      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=CEILING(23.0*sigma), _RC)
+      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=real(CEILING(23.0*sigma)), _RC)
 
       call gw_common_init( NCAR_CNV_TAU_TOP_ZERO, NCAR_FRT_TAU_TOP_ZERO , NCAR_ORO_TAU_TOP_ZERO , 1 , &
            MAPL_GRAV , &
