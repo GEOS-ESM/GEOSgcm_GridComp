@@ -5,6 +5,7 @@ set(srcs
   GEOS_mkiauGridComp.F90
   DFI_GridComp.F90
   mkiau_specmod.F90
+  mkiau_taper.F90
   DynVec_GridComp.F90)
 
 if (BUILD_WITH_PYMLINC)
