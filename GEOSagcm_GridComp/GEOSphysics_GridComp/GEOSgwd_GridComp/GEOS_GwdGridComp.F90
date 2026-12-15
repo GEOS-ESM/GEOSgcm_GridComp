@@ -369,20 +369,8 @@ contains
       call MAPL_GetResource( MAPL, NCAR_CNV_TAU_TOP_ZERO, Label="NCAR_CNV_TAU_TOP_ZERO:", default=  30.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_FRT_TAU_TOP_ZERO, Label="NCAR_FRT_TAU_TOP_ZERO:", default=   5.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_ORO_TAU_TOP_ZERO, Label="NCAR_ORO_TAU_TOP_ZERO:", default=   5.0 , _RC)
-
-      if (JASON_BKG) then
-                                   NCAR_QBO_HDEPTH_SCALING = 1.0 - 0.75*sigma
-      else
-                                   NCAR_QBO_HDEPTH_SCALING = 1.0 - 0.45*sigma
-      endif
-      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=NCAR_QBO_HDEPTH_SCALING, _RC)
-
-      if (JASON_BKG) then
-                                   NCAR_HR_CF = CEILING(20.0*sigma)
-      else
-                                   NCAR_HR_CF = CEILING(23.0*sigma)
-      endif
-      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=NCAR_HR_CF, _RC)
+      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=(1.0 - 0.45*sigma), _RC)
+      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=CEILING(23.0*sigma), _RC)
 
       call gw_common_init( NCAR_CNV_TAU_TOP_ZERO, NCAR_FRT_TAU_TOP_ZERO , NCAR_ORO_TAU_TOP_ZERO , 1 , &
            MAPL_GRAV , &
@@ -447,11 +435,7 @@ contains
       call MAPL_GetResource( MAPL, NCAR_ORO_WW_CRIT_THRESH, "NCAR_ORO_WW_CRIT_THRESH:", DEFAULT=1.0e-2, _RC)
       if (self%NCAR_NRDG > 0) then
           ! Critical inverse Froude number: JASON 1.0; otherwise Fr_c = 1/sqrt(2) (Scinocca & McFarlane 2000); must be <= 1
-          if (JASON_ORO) then
-             call MAPL_GetResource( MAPL, NCAR_ORO_FCRIT2, Label="NCAR_ORO_FCRIT2:",     default=1.0,  _RC)
-          else
-             call MAPL_GetResource( MAPL, NCAR_ORO_FCRIT2, Label="NCAR_ORO_FCRIT2:",     default=0.70710678,  _RC)
-          endif
+          call MAPL_GetResource( MAPL, NCAR_ORO_FCRIT2, Label="NCAR_ORO_FCRIT2:",     default=0.70710678,  _RC)
           call MAPL_GetResource( MAPL, NCAR_ORO_TNDMAX, Label="NCAR_ORO_TNDMAX:",     default=400.0,_RC)
           NCAR_ORO_TNDMAX = NCAR_ORO_TNDMAX/86400.0
         ! Ridge Scheme
