@@ -83,8 +83,9 @@ Resources are read in Initialize with `MAPL_GetResource` (`GEOS_GwdGridComp.F90`
 | `JASON_ORO` (local flag, not a resource key) | `jason_on(MAPL,'ORO',LM)` | selects the legacy orographic defaults (same mechanism as `JASON_BKG`) |
 | `GEOS_EFFGWORO`, `NCAR_EFFGWORO`, `NCAR_NRDG` | with `JASON_ORO`: `0.25`, `0`, `0`. Without: `0`, `0.25` (`0.5` if `NCAR_NRDG==16`), `0` | orographic scheme: GEOS, NCAR isotropic, or NCAR ridge |
 | `NCAR_ORO_FCRIT2` | ridge scheme (`NCAR_NRDG>0`): `0.70710678` (1/sqrt(2), Scinocca and McFarlane 2000; must be <= 1). Otherwise `0.5` | critical inverse Froude number of the orographic source |
-| `NCAR_QBO_HDEPTH_SCALING` | `1 - 0.45*sigma` | scaling of the heating depth of the Beres convective source |
-| `NCAR_HR_CF` | `CEILING(23*sigma)` | grid-cell convective conversion factor of the Beres source |
+| `NCAR_QBO_HDEPTH_SCALING` | `1 - 0.45*sigma_360` (0.745, independent of resolution) | scaling of the heating depth of the Beres convective source |
+| `NCAR_HR_CF` | `14*(sigma/sigma_360)**NCAR_HR_CF_EXPONENT` (14 for the default exponent 0) | grid-cell convective conversion factor of the Beres source |
+| `NCAR_HR_CF_EXPONENT` | 0 | exponent of the resolution scaling of `NCAR_HR_CF`; `sigma_360` is the value of `sigma` for a uniform C360 grid, so C360 is unchanged for any exponent |
 | `NCAR_NRDG` | 0 (read in SetServices and Initialize) | 0 disables the ridge scheme; 1 to 16 enables it and adds the ridge internal state |
 | `BERES_FILE_NAME`, `NCAR_DC_BERES` (default true), `NCAR_ET_FAC_DTDTM` (2.0; the JASON background scheme has NCAR_EFFGWBKG 0, so it has no effect there), `NCAR_ET_FAC_WS300` (1.25), `NCAR_BKG_TAU` | | Beres convective source |
 | `RAYLEIGH_TAU1`, `RAYLEIGH_Z1`, `H0`, `HH` | | Rayleigh friction |
