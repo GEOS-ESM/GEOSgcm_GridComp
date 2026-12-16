@@ -208,7 +208,7 @@ end subroutine gw_beres_init
 !------------------------------------
 subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
      netdt, zm, src_level, tend_level, tau, ubm, ubi, xv, yv, &
-     c, hdepth, maxq0, lats, dqcdt)
+     c, hdepth, maxq0, lats, dqcdt, is_convective)
 !-----------------------------------------------------------------------
 ! Driver for multiple gravity wave drag parameterization.
 !
@@ -265,6 +265,7 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
 
   ! Condensate tendency due to large-scale (kg kg-1 s-1)
   real, intent(in) :: dqcdt(ncol,pver)  ! Condensate tendency due to large-scale (kg kg-1 s-1)
+  logical, optional, intent(out) :: is_convective(ncol)
 
 !---------------------------Local Storage-------------------------------
   ! Column and level indices.
@@ -352,6 +353,9 @@ subroutine gw_beres_src(ncol, pver, band, desc, pint, u, v, &
   ! minimum allowed for this convection type.
   ! Values above the max in the table still get the highest value, though.
   where (hdepth < max(desc%min_hdepth, desc%hd(1))) hd_idx = 0
+
+  ! Tag the selected source branch without altering the launch spectrum.
+  if (present(is_convective)) is_convective = hd_idx > 0
 
   ! Maximum heating rate.
   do k = minval(topi), maxval(boti)
@@ -537,7 +541,7 @@ subroutine gw_beres_ifc( band, &
    u, v, t, pref, pint, delp, rdelp, piln, &
    zm, zi, nm, ni, rhoi, kvtt,  &
    netdt,desc,lats, alpha, &
-   utgw,vtgw,ttgw,flx_heat,dqcdt)
+   utgw,vtgw,ttgw,flx_heat,dqcdt,is_convective)
 
    type(BeresSourceDesc), intent(inout) :: desc
    type(GWBand), intent(in) :: band         ! I hate this variable  ... it just hides information from view
@@ -571,6 +575,7 @@ subroutine gw_beres_ifc( band, &
    real,         intent(inout) :: flx_heat(ncol)        ! Energy change
 
    real,         intent(in) :: dqcdt(ncol,pver)  ! Condensate tendency due to large-scale (kg kg-1 s-1)
+   logical, optional, intent(out) :: is_convective(ncol)
 
    !---------------------------Local storage-------------------------------
 
@@ -645,7 +650,8 @@ subroutine gw_beres_ifc( band, &
      ! Determine wave sources for Beres deep scheme
      call gw_beres_src(ncol, pver, band, desc, pint, &
           u, v, netdt, zm, src_level, tend_level, tau, &
-          ubm, ubi, xv, yv, c, hdepth, maxq0, lats, dqcdt=dqcdt)
+          ubm, ubi, xv, yv, c, hdepth, maxq0, lats, dqcdt=dqcdt, &
+          is_convective=is_convective)
 
      ! Solve for the drag profile with orographic sources.
      call gw_drag_prof(ncol, pver, band, pint, delp, rdelp, & 

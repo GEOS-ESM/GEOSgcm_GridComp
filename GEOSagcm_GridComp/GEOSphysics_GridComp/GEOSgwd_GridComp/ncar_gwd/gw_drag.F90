@@ -67,7 +67,8 @@ contains
           dudt_org_dev,  dvdt_org_dev,  dtdt_org_dev,                                &
           taugwdx_dev,   taugwdy_dev,   &
           taubkgx_dev,   taubkgy_dev,   &
-          effgworo,      effgwbkg,      alpha, rc            )
+          effgworo,      effgwbkg,      alpha, rc, &
+          beres_u, beres_v, beres_t, is_convective )
 
 !-----------------------------------------------------------------------
 ! Interface for multiple gravity wave drag parameterization.
@@ -125,6 +126,9 @@ contains
     real,    intent(  in) ::  alpha(:)
 
     integer, optional, intent(out) :: RC               ! return code
+    ! Copy adjusted Beres tendencies before adding orography.
+    real, optional, intent(out) :: beres_u(pcols,pver), beres_v(pcols,pver), beres_t(pcols,pver)
+    logical, optional, intent(out) :: is_convective(pcols)
 
 
 #ifndef GPU_MAXLEVS
@@ -191,6 +195,10 @@ contains
     dvdt_gwd_dev(:,:) = 0.
     kvtt(:,:)  = 0.
     flx_heat(:) = 0.0
+    if (present(beres_u)) beres_u = 0.0
+    if (present(beres_v)) beres_v = 0.0
+    if (present(beres_t)) beres_t = 0.0
+    if (present(is_convective)) is_convective = .false.
 
     call gw_prof (pcols , pver, pint_dev , pmid_dev , t_dev , rhoi, nm, ni )
 
@@ -212,7 +220,11 @@ contains
        zm_dev, zi, &
        nm, ni, rhoi, kvtt,  &
        ht_dc_dev,beres_dc_desc,rlat_dev, alpha, &
-       utgw, vtgw, ttgw, flx_heat, dqcdt_dev)
+       utgw, vtgw, ttgw, flx_heat, dqcdt_dev, is_convective=is_convective)
+       ! Save tendencies after efficiency and limiters.
+       if (present(beres_u)) beres_u = utgw
+       if (present(beres_v)) beres_v = vtgw
+       if (present(beres_t)) beres_t = ttgw
        dudt_gwd_dev = dudt_gwd_dev + utgw
        dvdt_gwd_dev = dvdt_gwd_dev + vtgw
        dtdt_gwd_dev = dtdt_gwd_dev + ttgw
@@ -258,6 +270,9 @@ contains
      taugwdy_dev(1:pcols)         = 0.0  !meridional gravity wave surface    stress
      taubkgx_dev(1:pcols)         = 0.0  !zonal      gravity wave background stress
      taubkgy_dev(1:pcols)         = 0.0  !meridional gravity wave background stress
+
+
+
 
     return
   end subroutine gw_intr_ncar

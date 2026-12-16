@@ -68,6 +68,12 @@ category: EXPORT
  DTDT_BKG   |          | K s-1    | xyz  | C    | air_temperature_tendency_due_to_background_GWD
  DUDT_BKG   |          | m s-2    | xyz  | C    | tendency_of_eastward_wind_due_to_background_GWD
  DVDT_BKG   |          | m s-2    | xyz  | C    | tendency_of_northward_wind_due_to_background_GWD
+ DTDT_CNV   |          | K s-1    | xyz  | C    | air_temperature_tendency_due_to_NCAR_convective_GWD
+ DUDT_CNV   |          | m s-2    | xyz  | C    | tendency_of_eastward_wind_due_to_NCAR_convective_GWD
+ DVDT_CNV   |          | m s-2    | xyz  | C    | tendency_of_northward_wind_due_to_NCAR_convective_GWD
+ DTDT_FRT   |          | K s-1    | xyz  | C    | air_temperature_tendency_due_to_NCAR_frontal_or_prescribed_background_GWD
+ DUDT_FRT   |          | m s-2    | xyz  | C    | tendency_of_eastward_wind_due_to_NCAR_frontal_or_prescribed_background_GWD
+ DVDT_FRT   |          | m s-2    | xyz  | C    | tendency_of_northward_wind_due_to_NCAR_frontal_or_prescribed_background_GWD
  DTDT_RAY   |          | K s-1    | xyz  | C    | air_temperature_tendency_due_to_Rayleigh_friction
  DUDT_RAY   |          | m s-2    | xyz  | C    | tendency_of_eastward_wind_due_to_Rayleigh_friction
  DVDT_RAY   |          | m s-2    | xyz  | C    | tendency_of_northward_wind_due_to_Rayleigh_friction
