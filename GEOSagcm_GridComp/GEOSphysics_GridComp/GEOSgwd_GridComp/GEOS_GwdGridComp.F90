@@ -612,6 +612,8 @@ contains
 
          real,              dimension(IM,JM,LM  ) :: DUDT_GWD_NCAR , DVDT_GWD_NCAR , DTDT_GWD_NCAR
          real,              dimension(IM,JM,LM  ) :: DUDT_ORG_NCAR , DVDT_ORG_NCAR , DTDT_ORG_NCAR
+         real,              dimension(IM,JM,LM  ) :: BERES_U, BERES_V, BERES_T
+         logical,           dimension(IM,JM     ) :: BERES_IS_CONVECTIVE
          real,              dimension(IM,JM     ) :: TAUXB_TMP_NCAR, TAUYB_TMP_NCAR
          real,              dimension(IM,JM     ) :: TAUXO_TMP_NCAR, TAUYO_TMP_NCAR
 
@@ -711,6 +713,10 @@ contains
          DUDT_ORG_NCAR = 0.0
          DVDT_ORG_NCAR = 0.0
          DTDT_ORG_NCAR = 0.0
+         BERES_U = 0.0
+         BERES_V = 0.0
+         BERES_T = 0.0
+         BERES_IS_CONVECTIVE = .false.
          TAUXO_TMP_NCAR = 0.0
          TAUYO_TMP_NCAR = 0.0
          !call MAPL_TimerOn(MAPL,"-INTR_NCAR")
@@ -735,6 +741,8 @@ contains
                  TAUXB_TMP_NCAR, TAUYB_TMP_NCAR,  &
                  self%NCAR_EFFGWORO, &
                  self%NCAR_EFFGWBKG, self%alpha, &
+                 beres_u=BERES_U, beres_v=BERES_V, beres_t=BERES_T, &
+                 is_convective=BERES_IS_CONVECTIVE, &
                  _RC)
          endif
          !call MAPL_TimerOff(MAPL,"-INTR_NCAR")
@@ -794,6 +802,11 @@ contains
                DUDT_ORG(:,:,L) = DUDT_ORG(:,:,L) * self%GWD_TOP_RAMP(L)
                DVDT_ORG(:,:,L) = DVDT_ORG(:,:,L) * self%GWD_TOP_RAMP(L)
                DTDT_ORG(:,:,L) = DTDT_ORG(:,:,L) * self%GWD_TOP_RAMP(L)
+
+               ! Apply the same taper as the actual tendencies.
+               BERES_U(:,:,L) = BERES_U(:,:,L) * self%GWD_TOP_RAMP(L)
+               BERES_V(:,:,L) = BERES_V(:,:,L) * self%GWD_TOP_RAMP(L)
+               BERES_T(:,:,L) = BERES_T(:,:,L) * self%GWD_TOP_RAMP(L)
             end do
          end if
          !call MAPL_TimerOff(MAPL,"-INTR")
@@ -862,6 +875,18 @@ contains
          if(associated(DUDT_BKG)) DUDT_BKG = DUDT_GWD - DUDT_ORG
          if(associated(DVDT_BKG)) DVDT_BKG = DVDT_GWD - DVDT_ORG
          if(associated(DTDT_BKG)) DTDT_BKG = DTDT_GWD - DTDT_ORG
+
+         ! FRT is the NCAR nonconvective branch: frontal detection or
+         ! prescribed latitude-dependent background. BKG may also include
+         ! legacy GEOS drag, which is not included in CNV or FRT.
+         do L = 1, LM
+            if(associated(DUDT_CNV)) DUDT_CNV(:,:,L) = merge(BERES_U(:,:,L), 0.0, BERES_IS_CONVECTIVE)
+            if(associated(DVDT_CNV)) DVDT_CNV(:,:,L) = merge(BERES_V(:,:,L), 0.0, BERES_IS_CONVECTIVE)
+            if(associated(DTDT_CNV)) DTDT_CNV(:,:,L) = merge(BERES_T(:,:,L), 0.0, BERES_IS_CONVECTIVE)
+            if(associated(DUDT_FRT)) DUDT_FRT(:,:,L) = merge(0.0, BERES_U(:,:,L), BERES_IS_CONVECTIVE)
+            if(associated(DVDT_FRT)) DVDT_FRT(:,:,L) = merge(0.0, BERES_V(:,:,L), BERES_IS_CONVECTIVE)
+            if(associated(DTDT_FRT)) DTDT_FRT(:,:,L) = merge(0.0, BERES_T(:,:,L), BERES_IS_CONVECTIVE)
+         end do
 
          ! Orographic stress
          !------------------
