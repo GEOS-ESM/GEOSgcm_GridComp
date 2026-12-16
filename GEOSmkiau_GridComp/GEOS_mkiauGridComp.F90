@@ -21,8 +21,7 @@ module GEOS_mkiauGridCompMod
   use MAPL_CubedSphereGridFactoryMod
   use m_set_eta, only: set_eta
 #ifdef HAS_PYMLINC
-  use pyMLINC_interface_mod, only: pyMLINC_interface_init_f, pyMLINC_interface_run_f
-  use ieee_exceptions, only: ieee_get_halting_mode, ieee_set_halting_mode, ieee_all
+  use mapl_PythonCall_api
 #endif
   implicit none
   private
@@ -97,11 +96,6 @@ contains
 
     logical                                 :: BLEND_AT_PBL
     logical                                 :: BLEND_QV_AT_TP
-#ifdef HAS_PYMLINC
-    ! IEEE trapping see below
-    logical                                 :: halting_mode(5)
-    integer, parameter                      :: magic_number = 123456789
-#endif
   !=============================================================================
 
 ! Begin...
@@ -537,18 +531,6 @@ contains
 
     call MAPL_GenericSetServices    ( gc, RC=STATUS)
     VERIFY_(STATUS)
-
-#ifdef HAS_PYMLINC
-    ! Spin the interface - we have to deactivate the ieee fpe error
-    ! to be able to load numpy, scipy and other numpy packages
-    ! that generate NaN as an init mechanism for numerical solving
-    call ieee_get_halting_mode(ieee_all, halting_mode)
-    call ieee_set_halting_mode(ieee_all, .false.)
-    if (MAPL_AM_I_ROOT()) then
-       call pyMLINC_interface_init_f(magic_number)
-    end if
-    call ieee_set_halting_mode(ieee_all, halting_mode)
-#endif
 
     RETURN_(ESMF_SUCCESS)
 
@@ -3595,19 +3577,19 @@ CONTAINS
       class(AbstractRegridder), pointer :: to_1deg => null(), to_native => null()
       real, pointer :: ptr3d(:, :, :), ptr2d(:, :)
       real, allocatable, dimension(:,:,:) :: u_1deg, v_1deg, t_1deg
-      real, allocatable, dimension(:,:,:) :: u_global, v_global, t_global
+      real, allocatable, target, dimension(:,:,:) :: u_global, v_global, t_global
       real, allocatable, dimension(:,:,:) :: qv_1deg, ql_1deg, qi_1deg, qr_1deg, qs_1deg, qg_1deg
-      real, allocatable, dimension(:,:,:) :: qv_global, ql_global, qi_global, qr_global, qs_global, qg_global
+      real, allocatable, target, dimension(:,:,:) :: qv_global, ql_global, qi_global, qr_global, qs_global, qg_global
       real, allocatable, dimension(:,:) :: ps_1deg
-      real, allocatable, dimension(:,:) :: ps_global
-      real, allocatable, dimension(:,:,:) :: dtdt_global
+      real, allocatable, target, dimension(:,:) :: ps_global
+      real, allocatable, target, dimension(:,:,:) :: dtdt_global
       real, allocatable, dimension(:,:,:) :: dtdt_1deg
       real, allocatable, dimension(:,:,:) :: dtdt
       real, pointer, dimension(:, :, :) :: dtdt_ml
       integer :: ushape(3), nx_, ny_, num_levels, im_world_tmp, jm_world_tmp
       integer :: dims_(3), im_, jm_, im_1deg, jm_1deg, level, status
+      type(MAPL_PythonArgs) :: args
 
-      integer, parameter :: magic_number = 123456789
       integer, parameter :: im_world_1deg = 360, jm_world_1deg = 181, lm=181
 
       ! Grid stuff (native and 1deg lat/lon)
@@ -3704,7 +3686,7 @@ CONTAINS
       deallocate(qv_1deg, ql_1deg, qi_1deg, qr_1deg, qs_1deg, qg_1deg)
       deallocate(ps_1deg)
 
-      ! Root calls the interface to pyMLINC
+      ! Root calls pyMLINC
       if (MAPL_AM_I_ROOT()) then
          ushape = shape(u_global)
          print *, "[pyMLINC] Fortran - u_global: ", ushape
@@ -3718,17 +3700,20 @@ CONTAINS
          print *, "[pyMLINC] Fortran - qs_global: ", sum(qs_global), minval(qs_global), maxval(qs_global)
          print *, "[pyMLINC] Fortran - qg_global: ", sum(qg_global), minval(qg_global), maxval(qg_global)
          print *, "[pyMLINC] Fortran - ps_global: ", sum(ps_global), minval(ps_global), maxval(ps_global)
-         print *, "[pyMLINC] Fortran - calling interface to Py code"
-         call pyMLINC_interface_run_f( &
-              ! input
-              ushape(1), ushape(2), ushape(3), &
-              u_global, v_global, t_global, &
-              qv_global, ql_global, qi_global, qr_global, qs_global, qg_global, &
-              ps_global, &
-              ! output
-              dtdt_global, &
-              ! LAST ARGUMENT - input
-              magic_number)
+         print *, "[pyMLINC] Fortran - calling pyMLINC.core.run"
+         call MAPL_PythonAddArg(args, 'u', u_global, _RC)
+         call MAPL_PythonAddArg(args, 'v', v_global, _RC)
+         call MAPL_PythonAddArg(args, 't', t_global, _RC)
+         call MAPL_PythonAddArg(args, 'qv', qv_global, _RC)
+         call MAPL_PythonAddArg(args, 'ql', ql_global, _RC)
+         call MAPL_PythonAddArg(args, 'qi', qi_global, _RC)
+         call MAPL_PythonAddArg(args, 'qr', qr_global, _RC)
+         call MAPL_PythonAddArg(args, 'qs', qs_global, _RC)
+         call MAPL_PythonAddArg(args, 'qg', qg_global, _RC)
+         call MAPL_PythonAddArg(args, 'ps', ps_global, _RC)
+         call MAPL_PythonAddArg(args, 'dtdt', dtdt_global, _RC)
+         call MAPL_PythonCall('pyMLINC.core', 'run', args, _RC)
+         call MAPL_PythonClearArgs(args)
          write(*,*) "[pyMLINC] Fortran - dtdt", sum(dtdt_global), minval(dtdt_global), maxval(dtdt_global)
       end if
       deallocate(u_global, v_global, t_global)
