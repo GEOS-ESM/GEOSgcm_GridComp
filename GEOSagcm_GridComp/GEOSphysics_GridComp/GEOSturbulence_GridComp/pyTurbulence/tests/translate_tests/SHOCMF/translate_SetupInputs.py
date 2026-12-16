@@ -35,7 +35,7 @@ class TranslateSetupInputs(TranslateFortranData2Py):
         self.out_vars = {
             "entx": self.grid.compute_dict(),
             "pblh": self.grid.compute_dict(),
-            "tmp": self.grid.compute_dict(),
+            "tmp_solver": self.grid.compute_dict(),
             "wqt": self.grid.compute_dict(),
             "wthl": self.grid.compute_dict(),
             "wthv": self.grid.compute_dict(),
@@ -73,7 +73,7 @@ class TranslateSetupInputs(TranslateFortranData2Py):
         # Outputs
         entx = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         pblh = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        tmp = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
+        tmp_solver = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
         wqt = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
         wthl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
         wthv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
@@ -88,7 +88,7 @@ class TranslateSetupInputs(TranslateFortranData2Py):
             zw3=zw3,
             entx=entx,
             pblh=pblh,
-            tmp=tmp,
+            tmp_solver=tmp_solver,
             wqt=wqt,
             wthl=wthl,
             wthv=wthv,
@@ -97,7 +97,7 @@ class TranslateSetupInputs(TranslateFortranData2Py):
         return {
             "entx": entx.view[:],
             "pblh": pblh.view[:],
-            "tmp": tmp.view[:],
+            "tmp_solver": tmp_solver.view[:],
             "wqt": wqt.view[:],
             "wthl": wthl.view[:],
             "wthv": wthv.view[:],

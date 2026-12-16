@@ -8,6 +8,78 @@ from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM, Float
 class SHOCMFState(State):
     @dataclasses.dataclass
     class Input:
+        PHIS: Quantity = dataclasses.field(
+            metadata={
+                "name": "PHIS",
+                "dims": [I_DIM, J_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        EVAP: Quantity = dataclasses.field(
+            metadata={
+                "name": "EVAP",
+                "dims": [I_DIM, J_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        FRLAND: Quantity = dataclasses.field(
+            metadata={
+                "name": "FRLAND",
+                "dims": [I_DIM, J_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        Z: Quantity = dataclasses.field(
+            metadata={
+                "name": "Z",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        ZL0: Quantity = dataclasses.field(
+            metadata={
+                "name": "ZL0",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        ZLE: Quantity = dataclasses.field(
+                    metadata={
+                        "name": "ZLE",
+                        "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                        "units": "",
+                        "intent": "?",
+                        "dtype": Float,
+                    }
+                )
+        PLE: Quantity = dataclasses.field(
+                            metadata={
+                                "name": "PLE",
+                                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                                "units": "",
+                                "intent": "?",
+                                "dtype": Float,
+                            }
+                        )
+        RHOE: Quantity = dataclasses.field(
+            metadata={
+                "name": "RHOE",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
         BUOYF: Quantity = dataclasses.field(
             metadata={
                 "name": "BUOYF",
@@ -135,6 +207,33 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
+        THL: Quantity = dataclasses.field(
+            metadata={
+                "name": "THL",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        THV: Quantity = dataclasses.field(
+            metadata={
+                "name": "THV",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        TKESHOC: Quantity = dataclasses.field(
+            metadata={
+                "name": "TKESHOC",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
         U: Quantity = dataclasses.field(
             metadata={
                 "name": "U",
@@ -149,6 +248,15 @@ class SHOCMFState(State):
                 "name": "V",
                 "dims": [I_DIM, J_DIM, K_DIM],
                 "units": "m",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
+        ZPBL: Quantity = dataclasses.field(
+            metadata={
+                "name": "ZPBL",
+                "dims": [I_DIM, J_DIM],
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -333,7 +441,204 @@ class SHOCMFState(State):
             }
         )
 
-    
+        dry_a3: Quantity = dataclasses.field(
+            metadata={
+                "name": "dry_a3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        moist_a3: Quantity = dataclasses.field(
+            metadata={
+                "name": "moist_a3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        aw3: Quantity = dataclasses.field(
+            metadata={
+                "name": "aw3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        aws3: Quantity = dataclasses.field(
+            metadata={
+                "name": "aws3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        awqv3: Quantity = dataclasses.field(
+            metadata={
+                "name": "awqv3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        awql3: Quantity = dataclasses.field(
+            metadata={
+                "name": "awql3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        awqi3: Quantity = dataclasses.field(
+            metadata={
+                "name": "awqi3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        awu3: Quantity = dataclasses.field(
+            metadata={
+                "name": "awu3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        awv3: Quantity = dataclasses.field(
+            metadata={
+                "name": "awv3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfwqt: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfwqt",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfwhl: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfwhl",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mftke: Quantity = dataclasses.field(
+            metadata={
+                "name": "mftke",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        edmfmf: Quantity = dataclasses.field(
+            metadata={
+                "name": "edmfmf",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        ae3: Quantity = dataclasses.field(
+            metadata={
+                "name": "ae3",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        buoyf: Quantity = dataclasses.field(
+            metadata={
+                "name": "buoyf",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfw2: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfw2",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfw3: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfw3",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfqt3: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfqt3",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfhl3: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfhl3",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        mfhlqt: Quantity = dataclasses.field(
+            metadata={
+                "name": "mfhlqt",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        dqrdt: Quantity = dataclasses.field(
+            metadata={
+                "name": "dqrdt",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
+        dqsdt: Quantity = dataclasses.field(
+            metadata={
+                "name": "dqsdt",
+                "dims": [I_DIM, J_DIM, K_DIM],
+                "units": "",
+                "intent": "out",
+                "dtype": Float,
+            }
+        )
 
     input: Input
     input_output: Input_Output

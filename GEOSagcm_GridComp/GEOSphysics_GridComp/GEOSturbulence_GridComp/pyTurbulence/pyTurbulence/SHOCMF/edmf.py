@@ -5,7 +5,7 @@ from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, K, computation, erfc, ex
 from ndsl.dsl.typing import Bool, BoolFieldIJ, Float, FloatField, FloatFieldIJ, IntField, IntFieldIJ, Int
 
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
-from pyTurbulence.SHOCMF.locals import SHOCMFLocals
+from pyTurbulence.SHOCMF.locals import EDMFLocals
 from pyTurbulence.SHOCMF.state import SHOCMFState
 from pyTurbulence.SHOCMF.shocmf_functions import condensation_edmfA, condensation_edmf
 import pyTurbulence.constants as constants
@@ -18,11 +18,85 @@ from pyMoist.saturation_tables.tables.liquid_exact import liquid_exact
 from pyMoist.saturation_tables.tables.ice_exact import ice_exact
 from pyMoist.saturation_tables.formulation import SaturationFormulation
 from pyMoist.saturation_tables.tables.constants import IceExactConstants, LiquidExactConstants
-from pyMoist.saturation_tables import GlobalTable_saturation_tables
+from pyMoist.saturation_tables import GlobalTable_saturation_tables, get_saturation_vapor_pressure_table
 from pyMoist.saturation_tables.saturation_specific_humidity_functions import saturation_specific_humidity
 
 
 # NOTE: Add stencil for computing calc_avg_diag
+
+#    calc_avg_diag = (associated(dry_w3)   .or. associated(moist_w3)   .or. &
+#                     associated(dry_qt3)  .or. associated(moist_qt3)  .or. &
+#                     associated(dry_thl3) .or. associated(moist_thl3) .or. &
+#                     associated(dry_u3)   .or. associated(moist_u3)   .or. &
+#                     associated(dry_v3)   .or. associated(moist_v3)   .or. &
+#                     associated(moist_qc3) )
+#
+#    if (calc_avg_diag) then
+#       if (associated(dry_w3))     dry_w3     = mapl_undef
+#       if (associated(moist_w3))   moist_w3   = mapl_undef
+#       if (associated(dry_qt3))    dry_qt3    = mapl_undef
+#       if (associated(moist_qt3))  moist_qt3  = mapl_undef
+#       if (associated(dry_thl3))   dry_thl3   = mapl_undef
+#       if (associated(moist_thl3)) moist_thl3 = mapl_undef
+#       if (associated(dry_u3))     dry_u3     = mapl_undef
+#       if (associated(moist_u3))   moist_u3   = mapl_undef
+#       if (associated(dry_v3))     dry_v3     = mapl_undef
+#       if (associated(moist_v3))  moist_v3    = mapl_undef
+#       if (associated(moist_qc3))  moist_qc3  = mapl_undef
+#    end if
+
+def initialize_edmf_outputs_k_interface(
+    dry_a3: FloatField,
+    moist_a3: FloatField,
+    aw3: FloatField,
+    aws3: FloatField,
+    awqv3: FloatField,
+    awql3: FloatField,
+    awqi3: FloatField,
+    awu3: FloatField,
+    awv3: FloatField,
+    mfwqt: FloatField,
+    mfwhl: FloatField,
+    mftke: FloatField,
+    edmfmf: FloatField,
+    ae3: FloatField,
+):
+    with computation(PARALLEL), interval(...):
+        dry_a3 = 0.0
+        moist_a3 = 0.0
+        aw3 = 0.0
+        aws3 = 0.0
+        awqv3 = 0.0
+        awql3 = 0.0
+        awqi3 = 0.0
+        awu3 = 0.0
+        awv3 = 0.0
+        mfwqt = 0.0
+        mfwhl = 0.0
+        mftke = 0.0
+        edmfmf = 0.0
+        ae3 = 1.0
+
+
+def initialize_edmf_outputs_k_dim(
+    buoyf: FloatField,
+    mfw2: FloatField,
+    mfw3: FloatField,
+    mfqt3: FloatField,
+    mfhl3: FloatField,
+    mfhlqt: FloatField,
+    dqrdt: FloatField,
+    dqsdt: FloatField,
+):
+    with computation(PARALLEL), interval(...):
+        buoyf = 0.0
+        mfw2 = 0.0
+        mfw3 = 0.0
+        mfqt3 = 0.0
+        mfhl3 = 0.0
+        mfhlqt = 0.0
+        dqrdt = 0.0
+        dqsdt = 0.0
 
 def setup_inputs(
     pblh2: FloatFieldIJ,
@@ -34,7 +108,7 @@ def setup_inputs(
     zw3: FloatField,
     entx: FloatField,
     pblh: FloatFieldIJ,
-    tmp: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
     wqt: FloatFieldIJ,
     wthl: FloatFieldIJ,
     wthv: FloatFieldIJ,
@@ -42,12 +116,11 @@ def setup_inputs(
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
-        # NOTE: Need to double check how to do this
-        # if (associated(entx) then 
+        # NOTE: Need to revisit this
+        # if (associated(entx) then entx = constants.MAPL_UNDEF
         entx = constants.MAPL_UNDEF
 
     with computation(FORWARD), interval(0,1):
-        ae3 = 1.0
 
         wthl=wthl2/constants.cp
         wqt=wqt2
@@ -55,31 +128,59 @@ def setup_inputs(
         pblh=max(pblh,constants.pblhmin)
         wthv=wthl+constants.MAPL_EPSILON*thv3.at(K=k_end)*wqt
 
-        tmp = 0.
+        tmp_solver = 0.
         tmp2 = 0.
         k_idx = k_end
 
         while zlo3.at(K=k_idx)<100. and k_idx>1:
             tmp2 = tmp2 + (zw3.at(K=k_idx-1)-zw3.at(K=k_idx))
-            tmp = tmp+tke3.at(K=k_idx)*(zw3.at(K=k_idx-1)-zw3.at(K=k_idx))
+            tmp_solver = tmp_solver+tke3.at(K=k_idx)*(zw3.at(K=k_idx-1)-zw3.at(K=k_idx))
             k_idx = k_idx-1
 
-        tmp = tmp/tmp2  
+        tmp_solver = tmp_solver/tmp2  
+
+def initialize_updraft_properties(
+    wthv: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    nup2: IntFieldIJ,
+    UPW: FloatField_UpdraftProperties,
+    UPTHL: FloatField_UpdraftProperties,
+    UPTHV: FloatField_UpdraftProperties,
+    UPQT: FloatField_UpdraftProperties,
+    UPA: FloatField_UpdraftProperties,
+    UPU: FloatField_UpdraftProperties,
+    UPV: FloatField_UpdraftProperties,
+    UPQI: FloatField_UpdraftProperties,
+    UPQL: FloatField_UpdraftProperties,
+):
+    from __externals__ import NUP
+
+    with computation(FORWARD), interval(0, 1):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            nup2 = NUP
+
+    with computation(PARALLEL), interval(...):
+        if wthv > 0.0 and tmp_solver > 0.05 and phis < 3e4:
+            idx = 0
+            while idx < nup2:
+                UPW[0,0,0][idx] = 0.0
+                UPTHL[0,0,0][idx] = 0.0
+                UPTHV[0,0,0][idx] = 0.0
+                UPQT[0,0,0][idx] = 0.0
+                UPA[0,0,0][idx] = 0.0
+                UPU[0,0,0][idx] = 0.0
+                UPV[0,0,0][idx] = 0.0
+                UPQI[0,0,0][idx] = 0.0
+                UPQL[0,0,0][idx] = 0.0
+                idx = idx + 1
+
 
 def estimate_scale_height(
     wthv: FloatFieldIJ,
-    tmp: FloatFieldIJ,
+    tmp_solver: FloatFieldIJ,
     phis: FloatFieldIJ,
-    UPW: FloatField,
-    UPTHL: FloatField,
-    UPTHV: FloatField,
-    UPQT: FloatField,
-    UPA: FloatField,
-    UPU: FloatField,
-    UPV: FloatField,
-    UPQI: FloatField,
-    UPQL: FloatField,
-    ENT: FloatField,
+    ENT: FloatField_UpdraftProperties,
     QR: FloatField,
     QS: FloatField,
     pw3: FloatField,
@@ -87,7 +188,6 @@ def estimate_scale_height(
     wqt: FloatFieldIJ,
     qv3: FloatField,
     zlo3: FloatField,
-    nup2: IntFieldIJ,
     L0: FloatFieldIJ,
     pmid: FloatField,
     esx: GlobalTable_saturation_tables,
@@ -95,25 +195,18 @@ def estimate_scale_height(
     zw3: FloatField,
     z: FloatField,
 ):
-    from __externals__ import NUP, ET, L0_EDMF, L0fac, k_end
+    from __externals__ import ET, L0_EDMF, L0fac, k_end
 
     with computation(FORWARD), interval(...):
         stop_loop: BoolFieldIJ = False
-        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
-            nup2 = NUP
-            # NOTE: THESE ARE FLOATFIELD BUNDLES shape (24,24,73,10)
-            UPW=0.
-            UPTHL=0.
-            UPTHV=0.
-            UPQT=0.
-            UPA=0.
-            UPU=0.
-            UPV=0.
-            UPQI=0.
-            UPQL=0.
-            ENT=0.
-            QR = 0.
-            QS = 0.
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
+            idx = 0
+            while idx < 10:
+                ENT[0,0,0][idx] = 0.0
+                idx = idx+1
+
+            QR = 0.0
+            QS = 0.0
 
             if ET == 2:
                 pmid = 0.5*(pw3+pw3[0,0,1])
@@ -129,7 +222,7 @@ def estimate_scale_height(
                 qp: FloatFieldIJ   = qv3.at(K=k_end)+sigmaQT
 
     with computation(FORWARD), interval(0,1):
-        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
             if ET == 2:
                 t1: FloatFieldIJ   = t3.at(K=k_end)
                 z1: FloatFieldIJ   = z.at(K=k_end)
@@ -139,7 +232,7 @@ def estimate_scale_height(
                 L0 = L0_EDMF
 
     with computation(BACKWARD), interval(1,-1):
-        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
             if ET == 2 and stop_loop == False:
                 z2: FloatFieldIJ = z
                 t2: FloatFieldIJ = t3
@@ -164,7 +257,7 @@ def estimate_scale_height(
                     t1 = t2
 
     with computation(FORWARD), interval(0,1):
-        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+        if wthv > 0.0 and tmp_solver>0.05 and phis < 3e4:
             if ET == 2:
                 L0 = max(min(ztop,2500.),500.) / L0fac
 
@@ -173,7 +266,7 @@ def estimate_scale_height(
     
     
 
-def flip_variables(
+def flip_variables_k_dim(
     wthv: FloatFieldIJ,
     tmp: FloatFieldIJ,
     phis: FloatFieldIJ,
@@ -195,23 +288,11 @@ def flip_variables(
     ql: FloatField,
     qi3: FloatField,
     qi: FloatField,
-    ui: FloatField,
-    vi: FloatField,
-    thli: FloatField,
-    qvi: FloatField,
-    qli: FloatField,
-    qii:FloatField,
     qt: FloatField,
-    qti: FloatField,
-    rhoe: FloatField,
-    zw: FloatField,
-    p: FloatField,
     dp: FloatField,
-    rhoe3: FloatField,
     pw3: FloatField,
 ):
-
-    from __externals__ import k_end, DISCRETE
+    from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
         if wthv > 0.0 and tmp>0.05 and phis < 3e4:
@@ -225,6 +306,47 @@ def flip_variables(
                 qv=qv3.at(K=k_inv)
                 ql=ql3.at(K=k_inv)
                 qi=qi3.at(K=k_inv)
+
+    with computation(FORWARD), interval(...):
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                qt  = qv+ql+qi
+                k_inv = k_end-K+1
+                dp = pw3.at(K=k_inv)-pw3.at(K=k_inv-1)
+
+
+def flip_variables_k_interface(
+    wthv: FloatFieldIJ,
+    tmp: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    ztop: FloatFieldIJ,
+    u3: FloatField,
+    u: FloatField,
+    v3: FloatField,
+    v: FloatField,
+    thl3: FloatField,
+    thl: FloatField,
+    qv3: FloatField,
+    qv: FloatField,
+    ql3: FloatField,
+    ql: FloatField,
+    qi3: FloatField,
+    qi: FloatField,
+    ui: FloatField,
+    vi: FloatField,
+    thli: FloatField,
+    qvi: FloatField,
+    qli: FloatField,
+    qii: FloatField,
+    qti: FloatField,
+    rhoe: FloatField,
+    zw3: FloatField,
+    zw: FloatField,
+    p: FloatField,
+    rhoe3: FloatField,
+    pw3: FloatField,
+):
+    from __externals__ import k_end, DISCRETE
 
     with computation(FORWARD), interval(...):
         if wthv > 0.0 and tmp>0.05 and phis < 3e4:
@@ -268,9 +390,6 @@ def flip_variables(
     with computation(FORWARD), interval(...):
         if wthv > 0.0 and tmp>0.05 and phis < 3e4:
             if ztop > 100.0:
-                k_inv=k_end-K+1
-
-                qt  = qv+ql+qi
                 qti = qvi+qli+qii
                 qti[0,0,1] = qvi[0,0,1]+qli[0,0,1]+qii[0,0,1]
 
@@ -289,11 +408,6 @@ def flip_variables(
                 rhoe[0,0,1] = rhoe3.at(K=k_inv-1)
                 zw[0,0,1]  = zw3.at(K=k_inv-1)-zw3.at(K=k_end+1)
                 p[0,0,1]= pw3.at(K=k_inv-1)
-
-    with computation(FORWARD), interval(...):
-        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
-            if ztop > 100.0:
-                dp = p-p[0,0,1]
 
 
 def compute_entrainment(
@@ -1179,6 +1293,7 @@ class RUN_EDMF(NDSLRuntime):
         stencil_factory: StencilFactory,
         quantity_factory: QuantityFactory,
         config: SHOCMFConfiguration,
+        state: SHOCMFState,
         formulation: SaturationFormulation = SaturationFormulation.Staars,
     ) -> None:
         """
@@ -1190,138 +1305,167 @@ class RUN_EDMF(NDSLRuntime):
             config (dataclass): Data class containing configuration dependent
             constants.
         """
+        super().__init__(stencil_factory)
 
-        oconfig = OptimizationConfig(stree=OptimizationConfig.Tree(enabled=False))
-        super().__init__(stencil_factory, oconfig)
-
-        self.config = config
-        self.locals = SHOCMFLocals.make(self, quantity_factory)
+        self._config = config
+        quantity_factory.add_data_dimensions(
+            {"number_of_properties": int(config.NUP)}
+        )
+        self._edmf_locals = EDMFLocals.make(self, quantity_factory)
         self.stencil_factory = stencil_factory
         self.quantity_factory = quantity_factory
 
+        self._state = state
+
+        self._initialize_edmf_outputs_k_interface = self.stencil_factory.from_dims_halo(
+            func=initialize_edmf_outputs_k_interface,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        )
+        self._initialize_edmf_outputs_k_dim = self.stencil_factory.from_dims_halo(
+            func=initialize_edmf_outputs_k_dim,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+        )
 
         self._setup_inputs = self.stencil_factory.from_dims_halo(
             func=setup_inputs,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
+        self._initialize_updraft_properties = self.stencil_factory.from_dims_halo(
+            func=initialize_updraft_properties,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+            externals={"NUP": config.NUP},
+        )
+
         self._estimate_scale_height = self.stencil_factory.from_dims_halo(
             func=estimate_scale_height,
             compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={
+                "ET": config.ET,
+                "L0_EDMF": config.L0_EDMF,
+                "L0fac": config.L0fac,
+            },
         )
 
-        self._compute_entrainment = self.stencil_factory.from_dims_halo(
-            func=compute_entrainment,
+        # self._compute_entrainment = self.stencil_factory.from_dims_halo(
+        #     func=compute_entrainment,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
+
+        self._flip_variables_k_dim = self.stencil_factory.from_dims_halo(
+            func=flip_variables_k_dim,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
-
-        self._flip_variables = self.stencil_factory.from_dims_halo(
-            func=flip_variables,
+        self._flip_variables_k_interface = self.stencil_factory.from_dims_halo(
+            func=flip_variables_k_interface,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"DISCRETE":config.DISCRETE}
+            externals={"DISCRETE": config.DISCRETE},
         )
 
-        self._surface_conditions = self.stencil_factory.from_dims_halo(
-            func=surface_conditions,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"AlphaW":config.AlphaW, "AlphaQT":config.AlphaQT, "AlphaTH": config.AlphaTH, "pwmin": config.pwmin, "pwmax":config.pwmax}
-        )
+        # self._surface_conditions = self.stencil_factory.from_dims_halo(
+        #     func=surface_conditions,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"AlphaW":config.AlphaW, "AlphaQT":config.AlphaQT, "AlphaTH": config.AlphaTH, "pwmin": config.pwmin, "pwmax":config.pwmax}
+        # )
 
-        self._identify_inversions = self.stencil_factory.from_dims_halo(
-            func=identify_inversions,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"WCTHRESH":config.WCTHRESH}
-        )
+        # self._identify_inversions = self.stencil_factory.from_dims_halo(
+        #     func=identify_inversions,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"WCTHRESH":config.WCTHRESH}
+        # )
 
-        self._define_surface_properties = self.stencil_factory.from_dims_halo(
-            func=define_surface_properties,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"UPABUOYDEP":config.UPABUOYDEP}
-        )
+        # self._define_surface_properties = self.stencil_factory.from_dims_halo(
+        #     func=define_surface_properties,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"UPABUOYDEP":config.UPABUOYDEP}
+        # )
 
-        self._scale_updraft = self.stencil_factory.from_dims_halo(
-            func=scale_updraft,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
+        # self._scale_updraft = self.stencil_factory.from_dims_halo(
+        #     func=scale_updraft,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
 
-        self._total_updraft_flux = self.stencil_factory.from_dims_halo(
-            func=total_updraft_flux,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"ICERAMP":config.ICERAMP}
-        )
+        # self._total_updraft_flux = self.stencil_factory.from_dims_halo(
+        #     func=total_updraft_flux,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"ICERAMP":config.ICERAMP}
+        # )
 
-        self._integrate_updrafts = self.stencil_factory.from_dims_halo(
-            func=integrate_updrafts,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"EntUFac":config.EntUFac, "ICERAMP":config.ICERAMP, "PRCPCRIT":config.PRCPCRIT,"WB":config.WB,"WC":config.WC,"WA":config.WA}
-        )
+        # self._integrate_updrafts = self.stencil_factory.from_dims_halo(
+        #     func=integrate_updrafts,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"EntUFac":config.EntUFac, "ICERAMP":config.ICERAMP, "PRCPCRIT":config.PRCPCRIT,"WB":config.WB,"WC":config.WC,"WA":config.WA}
+        # )
 
-        self._update_entx = self.stencil_factory.from_dims_halo(
-            func=update_entx,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
+        # self._update_entx = self.stencil_factory.from_dims_halo(
+        #     func=update_entx,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
 
-        self._check_mass_flux = self.stencil_factory.from_dims_halo(
-            func=check_mass_flux,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"MFLIMFAC":config.MFLIMFAC}, 
-        )
+        # self._check_mass_flux = self.stencil_factory.from_dims_halo(
+        #     func=check_mass_flux,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"MFLIMFAC":config.MFLIMFAC}, 
+        # )
 
-        self._rescale_updraft_properties = self.stencil_factory.from_dims_halo(
-            func=rescale_updraft_properties,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"dt":config.dt}, 
-        )
+        # self._rescale_updraft_properties = self.stencil_factory.from_dims_halo(
+        #     func=rescale_updraft_properties,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"dt":config.dt}, 
+        # )
 
-        self._write_updraft_properties = self.stencil_factory.from_dims_halo(
-            func=write_updraft_properties,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
+        # self._write_updraft_properties = self.stencil_factory.from_dims_halo(
+        #     func=write_updraft_properties,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
 
-        self._compute_vars_for_solver = self.stencil_factory.from_dims_halo(
-            func=compute_vars_for_solver,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"IMPLICIT":config.IMPLICIT},
-        )
+        # self._compute_vars_for_solver = self.stencil_factory.from_dims_halo(
+        #     func=compute_vars_for_solver,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"IMPLICIT":config.IMPLICIT},
+        # )
 
-        self._compute_edmf_diagnostics = self.stencil_factory.from_dims_halo(
-            func=compute_edmf_diagnostics,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
+        # self._compute_edmf_diagnostics = self.stencil_factory.from_dims_halo(
+        #     func=compute_edmf_diagnostics,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
 
-        self._compute_explicit_state_update = self.stencil_factory.from_dims_halo(
-            func=compute_explicit_state_update,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"dt": config.dt},
-        )
+        # self._compute_explicit_state_update = self.stencil_factory.from_dims_halo(
+        #     func=compute_explicit_state_update,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        #     externals={"dt": config.dt},
+        # )
 
-        self._adjust_solver_tendencies = self.stencil_factory.from_dims_halo(
-            func=adjust_solver_tendencies,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
+        # self._adjust_solver_tendencies = self.stencil_factory.from_dims_halo(
+        #     func=adjust_solver_tendencies,
+        #     compute_dims=[I_DIM, J_DIM, K_DIM],
+        # )
 
-        self._flip_outputs = self.stencil_factory.from_dims_halo(
-            func=flip_outputs,
-            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
-        )
+        # self._flip_outputs = self.stencil_factory.from_dims_halo(
+        #     func=flip_outputs,
+        #     compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        # )
 
-        self._flip_outputs_for_solver = self.stencil_factory.from_dims_halo(
-            func=flip_outputs_for_solver,
-            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
-        )
+        # self._flip_outputs_for_solver = self.stencil_factory.from_dims_halo(
+        #     func=flip_outputs_for_solver,
+        #     compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        # )
 
-        self._mask_and_flip_edmf_plumes = self.stencil_factory.from_dims_halo(
-            func=mask_and_flip_edmf_plumes,
-            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
-        )
+        # self._mask_and_flip_edmf_plumes = self.stencil_factory.from_dims_halo(
+        #     func=mask_and_flip_edmf_plumes,
+        #     compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+        # )
+
+        saturation_vapor_pressure_table = get_saturation_vapor_pressure_table(self._stencil_factory)
+        self._esx = saturation_vapor_pressure_table.esx
 
         if config.ENTRAIN == 1:
             raise NotImplementedError("ENTRAIN == 1 path in `compute_entrainment` has not been ported yet.")
 
 
     def __call__(
-        self,
-        state: SHOCMFState,
+            self,
+            
         ):
         """
         RUN_EDMF 
@@ -1340,89 +1484,144 @@ class RUN_EDMF(NDSLRuntime):
         # NOTE: Add stencil to compute calculate `calc_avg_diag`
         # This is only computed if diagnostic outputs are asked for, otherwise this is not needed.
 
-        # self._setup_inputs(
-        #     pblh2=,
-        #     thv3=,
-        #     tke3=,
-        #     wqt2=,
-        #     wthl2=,
-        #     zlo3=,
-        #     zw3=,
-        #     entx=,
-        #     pblh=,
-        #     tmp=,
-        #     wqt=,
-        #     wthl=,
-        #     wthv=,
-        # )
+        self._initialize_edmf_outputs_k_interface(
+            dry_a3=self._state.output.dry_a3,
+            moist_a3=self._state.output.moist_a3,
+            aw3=self._state.output.aw3,
+            aws3=self._state.output.aws3,
+            awqv3=self._state.output.awqv3,
+            awql3=self._state.output.awql3,
+            awqi3=self._state.output.awqi3,
+            awu3=self._state.output.awu3,
+            awv3=self._state.output.awv3,
+            mfwqt=self._state.output.mfwqt,
+            mfwhl=self._state.output.mfwhl,
+            mftke=self._state.output.mftke,
+            edmfmf=self._state.output.edmfmf,
+            ae3=self._state.output.ae3,
+        )
 
-        #self._estimate_scale_height(
-        #     wthv=,
-        #     tmp=,
-        #     phis=,
-        #     UPW=,
-        #     UPTHL=,
-        #     UPTHV=,
-        #     UPQT=,
-        #     UPA=,
-        #     UPU=,
-        #     UPV=,
-        #     UPQI=,
-        #     UPQL=,
-        #     ENT=,
-        #     QR=,
-        #     QS=,
-        #     pw3=,
-        #     t3=,
-        #     wqt=,
-        #     qv3=,
-        #     zlo3=,
-        #     nup2=,
-        #     L0=,
-        #     pmid=,
-        #     esx=,
-        #     ztop=,
-        #     zw3=,
-        #     z=,
-        # )
+        self._initialize_edmf_outputs_k_dim(
+            buoyf=self._state.output.buoyf,
+            mfw2=self._state.output.mfw2,
+            mfw3=self._state.output.mfw3,
+            mfqt3=self._state.output.mfqt3,
+            mfhl3=self._state.output.mfhl3,
+            mfhlqt=self._state.output.mfhlqt,
+            dqrdt=self._state.output.dqrdt,
+            dqsdt=self._state.output.dqsdt,
+        )
 
-        #self._flip_variables(
-        #     wthv=,
-        #     tmp=,
-        #     phis=,
-        #     ztop=,
-        #     zlo3=,
-        #     zw3=,
-        #     zlo=,
-        #     u3=,
-        #     u=,
-        #     v3=,
-        #     v=,
-        #     thl3=,
-        #     thl=,
-        #     thv3=,
-        #     thv=,
-        #     qv3=,
-        #     qv=,
-        #     ql3=,
-        #     ql=,
-        #     qi3=,
-        #     qi=,
-        #     ui=,
-        #     vi=,
-        #     thli=,
-        #     qvi=,
-        #     qli=,
-        #     qii=,
-        #     qt=,
-        #     qti=,
-        #     rhoe=,
-        #     zw=,
-        #     p=,
-        #     dp=,
-        #     rhoe3=,
-        #     pw3=,
-        # )
+        self._setup_inputs(
+            pblh2=self._state.input.ZPBL,
+            thv3=self._state.input.THV,
+            tke3=self._state.input.TKESHOC,
+            wqt2=self._state.input.EVAP,
+            wthl2=self._state.input.SH,
+            zlo3=self._state.input.Z,
+            zw3=self._state.input.ZL0,
+            entx=self._edmf_locals.entx,
+            pblh=self._edmf_locals.pblh,
+            tmp_solver=self._edmf_locals.tmp_solver,
+            wqt=self._edmf_locals.wqt,
+            wthl=self._edmf_locals.wthl,
+            wthv=self._edmf_locals.wthv,
+        )
+
+        self._initialize_updraft_properties(
+            wthv=self._edmf_locals.wthv,
+            tmp_solver=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            UPW=self._edmf_locals.UPW,
+            UPTHL=self._edmf_locals.UPTHL,
+            UPTHV=self._edmf_locals.UPTHV,
+            UPQT=self._edmf_locals.UPQT,
+            UPA=self._edmf_locals.UPA,
+            UPU=self._edmf_locals.UPU,
+            UPV=self._edmf_locals.UPV,
+            UPQI=self._edmf_locals.UPQI,
+            UPQL=self._edmf_locals.UPQL,
+            nup2=self._edmf_locals.nup2,
+        )
+
+        self._estimate_scale_height(
+            wthv=self._edmf_locals.wthv,
+            tmp_solver=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ENT=self._edmf_locals.ENT,
+            QR=self._edmf_locals.QR,
+            QS=self._edmf_locals.QS,
+            pw3=self._state.input.PLE,
+            t3=self._state.input.T,
+            wqt=self._edmf_locals.wqt,
+            qv3=self._state.input.Q,
+            zlo3=self._state.input.Z,
+            L0=self._edmf_locals.L0,
+            pmid=self._edmf_locals.pmid,
+            esx=self._esx,
+            ztop=self._edmf_locals.ztop,
+            zw3=self._state.input.ZL0,
+            z=self._edmf_locals.Z,
+        )
+
+        self._flip_variables_k_dim(
+            wthv=self._edmf_locals.wthv,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+            zlo3=self._state.input.Z,
+            zw3=self._state.input.ZL0,
+            zlo=self._edmf_locals.zlo,
+            u3=self._state.input.U,
+            u=self._edmf_locals.u,
+            v3=self._state.input.V,
+            v=self._edmf_locals.v,
+            thl3=self._state.input.THL,
+            thl=self._edmf_locals.thl,
+            thv3=self._state.input.THV,
+            thv=self._edmf_locals.thv,
+            qv3=self._state.input.Q,
+            qv=self._edmf_locals.qv,
+            ql3=self._state.input.QLTOT,
+            ql=self._edmf_locals.ql,
+            qi3=self._state.input.QITOT,
+            qi=self._edmf_locals.qi,
+            qt=self._edmf_locals.qt,
+            dp=self._edmf_locals.dp,
+            pw3=self._state.input.PLE,
+        )
+
+        self._flip_variables_k_interface(
+            wthv=self._edmf_locals.wthv,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+            u3=self._state.input.U,
+            u=self._edmf_locals.u,
+            v3=self._state.input.V,
+            v=self._edmf_locals.v,
+            thl3=self._state.input.THL,
+            thl=self._edmf_locals.thl,
+            qv3=self._state.input.Q,
+            qv=self._edmf_locals.qv,
+            ql3=self._state.input.QLTOT,
+            ql=self._edmf_locals.ql,
+            qi3=self._state.input.QITOT,
+            qi=self._edmf_locals.qi,
+            ui=self._locals.ui,
+            vi=self._locals.vi,
+            thli=self._locals.thli,
+            qvi=self._locals.qvi,
+            qli=self._locals.qli,
+            qii=self._locals.qii,
+            qti=self._locals.qti,
+            rhoe=self._locals.rhoe,
+            zw3=self._state.input.ZL0,
+            zw=self._locals.zw,
+            p=self._locals.p,
+            rhoe3=self._state.input.RHOE,
+            pw3=self._state.input.PLE,
+        )
 
         # self._compute_entrainment(
         #     nup2=,

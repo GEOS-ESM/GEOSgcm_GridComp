@@ -163,3 +163,114 @@ class SHOCMFLocals:
             Z=Z,
             PLO=PLO,
         )
+
+
+@dataclass
+class EDMFLocals:
+    UPW: Local
+    UPTHL: Local
+    UPTHV: Local
+    UPQT: Local
+    UPA: Local
+    UPU: Local
+    UPV: Local
+    UPQI: Local
+    UPQL: Local
+    ENT: Local
+    QR: Local
+    QS: Local
+    Z: Local
+    entx: Local
+    pblh: Local
+    tmp_solver: Local
+    wqt: Local
+    wthl: Local
+    wthv: Local
+    nup2: Local
+    L0: Local
+    pmid: Local
+    ztop: Local
+    zlo: Local
+    u: Local
+    v: Local
+    thl: Local
+    thv: Local
+    qv: Local
+    ql: Local
+    qi: Local
+    qt: Local
+    dp: Local
+    ui: Local
+    vi: Local
+    thli: Local
+    qvi: Local
+    qli: Local
+    qii: Local
+    qti: Local
+    rhoe: Local
+    zw: Local
+    p: Local
+
+    @classmethod
+    def make(cls, runtime: NDSLRuntime, quantity_factory: QuantityFactory):
+        interface_property_dims = [
+            I_DIM,
+            J_DIM,
+            K_INTERFACE_DIM,
+            "number_of_properties",
+        ]
+        level_property_dims = [
+            I_DIM,
+            J_DIM,
+            K_DIM,
+            "number_of_properties",
+        ]
+        interface_dims = [I_DIM, J_DIM, K_INTERFACE_DIM]
+        level_dims = [I_DIM, J_DIM, K_DIM]
+        column_dims = [I_DIM, J_DIM]
+
+        return cls(
+            UPW=runtime.make_local(quantity_factory, interface_property_dims),
+            UPTHL=runtime.make_local(quantity_factory, interface_property_dims),
+            UPTHV=runtime.make_local(quantity_factory, interface_property_dims),
+            UPQT=runtime.make_local(quantity_factory, interface_property_dims),
+            UPA=runtime.make_local(quantity_factory, interface_property_dims),
+            UPU=runtime.make_local(quantity_factory, interface_property_dims),
+            UPV=runtime.make_local(quantity_factory, interface_property_dims),
+            UPQI=runtime.make_local(quantity_factory, interface_property_dims),
+            UPQL=runtime.make_local(quantity_factory, interface_property_dims),
+            ENT=runtime.make_local(quantity_factory, level_property_dims),
+            QR=runtime.make_local(quantity_factory, level_dims),
+            QS=runtime.make_local(quantity_factory, level_dims),
+            Z=runtime.make_local(quantity_factory, level_dims),
+            entx=runtime.make_local(quantity_factory, level_dims),
+            pblh=runtime.make_local(quantity_factory, column_dims),
+            tmp_solver=runtime.make_local(quantity_factory, column_dims),
+            wqt=runtime.make_local(quantity_factory, column_dims),
+            wthl=runtime.make_local(quantity_factory, column_dims),
+            wthv=runtime.make_local(quantity_factory, column_dims),
+            nup2=runtime.make_local(quantity_factory, column_dims, dtype=Int),
+            L0=runtime.make_local(quantity_factory, column_dims),
+            pmid=runtime.make_local(quantity_factory, level_dims),
+            ztop=runtime.make_local(quantity_factory, column_dims),
+            zlo=runtime.make_local(quantity_factory, level_dims),
+            u=runtime.make_local(quantity_factory, level_dims),
+            v=runtime.make_local(quantity_factory, level_dims),
+            thl=runtime.make_local(quantity_factory, level_dims),
+            thv=runtime.make_local(quantity_factory, level_dims),
+            qv=runtime.make_local(quantity_factory, level_dims),
+            ql=runtime.make_local(quantity_factory, level_dims),
+            qi=runtime.make_local(quantity_factory, level_dims),
+            qt=runtime.make_local(quantity_factory, level_dims),
+            dp=runtime.make_local(quantity_factory, level_dims),
+            ui=runtime.make_local(quantity_factory, interface_dims),
+            vi=runtime.make_local(quantity_factory, interface_dims),
+            thli=runtime.make_local(quantity_factory, interface_dims),
+            qvi=runtime.make_local(quantity_factory, interface_dims),
+            qli=runtime.make_local(quantity_factory, interface_dims),
+            qii=runtime.make_local(quantity_factory, interface_dims),
+            qti=runtime.make_local(quantity_factory, interface_dims),
+            rhoe=runtime.make_local(quantity_factory, interface_dims),
+            zw=runtime.make_local(quantity_factory, interface_dims),
+            p=runtime.make_local(quantity_factory, interface_dims),
+        )

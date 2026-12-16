@@ -5,7 +5,10 @@ from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyTurbulence.SHOCMF.edmf import flip_variables
+from pyTurbulence.SHOCMF.edmf import (
+    flip_variables_k_dim,
+    flip_variables_k_interface,
+)
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
 
 
@@ -70,10 +73,14 @@ class TranslateFlipVariables(TranslateFortranData2Py):
     def compute(self, inputs):
         config = SHOCMFConfiguration(**self.constants_edmf,**self.constants_shoc)
 
-        _flip_variables = self.stencil_factory.from_dims_halo(
-            func=flip_variables,
+        _flip_variables_k_dim = self.stencil_factory.from_dims_halo(
+            func=flip_variables_k_dim,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"DISCRETE":config.DISCRETE}
+        )
+        _flip_variables_k_interface = self.stencil_factory.from_dims_halo(
+            func=flip_variables_k_interface,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+            externals={"DISCRETE": config.DISCRETE},
         )
 
         # Inputs
@@ -294,7 +301,7 @@ class TranslateFlipVariables(TranslateFortranData2Py):
         )
 
 
-        _flip_variables(
+        _flip_variables_k_dim(
             wthv=wthv,
             tmp=tmp,
             phis=phis,
@@ -316,18 +323,39 @@ class TranslateFlipVariables(TranslateFortranData2Py):
             ql=ql,
             qi3=qi3,
             qi=qi,
+            qt=qt,
+            dp=dp,
+            pw3=pw3,
+        )
+
+        _flip_variables_k_interface(
+            wthv=wthv,
+            tmp=tmp,
+            phis=phis,
+            ztop=ztop,
+            u3=u3,
+            u=u,
+            v3=v3,
+            v=v,
+            thl3=thl3,
+            thl=thl,
+            qv3=qv3,
+            qv=qv,
+            ql3=ql3,
+            ql=ql,
+            qi3=qi3,
+            qi=qi,
             ui=ui,
             vi=vi,
             thli=thli,
             qvi=qvi,
             qli=qli,
             qii=qii,
-            qt=qt,
             qti=qti,
             rhoe=rhoe,
             zw=zw,
             p=p,
-            dp=dp,
+            zw3=zw3,
             rhoe3=rhoe3,
             pw3=pw3,
         )

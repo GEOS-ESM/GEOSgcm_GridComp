@@ -2,10 +2,14 @@ from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.dsl.typing import Int
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyTurbulence.SHOCMF.edmf import estimate_scale_height
+from pyTurbulence.SHOCMF.edmf import (
+    estimate_scale_height,
+    initialize_updraft_properties,
+)
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
 from pyMoist.saturation_tables import GlobalTable_saturation_tables, get_saturation_vapor_pressure_table
 
@@ -47,11 +51,23 @@ class TranslateEstimateScaleHeight(TranslateFortranData2Py):
 
     def compute(self, inputs):
         config = SHOCMFConfiguration(**self.constants_edmf,**self.constants_shoc)
+        self.quantity_factory.add_data_dimensions(
+            {"number_of_properties": int(config.NUP)}
+        )
 
+        _initialize_updraft_properties = self.stencil_factory.from_dims_halo(
+            func=initialize_updraft_properties,
+            compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
+            externals={"NUP": config.NUP},
+        )
         _estimate_scale_height = self.stencil_factory.from_dims_halo(
             func=estimate_scale_height,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"NUP":config.NUP, "ET":config.ET,"L0_EDMF":config.L0_EDMF,"L0fac":config.L0fac},
+            externals={
+                "ET": config.ET,
+                "L0_EDMF": config.L0_EDMF,
+                "L0fac": config.L0fac,
+            },
         )
 
         # Inputs
@@ -61,8 +77,8 @@ class TranslateEstimateScaleHeight(TranslateFortranData2Py):
         safe_assign_array(qv3.view[:, :, :], inputs["qv3"])
         t3 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(t3.view[:, :, :], inputs["t3"])
-        tmp = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        safe_assign_array(tmp.view[:, :], inputs["tmp"])
+        tmp_solver = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
+        safe_assign_array(tmp_solver.view[:, :], inputs["tmp"])
         wqt = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
         safe_assign_array(wqt.view[:, :], inputs["wqt"])
         wthv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
@@ -78,19 +94,26 @@ class TranslateEstimateScaleHeight(TranslateFortranData2Py):
 
         # Outputs
         L0 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        nup2 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a", type=Int)
+        nup2 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a", dtype=Int)
         pmid = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         ztop = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        UPW= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPTHL= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPTHV= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPQT= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPA= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPU= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPV= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPQI= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        UPQL= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        ENT= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        updraft_dims = [
+            I_DIM,
+            J_DIM,
+            K_INTERFACE_DIM,
+            "number_of_properties",
+        ]
+        updraft_properties = {
+            name: QuantityFactory.zeros(
+                self.quantity_factory, dims=updraft_dims, units="n/a"
+            )
+            for name in ("UPW", "UPTHL", "UPTHV", "UPQT", "UPA", "UPU", "UPV", "UPQI", "UPQL")
+        }
+        ENT = QuantityFactory.zeros(
+            self.quantity_factory,
+            dims=[I_DIM, J_DIM, K_DIM, "number_of_properties"],
+            units="n/a",
+        )
         QR= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         QS= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         z= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
@@ -98,19 +121,18 @@ class TranslateEstimateScaleHeight(TranslateFortranData2Py):
         saturation_vapor_pressure_table = get_saturation_vapor_pressure_table(self.stencil_factory)
         self.esx =  saturation_vapor_pressure_table.esx
    
+        _initialize_updraft_properties(
+            wthv=wthv,
+            tmp_solver=tmp_solver,
+            phis=phis,
+            nup2=nup2,
+            **updraft_properties,
+        )
+
         _estimate_scale_height(
             wthv=wthv,
-            tmp=tmp,
+            tmp_solver=tmp_solver,
             phis=phis,
-            UPW=UPW,
-            UPTHL=UPTHL,
-            UPTHV=UPTHV,
-            UPQT=UPQT,
-            UPA=UPA,
-            UPU=UPU,
-            UPV=UPV,
-            UPQI=UPQI,
-            UPQL=UPQL,
             ENT=ENT,
             QR=QR,
             QS=QS,
@@ -119,7 +141,6 @@ class TranslateEstimateScaleHeight(TranslateFortranData2Py):
             wqt=wqt,
             qv3=qv3,
             zlo3=zlo3,
-            nup2=nup2,
             L0=L0,
             pmid=pmid,
             esx=self.esx,
