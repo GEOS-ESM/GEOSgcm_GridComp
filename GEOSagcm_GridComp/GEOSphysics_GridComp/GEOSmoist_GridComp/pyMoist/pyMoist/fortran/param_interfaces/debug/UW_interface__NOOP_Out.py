@@ -11,6 +11,7 @@ from pyMoist.fortran.managed_state import MAPLManagedState
 from pyMoist.fortran.memory_factory import MAPLMemoryRepository
 from pyMoist.fortran.moist_workarounds import MOIST_WORKAROUNDS
 
+from pyMoist.fortran.param_interfaces.convection.UW_interface import jason_uw_setting
 
 class UWGEOSInterface_NOOP_OUT(UserCode):
     def __init__(self, name: str) -> None:
@@ -21,14 +22,11 @@ class UWGEOSInterface_NOOP_OUT(UserCode):
         MAPLPy = get_MAPLPy()
         ndsl_stack = get_NDSL_physics(mapl_state)
 
-        if ndsl_stack.quantity_factory.sizer.nz == 72:
-            jason_uw = MAPLPy.get_resource("JASON_UW:", mapl_state, default=True)
-        else:
-            jason_uw = MAPLPy.get_resource("JASON_UW:", mapl_state, default=False)
+        jason_uw = jason_uw_setting(MAPLPy, mapl_state, ndsl_stack.quantity_factory.sizer.nz)
 
         # Compile the configuration for UW
         config = UWConfiguration(
-            JASON=True if ndsl_stack.quantity_factory.sizer.nz == 72 else False,
+            JASON_UW=jason_uw,
             NCNST=NCNST,
             k0=ndsl_stack.quantity_factory.sizer.nz,
             dotransport=1 if MAPLPy.get_resource("USE_TRACER_TRANSP_UW:", mapl_state, default=True) else 0,
