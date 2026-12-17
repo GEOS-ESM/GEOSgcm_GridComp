@@ -1,62 +1,39 @@
 import numpy
 import typing
-import dataclasses
-from _cffi_backend import _CDataBase as CFFIObj  # type: ignore
 
-from pyMLINC.f_py_conversion import FortranPythonConversion
+from MAPL_PythonCall import arg, mapl_function
 from pyMLINC.cuda_profiler import TimedCUDAProfiler
 from geos_state_bias.processor import Processor
 
 
-F_PY_MEMORY_CONV = None
+_F32_3D_IN = arg("f32", ("x", "y", "z"), intent="in")
 
 
-def check_magic_number(magic_number: int):
-    if magic_number != 123456789:  # type:ignore
-        raise RuntimeError("Magic number failed on the Python side")
-
-
-def pyMLINC_init(magic_number: int):
-    check_magic_number(magic_number)
-    print(f"[pyMLINC] init", flush=True)
-
-
-def pyMLINC_run(
-        # input
-        xdim: int,
-        ydim: int,
-        zdim: int,
-        u_f: CFFIObj,
-        v_f: CFFIObj,
-        t_f: CFFIObj,
-        qv_f: CFFIObj,
-        ql_f: CFFIObj,
-        qi_f: CFFIObj,
-        qr_f: CFFIObj,
-        qs_f: CFFIObj,
-        qg_f: CFFIObj,
-        ps_f: CFFIObj,
-        # output
-        dtdt_f: CFFIObj,
-        # LAST ARGUMENT - input
-        magic_number: int
-):
-    check_magic_number(magic_number)
-    global F_PY_MEMORY_CONV
-    if F_PY_MEMORY_CONV is None:
-        F_PY_MEMORY_CONV = FortranPythonConversion(xdim, ydim, zdim, numpy)
-
-    # Move memory into a manipulatable numpy array
-    u = F_PY_MEMORY_CONV.fortran_to_python(u_f).transpose()
-    v = F_PY_MEMORY_CONV.fortran_to_python(v_f).transpose()
-    t = F_PY_MEMORY_CONV.fortran_to_python(t_f).transpose()
-    qv = F_PY_MEMORY_CONV.fortran_to_python(qv_f).transpose()
-    ql = F_PY_MEMORY_CONV.fortran_to_python(ql_f).transpose()
-    qi = F_PY_MEMORY_CONV.fortran_to_python(qi_f).transpose()
-    qr = F_PY_MEMORY_CONV.fortran_to_python(qr_f).transpose()
-    qs = F_PY_MEMORY_CONV.fortran_to_python(qs_f).transpose()
-    qg = F_PY_MEMORY_CONV.fortran_to_python(qg_f).transpose()
-    ps = F_PY_MEMORY_CONV.fortran_to_python(ps_f, dim=[xdim, ydim]).transpose()
+@mapl_function(
+    u=_F32_3D_IN,
+    v=_F32_3D_IN,
+    t=_F32_3D_IN,
+    qv=_F32_3D_IN,
+    ql=_F32_3D_IN,
+    qi=_F32_3D_IN,
+    qr=_F32_3D_IN,
+    qs=_F32_3D_IN,
+    qg=_F32_3D_IN,
+    ps=arg("f32", ("x", "y"), intent="in"),
+    dtdt=arg("f32", ("x", "y", "z"), intent="out"),
+)
+def run(u, v, t, qv, ql, qi, qr, qs, qg, ps, dtdt):
+    # Fortran (x, y, z) arrays arrive as numpy (x, y, z) views; Processor expects (z, y, x)
+    u = u.transpose()
+    v = v.transpose()
+    t = t.transpose()
+    qv = qv.transpose()
+    ql = ql.transpose()
+    qi = qi.transpose()
+    qr = qr.transpose()
+    qs = qs.transpose()
+    qg = qg.transpose()
+    ps = ps.transpose()
     print("[pyMLINC] Python - u:", u.shape)
     print("[pyMLINC] Python - u:", numpy.sum(u), numpy.min(u), numpy.max(u))
     print("[pyMLINC] Python - v:", numpy.sum(v), numpy.min(v), numpy.max(v))
@@ -69,9 +46,9 @@ def pyMLINC_run(
     print("[pyMLINC] Python - qg:", numpy.sum(qg), numpy.min(qg), numpy.max(qg))
     print("[pyMLINC] Python - ps:", numpy.sum(ps), numpy.min(ps), numpy.max(ps))
     print("[pyMLINC] Python - flushing buffer.", flush=True)
-    
 
-    # Order of vvariables as defined in processor::__init__
+
+    # Order of variables as defined in processor::__init__
     # U, V, T, QV, QI, QL, QG, QR, QS, PS
     arrays = [u, v, t, qv, qi, ql, qg, qr, qs, ps]
     ckpt_root_path = "/discover/nobackup/jli30/geos_state/SmaAt-UNet/geos_state_bias/checkpoints/batch_2"
@@ -80,10 +57,8 @@ def pyMLINC_run(
     timings: typing.Dict[str, typing.List[float]] = {}
     with TimedCUDAProfiler("pyMLINC bogus math", timings):
         processor = Processor(ckpt_root_path, *arrays)
-        dtdt = processor.predict()
+        dtdt_pred = processor.predict()
 
-    print(f"[pyMLINC] run - dtdt:", numpy.sum(dtdt), numpy.min(dtdt), numpy.max(dtdt))
-    print(f"[pyMLINC] run - timers: {timings}", flush=True)
+    print(f"[pyMLINC] Python - dtdt:", numpy.sum(dtdt_pred), numpy.min(dtdt_pred), numpy.max(dtdt_pred))
 
-    # Output goes back to fortran
-    F_PY_MEMORY_CONV.python_to_fortran(dtdt.transpose(), dtdt_f)
+    dtdt[...] = dtdt_pred.transpose()
