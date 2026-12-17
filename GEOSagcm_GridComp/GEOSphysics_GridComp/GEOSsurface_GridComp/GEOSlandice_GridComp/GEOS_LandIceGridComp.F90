@@ -997,6 +997,24 @@ call MAPL_AddExportSpec(GC,                    &
        VLOCATION          = MAPL_VLocationNone          ,&
        RC=STATUS  )
   VERIFY_(STATUS)
+
+call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'change_in_snow_covered_fraction_over_time_step',&
+       UNITS              = '1'                         ,&
+       SHORT_NAME         = 'DASNOWGLC'                 ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'rate_of_change_of_glacier_energy_due_to_snow_fraction_change',&
+       UNITS              = 'W m-2'                     ,&
+       SHORT_NAME         = 'DHGLCFR'                   ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
  
   call MAPL_AddExportSpec(GC                  ,&
        LONG_NAME          = 'snowpack_evaporation_over_glaciated_surface',&
@@ -2684,7 +2702,9 @@ contains
    real, pointer, dimension(:  )  :: GHSNOW
    real, pointer, dimension(:  )  :: GHTSKIN
    real, pointer, dimension(:  )  :: DHGLC       ! total energy change over glacier
-   real, pointer, dimension(:  )  :: DHGLCSRF    ! total energy change over glacier for surface only 
+   real, pointer, dimension(:  )  :: DHGLCSRF    ! total energy change over glacier for surface only
+   real, pointer, dimension(:  )  :: DASNOW      ! change in snow fraction over the step
+   real, pointer, dimension(:  )  :: DHGLCFR     ! part of DHGLC caused by the change in snow fraction 
    real, pointer, dimension(:  )  :: DSNOMAS
    real, pointer, dimension(:  )  :: EVAPSNO 
    real, pointer, dimension(:)   :: RMELTDU001
@@ -3005,6 +3025,8 @@ end if
    call MAPL_GetPointer(EXPORT,SNOEXP  , 'SNOGLC'  , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,PRECIPEXP,'PRECIPGLC',RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,DHGLC,   'DHGLC'    , RC=STATUS); VERIFY_(STATUS)        ! export energy change
+   call MAPL_GetPointer(EXPORT,DASNOW, 'DASNOWGLC', alloc=.true., RC=STATUS); VERIFY_(STATUS)   ! snow fraction change
+   call MAPL_GetPointer(EXPORT,DHGLCFR,'DHGLCFR'   , RC=STATUS); VERIFY_(STATUS)        ! energy change from fraction change  
    call MAPL_GetPointer(EXPORT,DHGLCSRF,'DHGLCSRF' , RC=STATUS); VERIFY_(STATUS)        ! export surface energy change
    call MAPL_GetPointer(EXPORT,DSNOMAS,'DSNOMASGLC', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,EVAPSNO,'EVAPSNOGLC', RC=STATUS); VERIFY_(STATUS)
@@ -3508,17 +3530,17 @@ end if
     if(associated(DHGLC)) then
        DHGLC = 0.0
        do L=1,NUM_SNOW_LAYERS
-          DHGLC = DHGLC + HTSN(:,L)   !HTSN is tile mean when exported from snowrt
+          DHGLC = DHGLC - HTSN(:,L)   !HTSN is tile mean when exported from snowrt
        enddo
        do L=1,NUM_ICE_LAYERS
-          DHGLC = DHGLC + FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
-                        + FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
+          DHGLC = DHGLC - FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
+                        - FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
     endif
 
     ! Top (first) snow layer and top (first) ice layer only; DHGLCSRF temporarily holds -(energy before).
     if(associated(DHGLCSRF)) then
-       DHGLCSRF = HTSN(:,1) +                                                  &
+       DHGLCSRF = DHGLCSRF -  HTSN(:,1) -                                                  &
             FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
     endif
 
@@ -3527,6 +3549,18 @@ end if
        DSNOMAS = 0.0
        do L=1,NUM_SNOW_LAYERS
           DSNOMAS = DSNOMAS - WESN(:,L)
+       enddo
+    endif
+
+ ! Snow fraction before the update; DASNOW temporarily holds -FR(:,SNOW) before.
+    if(associated(DASNOW)) DASNOW = - FR(:,SNOW)
+
+    ! Energy difference between the snow-covered-ice column and the bare-ice column before the update,
+    ! (E_snowice - E_ice) [J m-2 of subtile area]; DHGLCFR temporarily holds it.
+    if(associated(DHGLCFR)) then
+       DHGLCFR = 0.0
+       do L=1,NUM_ICE_LAYERS
+          DHGLCFR = DHGLCFR + MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-TICE(:,ICE,L))
        enddo
     endif
 
@@ -3838,12 +3872,14 @@ end if
                         + FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
        DHGLC = DHGLC / DT         ! J m-2 per step -> W m-2
+       !DHGLC = DHGLC
     endif
 
     if(associated(DHGLCSRF)) then
        DHGLCSRF = DHGLCSRF + HTSN(:,1) +                                     &
                           FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE) 
        DHGLCSRF = DHGLCSRF / DT   ! J m-2 per step -> W m-2
+      ! DHGLCSRF = DHGLCSRF
     endif
 
     ! Change in snow pack mass over this step, per second [kg m-2 s-1]
@@ -3852,6 +3888,17 @@ end if
           DSNOMAS = DSNOMAS + WESN(:,L)
        enddo
        DSNOMAS = DSNOMAS / DT   ! kg m-2 per step -> kg m-2 s-1
+    endif
+
+    ! Change in snow fraction over the step (after - before) [1]
+    if(associated(DASNOW)) DASNOW = DASNOW + FR(:,SNOW)
+
+    ! Part of DHGLC caused only by the change in snow fraction:
+    !   (FR_snow_after - FR_snow_before) * (E_snowice - E_ice)_before / DT   [W m-2]
+    ! (bare-ice fraction changes by the opposite amount, since FR(:,ICE) = 1 - FR(:,SNOW)).
+    ! DHGLC - DHGLCFR is the energy change at fixed fractions, to compare with the surface fluxes.
+    if(associated(DHGLCFR)) then
+       DHGLCFR = DHGLCFR * DASNOW / DT
     endif
 
     if(associated(GHTSKIN )) GHTSKIN = ghflxsno*FR(:,SNOW) + ghflxice*FR(:,ICE)
