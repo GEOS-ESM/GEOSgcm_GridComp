@@ -3790,7 +3790,7 @@ end if
           TS(:,N) = TPSN(:,1)+MAPL_TICE
 
           if(associated(MELTWTRCONT )) MELTWTRCONT = sum(WESN*(1.-FROZFRAC),dim=2)
-          if(associated(EVAPSNO))      EVAPSNO     = AREASC *  EVAPO                           ! snow-surface evaporation
+          if(associated(EVAPSNO))      EVAPSNO     = FR(:,N) *  EVAPO                           ! snow-surface evaporation
           if(associated(HCORREXP))     HCORREXP    = HCORR                           ! spurious snow heat  [W m-2, tile-mean]
        else
 
@@ -3878,7 +3878,7 @@ end if
     if(associated(MELTWTR )) MELTWTR    = MELTWTR + MLT
     if(associated(SNOEXP))   SNOEXP     = SNO
     if(associated(PRECIPEXP)) PRECIPEXP = PRECIP
-    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*AREASC
+    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*ASNOW
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
