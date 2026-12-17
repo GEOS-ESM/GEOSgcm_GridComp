@@ -118,8 +118,8 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
         state = GFDL1MState.full(self.quantity_factory, np.nan)
         # Allocate model State and accessible MPV3 locals so the test can load
         # phase-boundary fields instead of using runtime-only LocalState buffers.
-        gfdl_mp_v3_locals = GFDLMPV3Locals.empty(self.quantity_factory)
-        mp_full_locals = MPFullLocals.empty(self.quantity_factory)
+        gfdl_mp_v3_locals = GFDLMPV3Locals.make_as_state(self.quantity_factory)
+        mp_full_locals = MPFullLocals.make_as_state(self.quantity_factory)
 
         # Map saved MPFull variables to their MPV3-local or model-State storage.
         fields = {
@@ -186,10 +186,8 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
         driver = code._microphysics._gfdl_microphysics_v3._driver
-        driver._gfdl_mp_v3_locals = gfdl_mp_v3_locals
         driver._mp_full._mp_full_locals = mp_full_locals
 
         # Validate serialized shapes before loading: horizontal columns are
@@ -226,7 +224,56 @@ class TranslateGFDLMPV3_MPFull(TranslateFortranData2Py):
 
         # Run MPFull directly: the savepoint already contains driver-prepared
         # values, so repeating setup would change the comparison boundary.
-        driver._mp_full(state, gfdl_mp_v3_locals)
+        driver._mp_full(
+            state=state,
+            ccn=gfdl_mp_v3_locals.ccn,
+            cin=gfdl_mp_v3_locals.cin,
+            cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
+            convection_fraction=gfdl_mp_v3_locals.convection_fraction,
+            cpaut=gfdl_mp_v3_locals.cpaut,
+            density=gfdl_mp_v3_locals.density,
+            density_factor=gfdl_mp_v3_locals.density_factor,
+            dry_dp=gfdl_mp_v3_locals.dry_dp,
+            dz=gfdl_mp_v3_locals.dz,
+            factor_rc=gfdl_mp_v3_locals.factor_rc,
+            h_var=gfdl_mp_v3_locals.h_var,
+            mixing_ratio_graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
+            mixing_ratio_ice=gfdl_mp_v3_locals.mixing_ratio.ice,
+            mixing_ratio_liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
+            mixing_ratio_rain=gfdl_mp_v3_locals.mixing_ratio.rain,
+            mixing_ratio_snow=gfdl_mp_v3_locals.mixing_ratio.snow,
+            mixing_ratio_vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
+            mppag=gfdl_mp_v3_locals.mppag,
+            mppar=gfdl_mp_v3_locals.mppar,
+            mppas=gfdl_mp_v3_locals.mppas,
+            mppd1=gfdl_mp_v3_locals.mppd1,
+            mppdg=gfdl_mp_v3_locals.mppdg,
+            mppdi=gfdl_mp_v3_locals.mppdi,
+            mppds=gfdl_mp_v3_locals.mppds,
+            mppe1=gfdl_mp_v3_locals.mppe1,
+            mpper=gfdl_mp_v3_locals.mpper,
+            mppfr=gfdl_mp_v3_locals.mppfr,
+            mppfw=gfdl_mp_v3_locals.mppfw,
+            mppmg=gfdl_mp_v3_locals.mppmg,
+            mppmi=gfdl_mp_v3_locals.mppmi,
+            mppms=gfdl_mp_v3_locals.mppms,
+            mpprg=gfdl_mp_v3_locals.mpprg,
+            mpprs=gfdl_mp_v3_locals.mpprs,
+            mpps1=gfdl_mp_v3_locals.mpps1,
+            mppsg=gfdl_mp_v3_locals.mppsg,
+            mppsi=gfdl_mp_v3_locals.mppsi,
+            mppss=gfdl_mp_v3_locals.mppss,
+            mppxg=gfdl_mp_v3_locals.mppxg,
+            mppxr=gfdl_mp_v3_locals.mppxr,
+            mppxs=gfdl_mp_v3_locals.mppxs,
+            one_minus_sigma=gfdl_mp_v3_locals.one_minus_sigma,
+            surface_type=gfdl_mp_v3_locals.surface_type,
+            t=gfdl_mp_v3_locals.t,
+            total_energy_delta=gfdl_mp_v3_locals.total_energy.delta,
+            u=gfdl_mp_v3_locals.u,
+            v=gfdl_mp_v3_locals.v,
+            w=gfdl_mp_v3_locals.w,
+        )
 
         # Restore the saved vertical range and flattened Fortran column layout.
         outputs = {name: np.empty_like(inputs[name]) for name in self.out_vars}

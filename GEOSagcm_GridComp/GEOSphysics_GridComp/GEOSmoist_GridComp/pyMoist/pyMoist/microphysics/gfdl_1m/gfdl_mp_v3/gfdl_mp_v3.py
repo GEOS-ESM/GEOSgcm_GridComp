@@ -2,7 +2,7 @@ import os
 from math import exp, gamma, log, sqrt
 
 import numpy as np
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import float64
 from ndsl.dsl.typing import Float, Int
@@ -14,7 +14,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3 import constants
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.driver import GFDLMPV3Driver
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import get_saturation_vapor_pressure_tables
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
@@ -1070,7 +1069,14 @@ class GFDLMPV3(NDSLRuntime):
             formatted_failures = "\n".join(f"  - Parameter: {f['parameter']}, Actual: {f['actual']}, Expected: {f['expected']}" for f in failures)
             raise ValueError(f"One or more namelist parameters do not meet expected values:\n{formatted_failures}")
 
-    def __call__(self, state: GFDL1MState, locals: GFDL1MLocals):
+    def __call__(
+        self,
+        state: GFDL1MState,
+        gfdl_1m_dcloud_fraction_dt: Quantity,
+        gfdl_1m_dp: Quantity,
+        gfdl_1m_layer_thickness_negative: Quantity,
+        gfdl_1m_reflectivity: Quantity,
+    ):
         # reset state fields to zero
         self._set_value_2d(field=state.precipitation_at_surface.water, value=Float(0.0))
         self._set_value_2d(field=state.precipitation_at_surface.rain, value=Float(0.0))
@@ -1087,8 +1093,14 @@ class GFDLMPV3(NDSLRuntime):
         self._set_value_k_interface(field=state.non_anvil_large_scale.graupel_precip_flux, value=Float(0.0))
 
         # reset gfdl locals to zero
-        self._set_value(field=locals.dcloud_fraction_dt, value=Float(0.0))
+        self._set_value(field=gfdl_1m_dcloud_fraction_dt, value=Float(0.0))
         self._set_value(field=state.non_anvil_large_scale.evaporation, value=Float(0.0))
         self._set_value(field=state.non_anvil_large_scale.sublimation, value=Float(0.0))
 
-        self._driver(state, locals)
+        self._driver(
+            state=state,
+            gfdl_1m_dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
+            gfdl_1m_dp=gfdl_1m_dp,
+            gfdl_1m_layer_thickness_negative=gfdl_1m_layer_thickness_negative,
+            gfdl_1m_reflectivity=gfdl_1m_reflectivity,
+        )

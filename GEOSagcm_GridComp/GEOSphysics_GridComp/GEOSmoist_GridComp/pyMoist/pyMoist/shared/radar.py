@@ -6,13 +6,12 @@ reflectivity stencil is pointwise; the remaining stencils reduce or interpolate
 those values over the vertical column.
 """
 
-from ndsl import Local, NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import Local, NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, float32, float64, interval, log10, max, min, tanh
 from ndsl.dsl.typing import Float, Float64, FloatField, FloatFieldIJ
 
 from pyMoist.constants import MAPL_TICE, MAPL_UNDEF
-from pyMoist.microphysics.gfdl_1m.locals import GFDL1MLocals
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.constants import DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW, W_FULL, W_START
 from pyMoist.shared.interpolations import cs_interpolator, cs_prof
@@ -239,12 +238,8 @@ class RadarDiagnostics(NDSLRuntime):
         self,
         stencil_factory: StencilFactory,
         quantity_factory: QuantityFactory,
-        state: GFDL1MState,
-        locals: GFDL1MLocals,
     ):
         super().__init__(stencil_factory)
-        self._state = state
-        self._locals = locals
 
         if DBZ_VAR_INTERCP == 0:
             raise NotImplementedError(
@@ -298,62 +293,70 @@ class RadarDiagnostics(NDSLRuntime):
         # initialize local reflectivity field
         self._reflectivity: Local = self.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM], Float)
 
-    def __call__(self):
+    def __call__(
+        self,
+        state: GFDL1MState,
+        gfdl_1m_edge_height_above_surface: Quantity,
+        gfdl_1m_layer_thickness: Quantity,
+        gfdl_1m_p_mb: Quantity,
+        gfdl_1m_reflectivity: Quantity,
+        gfdl_1m_temporary_3d_2: Quantity,
+    ):
         """Compute enabled generic radar products."""
 
-        if self._state.radar.reflectivity_maximum_composite_10cm is not None:
+        if state.radar.reflectivity_maximum_composite_10cm is not None:
             raise NotImplementedError("Support for field reflectivity_maximum_composite_10cm has not yet been implemented.")
 
-        if self._state.radar.rain_number_concentration is not None:
+        if state.radar.rain_number_concentration is not None:
             self._compute_rain_number_concentration(
-                rain=self._state.mixing_ratio.rain,
-                rain_number_concentration=self._state.radar.rain_number_concentration,
+                rain=state.mixing_ratio.rain,
+                rain_number_concentration=state.radar.rain_number_concentration,
             )
 
         self._compute_radar_reflectivity(
-            t=self._state.t,
-            p_mb=self._locals.p_mb,
-            vapor=self._state.mixing_ratio.vapor,
-            rain=self._state.mixing_ratio.rain,
-            snow=self._state.mixing_ratio.snow,
-            graupel=self._state.mixing_ratio.graupel,
-            vertical_velocity=self._state.vertical_motion.velocity,
+            t=state.t,
+            p_mb=gfdl_1m_p_mb,
+            vapor=state.mixing_ratio.vapor,
+            rain=state.mixing_ratio.rain,
+            snow=state.mixing_ratio.snow,
+            graupel=state.mixing_ratio.graupel,
+            vertical_velocity=state.vertical_motion.velocity,
             reflectivity_simulated=self._reflectivity,
         )
 
-        if self._state.radar.reflectivity_max is not None:
+        if state.radar.reflectivity_max is not None:
             self._compute_maximum_composite_reflectivity(
                 reflectivity=self._reflectivity,
-                reflectivity_max=self._state.radar.reflectivity_max,
+                reflectivity_max=state.radar.reflectivity_max,
             )
 
-        if self._state.radar.reflectivity_1km_agl is not None:
+        if state.radar.reflectivity_1km_agl is not None:
             self._cs_prof(
                 center_values=self._reflectivity,
-                layer_thickness=self._locals.layer_thickness,
-                edge_values=self._locals.reflectivity,
-                recurrence_coefficient=self._locals.temporary_3d_2,
+                layer_thickness=gfdl_1m_layer_thickness,
+                edge_values=gfdl_1m_reflectivity,
+                recurrence_coefficient=gfdl_1m_temporary_3d_2,
             )
             self._cs_interpolator(
                 center_values=self._reflectivity,
-                reconstructed_edges=self._locals.reflectivity,
-                edge_height=self._locals.edge_height_above_surface,
+                reconstructed_edges=gfdl_1m_reflectivity,
+                edge_height=gfdl_1m_edge_height_above_surface,
                 target_height=Float(1000.0),
-                interpolated_value=self._state.radar.reflectivity_1km_agl,
+                interpolated_value=state.radar.reflectivity_1km_agl,
                 lower_bound=Float(-20.0),
             )
 
-        if self._state.radar.height_echo_top is not None:
+        if state.radar.height_echo_top is not None:
             self._compute_echo_top(
                 reflectivity=self._reflectivity,
-                edge_height_above_surface=self._locals.edge_height_above_surface,
-                height_echo_top=self._state.radar.height_echo_top,
+                edge_height_above_surface=gfdl_1m_edge_height_above_surface,
+                height_echo_top=state.radar.height_echo_top,
             )
 
-        if self._state.radar.reflectivity_minus_10_c is not None:
+        if state.radar.reflectivity_minus_10_c is not None:
             self._compute_minus_10c_reflectivity(
-                t=self._state.t,
+                t=state.t,
                 reflectivity=self._reflectivity,
-                edge_height_above_surface=self._locals.edge_height_above_surface,
-                reflectivity_minus_10_c=self._state.radar.reflectivity_minus_10_c,
+                edge_height_above_surface=gfdl_1m_edge_height_above_surface,
+                reflectivity_minus_10_c=state.radar.reflectivity_minus_10_c,
             )
