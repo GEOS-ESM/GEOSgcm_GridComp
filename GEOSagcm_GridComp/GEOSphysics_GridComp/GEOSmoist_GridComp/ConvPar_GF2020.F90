@@ -9412,6 +9412,7 @@ SUBROUTINE get_interp(q_old,t_old,po_cup,q_new,t_new)
 !      stop 3333
 !    endif
 
+    if ( RETV*ZQSAT == 1.0 ) ZQSAT = 0.99*ZQSAT 
     ZCOR=1.0/(1.0-RETV  *ZQSAT)
     ZQSAT=ZQSAT*ZCOR
 
