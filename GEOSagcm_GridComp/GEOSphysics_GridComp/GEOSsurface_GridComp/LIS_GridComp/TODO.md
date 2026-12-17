@@ -2,6 +2,73 @@
 
 Noted 2026-11-26, updated 2026-12-02. Re-check each item against the current source before fixing.
 
+## Domain-decomposition plug plan
+
+Recorded 2026-12-16 for item 2 of [NASA-LIS/LISF#1882](https://github.com/NASA-LIS/LISF/issues/1882). Status: transfer skeleton added to the library source list and compiled, linked, and installed in the user's build; neither wrapper calls it, and no runtime or remapping verification has been performed. Detailed contracts, algorithms, runtime integration, and solutions to the open issues below remain future work requiring approval.
+
+### Scope and placement
+
+Fold the plug into `LIS_GridComp`, rather than introducing a separate GridComp. Its public boundary accepts fields on the Surface-facing 1D land-tile representation; internally it remaps and redistributes them to LIS's independently decomposed 2D equidistant latitude/longitude domain and transfers LIS exports back to the original land-tile ordering and ownership. This is not a local reshape, and the reverse mapping is not assumed to be an exact inverse. Keep spatial conversion out of `../GEOS_SurfaceGridComp.F90`; eventual LAND/LIS selection requires targeted Surface wiring changes.
+
+Source placement: `LIS_Transfer.F90` in this directory, outside `@LISF`, defines the internal transfer module `LIS_Transfer`, not a separate component or lifecycle. `CMakeLists.txt` now includes it in the `LIS_GridComp` library source list alongside `LIS_GridComp.F90`; this source-list integration is build-verified, but does not provide runtime wiring. The active wrapper `LIS_GridComp.F90`, uncompiled thin wrapper `LIS_GridComp_thin.F90`, Surface, LAND, LISF, and state specs remain unchanged. Eventual integration changes LIS's public fields from the current 2D representation to Surface-facing tile fields, retaining 2D LIS buffers internally.
+
+Intended placement: LAND and LIS are alternatives at the same level under Surface, not parent and child and not simultaneously active:
+
+```text
+Surface
+  `-- either LAND
+      or     LIS_GridComp [internal plug] -> LISF
+```
+
+The plug adapts the Surface-to-LIS boundary, not the LAND model boundary. No LAND selection or field forwarding changes are proposed. Surface can select one implementation for its existing land-surface child slot, preserving the child count. The initial interface-only work leaves Surface unchanged; runtime wiring is a later step requiring implementation approval.
+
+### Surface wiring assessment
+
+The selection change is expected to be localized; physical compatibility is the larger task. Surface stores the index returned by `MAPL_AddChild` in `LAND` and uses that index for the land mask, ROUTE connection, and LocStream sharing (`../GEOS_SurfaceGridComp.F90`, `SetServices`, `Initialize`). The index could identify whichever land-surface implementation is selected, preserving the existing child count, `MAPL_LAND` mask, tile transforms, and loops over children. Retaining the ROUTE connection requires LIS to expose the expected `RUNOFF` field with compatible units and timing.
+
+Recommended selection mechanism, pending approval: a separate LAND-versus-LIS resource, leaving `LSM_CHOICE` for the existing LAND implementations. Its name and values remain undecided. Surface would conditionally register LAND or LIS, with build guards to preserve builds without LIS and a clear error if LIS is requested but unavailable. Do not simply add another `LSM_CHOICE` value: Surface currently rejects unsupported values and uses `LSM_CHOICE > 1` to enable Catchment-CN diagnostics (`SetServices`, `Run2`).
+
+Surface also calls `SurfParams_init(LAND_PARAMS, LSM_CHOICE)` (`Initialize`; `../Shared/SurfParams.F90`). The LIS path needs an explicit decision about these Catchment-specific parameter choices and diagnostic branches, not an arbitrary existing model value. Keeping the remapping inside LIS avoids rewriting Surface's tile-distribution machinery, but the unresolved field and two-phase contracts determine the remaining physics-facing changes. This is a source-based scope assessment, not a validated runtime integration.
+
+### Completed skeleton and intended calls
+
+The current API in `LIS_Transfer.F90` consists of geometry containers, private transfer state, and four stubs, not Surface lifecycle entry points or internal `Run1`/`Run2` methods:
+
+- `SurfaceTileGeometry`: allocatable global tile IDs, original owners and local indices, longitude/latitude in degrees, area in square metres, and land mask.
+- `LISGridGeometry`: owner, global/owned/buffer column and row bounds, allocatable longitude/latitude arrays in degrees, and a 2D land mask.
+- `LISTransferState`: private Surface and LIS geometry members and a mapping-policy placeholder initialized to `LIS_MAPPING_UNSPECIFIED`. This does not establish geometry/resource ownership, index conventions, or a mapping policy.
+
+```fortran
+SetupTransfer(surface_geometry, lis_geometry, transfer_state, rc)
+SurfaceToLIS(transfer_state, source_name, source_tiles, destination_name, destination_buffer, rc)
+LISToSurface(transfer_state, source_name, source_buffer, destination_name, destination_tiles, rc)
+CleanupTransfer(transfer_state, rc)
+```
+
+`SetupTransfer` accepts both geometry objects as inputs. The forward and reverse interfaces accept separate source/destination field names and `real(real32)` arrays: 1D tiles to a 2D buffer and a 2D buffer to 1D tiles, respectively. All four stubs return the explicit `LIS_TRANSFER_NOT_IMPLEMENTED` status and preserve transfer state and any destination arrays; even setup and cleanup perform no work. No LIS-domain extraction, transfer algorithms, interpolation, redistribution, conversions, field adaptation, LIS execution, or phase scheduling is implemented.
+
+Intended later wrapper call sequence: call `SetupTransfer` during initialization after both geometries are available; in each coupling exchange, call `SurfaceToLIS` before LIS and `LISToSurface` after LIS; call `CleanupTransfer` during finalization. These are intended integration points, not current calls. The exact schedule across Surface's two run phases, including when LIS advances, remains undecided.
+
+### Implementation status and remaining steps
+
+1. Completed: the internal transfer skeleton, its addition to the library source list, and compilation, linking, and installation in the user's build. The user ran `make -j8 install` and reported success; the fixture's `build/ifort/Debug/log.build` records `LIS_Transfer` compilation, `LIS_GridComp` target completion, and installation. Neither wrapper calls the transfer module, no Surface lifecycle signatures or run-phase methods were added, and no runtime or remapping verification has been performed.
+2. Future: finish the detailed geometry, ownership, index, and field-policy contracts and define how to obtain LIS's actual domain and decomposition. The containers and stub signatures do not fully resolve the interfaces originally proposed in step 2: domain extraction is absent, geometry/index conventions are unsettled, and the private mapping-policy placeholder has no selection interface or implementation. Implement setup, cleanup, and named-field transfers only after the relevant decisions are approved; do not claim successful transfers from placeholders.
+3. Before runtime integration, obtain approval for the selector and coupling decisions below. Then wire mutually exclusive LAND/LIS registration in Surface, add the required build guards, and handle the approved parameter, diagnostic, routing, and phase differences. This later stage is not part of the current skeleton or source-list integration.
+4. After each approved implementation stage, perform a read-only correctness and completeness audit, then a separate quality review. Report findings and await approval before implementing remedies. The user's completed build verification does not establish runtime coupling or remapping correctness; do not configure, compile, run tests, or run the model as part of this documentation correction.
+
+### Open issues requiring decisions
+
+- Runtime wiring: approve the LAND-versus-LIS selector and conditional registration/build handling described above. Only one occupies Surface's existing land-surface child slot, so no increase in child count is needed. Do not route LIS through LAND or register the internal plug separately.
+- Surface parameters and diagnostics: decide the LIS treatment of `LAND_PARAMS`, `SurfParams_init`, and Catchment/Catchment-CN-specific branches. A separate selector does not by itself remove these assumptions.
+- Routing: establish the Surface-facing `RUNOFF` mapping, units, timing, and land-tile ownership before retaining the existing connection to ROUTE.
+- Field contract: Surface supplies names such as `PS`, `TA`, and `QA`, whereas the LIS draft consumes `PSURF`, `TAIR`, and `QAIR`; Surface also requests exports not provided by the LIS draft (`../GEOS_SurfaceGridComp.F90`, `Run1`/`DOCDS`, `Run2`/`DOTYPE`; `LIS_GridComp_thin.F90`, `Run`). Names alone do not establish equivalent physical quantities. Mapping, aggregation, unit conversion, and missing exports remain unresolved.
+- Run phases: Surface invokes phases 1 and 2 for its existing land child, while the LIS draft registers one run method. Decide the sibling LIS branch's phase contract, when LIS advances, and what the plug returns in each phase; do not advance LIS twice merely to satisfy both calls.
+- Geometry and ownership: derive the target geometry and decomposition from LIS, not from Surface's local array dimensions or processor layout. Specify initialization order and ownership of geometry and transfer resources before runtime integration. The skeleton does not settle or implement these contracts, owner/rank numbering, local/global index conventions, or how coordinate arrays and field buffers correspond to the declared bounds.
+- Halo handling: `LIS_rc%lnc` and `%lnr` include halos, whereas `%lnc_red` and `%lnr_red` describe owned cells (`@LISF/lis/core/LIS_domainMod.F90`, `dom_quilt`). Distinguish owned bounds from buffer bounds, arrange forcing coverage for halos, and avoid double-counting halos on export.
+- Mapping policy: decide conservation requirements, land-mask treatment, unmapped-cell behavior, categorical-field handling, and the acceptable loss of tile-level variability. The inspected ESMF implementation rejects conservative regridding with an ESMF LocStream source (`ESMF_FieldRegrid.F90`); do not silently select nearest-neighbor interpolation or assume a MAPL LocStream provides conservative ESMF geometry. Leave the backend unspecified.
+- Performance: transfers in both directions may require communication and interpolation. Transfer-state setup and application should be separate interfaces so reusable mappings are possible; no performance claim has been measured.
+- Other LIS blockers: this plan addresses domain decomposition only. The lifecycle, coupling API, forcing/export, timestep, and restart issues in #1882 remain outside this change; the thin wrapper is not made runnable by this skeleton.
+
 ## Documents that predate the LIS merge
 
 These documents were written before LIS was merged into `GEOSgcm_GridComp` (`3d353b60`, PR #1513) and leave LIS out entirely. `AGENTS.md` asks for documents to be kept current when a child list, build option or `components.yaml` entry changes.
