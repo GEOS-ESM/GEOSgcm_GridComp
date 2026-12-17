@@ -34,8 +34,10 @@ module CICE_GEOSPlugMod
 
   integer            :: NUM_ICE_CATEGORIES
   logical, private   :: running_regular_replay 
+  logical, private   :: cice_state_saved
 
   integer            :: ntsddyn !number of thermo steps during dt_dyn
+  integer            :: thermo_call_counts !number of thermo callbacks called so far
   REAL_              :: dt_therm
   REAL_, allocatable :: fhocn_a(:,:)
   REAL_, allocatable :: fresh_a(:,:)
@@ -91,6 +93,7 @@ contains
     Iam = trim(COMP_NAME) // Iam
 
     running_regular_replay = .false.
+    cice_state_saved = .false.
 
     call ESMF_ConfigGetAttribute(CF, NUM_ICE_CATEGORIES, Label="CICE_N_ICE_CATEGORIES:" , RC=STATUS)
     VERIFY_(STATUS)
@@ -517,6 +520,8 @@ contains
     ntsddyn = dt_seaice/dt_thermo
     _ASSERT(dt_seaice == ntsddyn*dt_thermo, 'Inconsistent seaice thermo and dyn DT')
 
+    thermo_call_counts = 0
+
 ! Set the time for CICE
 !---------------------
 
@@ -571,40 +576,7 @@ contains
     _ASSERT(counts(1) == BLK_NX, "Mistmatch between MAPL/CICE6 sizes")
     _ASSERT(counts(2) == BLK_NY, "Mistmatch between MAPL/CICE6 sizes")
      
-     if (.not. allocated(fhocn_a)) then
-        allocate(fhocn_a(counts(1),counts(2)))
-        fhocn_a = 0.0
-     end if
-     if (.not. allocated(fsalt_a)) then
-        allocate(fsalt_a(counts(1),counts(2)))
-        fsalt_a = 0.0
-     end if
-     if (.not. allocated(fresh_a)) then
-        allocate(fresh_a(counts(1),counts(2)))
-        fresh_a = 0.0
-     end if
-     if (.not. allocated(fsalt_a)) then
-        allocate(fsalt_a(counts(1),counts(2)))
-        fsalt_a = 0.0
-     end if
-
-     if (.not. allocated(fhocn_e)) then
-        allocate(fhocn_e(counts(1),counts(2)))
-        fhocn_e = 0.0
-     end if
-     if (.not. allocated(fsalt_e)) then
-        allocate(fsalt_e(counts(1),counts(2)))
-        fsalt_e = 0.0
-     end if
-     if (.not. allocated(fresh_e)) then
-        allocate(fresh_e(counts(1),counts(2)))
-        fresh_e = 0.0
-     end if
-     if (.not. allocated(fsalt_e)) then
-        allocate(fsalt_e(counts(1),counts(2)))
-        fsalt_e = 0.0
-     end if
-     !call cice_init2(YEAR, MONTH, DAY, HR, MN, SC) ! init cice calendar here
+    !call cice_init2(YEAR, MONTH, DAY, HR, MN, SC) ! init cice calendar here
     call cice_cal_init(YEAR, MONTH, DAY, HR, MN, SC) ! init cice calendar here
 
     !*CALLBACK*
@@ -677,6 +649,8 @@ contains
     call AddSurfField('DFSURFDTS', SURFST, GRID,    &
                      UGRID=NUM_ICE_CATEGORIES, __RC__)
     call AddSurfField('DLHFDTS', SURFST, GRID,      &
+                     UGRID=NUM_ICE_CATEGORIES, __RC__)
+    call AddSurfField('MELTED', SURFST, GRID,        &
                      UGRID=NUM_ICE_CATEGORIES, __RC__)
     call AddSurfField('SNOW',  SURFST, GRID,  __RC__)
     call AddSurfField('RAIN',  SURFST, GRID,  __RC__)
@@ -991,7 +965,7 @@ contains
     call ice_import_dyna(TAUX, TAUY, SLV, UWB, VWB, UWC, VWC, _RC)
 
 
-    call CICE_Run
+    call CICE_Run(ntsddyn)
 
 ! Get exports needed by GEOS
 !---------------------
@@ -1031,30 +1005,11 @@ contains
        call ice_export_field('FSALT_AI', FSALT, _RC)
     endif
 
-    ! final values are now FHOCN, FRESH, FSALT
-    ! before thermo2 values are FHOCN_E, FRESH_E, FSALT_E from the last thermo_coupling step
 
-    ! First, normalize the accumulated fluxes from fast_physics loop to form
-    ! a proper average
-    FHOCN_A = FHOCN_A / ntsddyn !number of thermo steps during dt_dyn
-    FRESH_A = FRESH_A / ntsddyn
-    FSALT_A = FSALT_A / ntsddyn
-
-    ! Second, add the contribution (deltas: final flux - before thermo2) from thermo2
-    if(associated(FHOCN)) then
-       FHOCN = FHOCN_A + FHOCN - FHOCN_E 
-    endif
-    if(associated(FRESH)) then
-       FRESH = FRESH_A + FRESH - FRESH_E 
-    endif
-    if(associated(FSALT)) then
-       FSALT = FSALT_A + FSALT - FSALT_E 
-    endif
-
-    ! finally, zero out accumlation buffer
-    FSALT_A = 0.0
-    FHOCN_A = 0.0
-    FRESH_A = 0.0
+    ! reset to false so next thermo callback can save state again
+    cice_state_saved = .false.
+    ! reset to 0 so next thermo callback can start from 0 again
+    thermo_call_counts = 0
 
     call MAPL_TimerOff(MAPL,"RUN"   )
     call MAPL_TimerOff(MAPL,"TOTAL" )
@@ -1292,45 +1247,44 @@ contains
 
      integer                               :: status
      REAL_                                 :: dt_save
+     REAL_, pointer                        :: MELTED(:,:,:)           => null()
      
 ! ErrLog Variables
 
      character(len=ESMF_MAXSTR), parameter   :: IAm=' thermo_coupling'
 
+
+     call MAPL_GetPointer(state,  MELTED,   'MELTED' ,  _RC)
+
+     thermo_call_counts = thermo_call_counts + 1
+
      ! unpack fields and send them to cice
      call ice_import_thermo1(state, rc=STATUS)
-     
 
-     ! TODO: save cice module dt to another dt variable say, dt_save
-     !  change  cice module dt to heart_beat/AGCM_Dt
-
+     ! save cice module dt to another dt variable say, dt_save
+     ! change  cice module dt to heart_beat/AGCM_Dt
      dt_save = dt
      dt = dt_therm
 
      ! let cice update surface temperature and fluxes 
-     call ice_fast_physics     
+     call ice_fast_physics(cice_state_saved)
 
      ! export the relevant fields from cice
      call ice_export_thermo1(state, rc=STATUS)
 
-
-     ! TODO:  restore cice module dt from dt_save
+     ! restore cice module dt from dt_save
      dt = dt_save
 
-     ! TODO: get FHOCN, FRESH and FSALT from cice
-     ! can be done with  ice_export_field routine as following, but we need 3 tmp arrays
-     call ice_export_field('FHOCN', FHOCN_E, _RC)
-     call ice_export_field('FRESH', FRESH_E, _RC)
-     call ice_export_field('FSALT', FSALT_E, _RC)
+     if (thermo_call_counts == ntsddyn) then !the last callback does not need to check melted or not
+        MELTED = 0.0
+     else
+        call ice_check_melt(state, rc=STATUS)
+     endif
 
-     ! TODO: accumulate fluxes from fast_physics
+     if(.not. cice_state_saved) then
+         cice_state_saved = .true.
+     endif
 
-     FHOCN_A = FHOCN_A + FHOCN_E
-     FRESH_A = FRESH_A + FRESH_E
-     FSALT_A = FSALT_A + FSALT_E
-
-     ! QUESTION from Bin: I don't know how to make these pointers/arrays here other than from state
-     ! these pointers need to persist over thermal_coupling calls
 
      ! pack them back into state 
 

@@ -2351,6 +2351,7 @@ contains
    real,               allocatable    :: DLHFDTS       (:,:) ! 
    real,               allocatable    :: EVAPN         (:,:) ! 
    real,               allocatable    :: LHFN          (:,:) ! 
+   real,               allocatable    :: MELTED        (:,:) ! 0: not melted 1: melted away
    real,               allocatable    :: RAIN          (:)   !
    real,               allocatable    :: SNOW          (:)   !
 
@@ -2495,6 +2496,7 @@ contains
     allocate(  DLHFDTS(size(TS,1),   size(TS,2)), __STAT__) 
     allocate(    EVAPN(size(TS,1),   size(TS,2)), __STAT__) 
     allocate(     LHFN(size(TS,1),   size(TS,2)), __STAT__) 
+    allocate(   MELTED(size(TS,1),   size(TS,2)), __STAT__)
     allocate(   TS_OLD(size(TS,1),   size(TS,2)), __STAT__) 
 
     allocate(    RAIN(size(TS,1)),  __STAT__) 
@@ -2802,6 +2804,19 @@ contains
     deallocate(AS_PTR_2D)
 
 
+    call RegridO2A_2d(MELTED, SURFST, 'MELTED', &
+             XFORM_O2A, locstreamO, __RC__)
+
+    do N = ICE, NUM_SUBTILES
+      do I = 1, NT
+         if (MELTED(I,N) > puny) then
+            FR(I,N) = 0.0
+         endif
+      enddo
+    enddo
+
+    FRCICE = sum(FR(:,ICE:), dim=2)
+
 
     call MAPL_TimerOff(MAPL,  "-Thermo1")
 
@@ -2847,6 +2862,7 @@ contains
     deallocate(    DLHFDTS,      __STAT__)
     deallocate(      EVAPN,      __STAT__)
     deallocate(       LHFN,      __STAT__)
+    deallocate(     MELTED,      __STAT__)
     deallocate(       RAIN,      __STAT__)
     deallocate(       SNOW,      __STAT__)
 
