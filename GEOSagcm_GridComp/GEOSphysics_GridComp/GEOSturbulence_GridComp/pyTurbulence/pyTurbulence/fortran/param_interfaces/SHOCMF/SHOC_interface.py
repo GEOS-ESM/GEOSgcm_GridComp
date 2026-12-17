@@ -40,7 +40,6 @@ class SHOCGEOSInterface(UserCode):
             Ck=MAPLPy.get_resource("TURBULENCE_SHC_CK:", mapl_state, default=Float(.1)),
             shoc_lambda=MAPLPy.get_resource("TURBULENCE_SHC_LAMBDA:", mapl_state, default=Float(.25)),
         )
-        print("pySHOC DTN: ", self.config.dtn, flush=True)
 
     def run(self, mapl_state, import_state, export_state) -> None:
         raise RuntimeError("SHOC requires pyTurbulence integration requires `run_with_internal`")

@@ -1,4 +1,5 @@
 from ndsl.dsl.gt4py import floor, function, int32
+from ndsl.dsl.typing import Float
 
 from pyMoist.saturation_tables.constants import DEGSUBS, ERFAC, ESFAC, MAPL_TICE, MAX_MIXING_RATIO, TABLESIZE, TMAXTBL, TMINLQU, TMINTBL
 

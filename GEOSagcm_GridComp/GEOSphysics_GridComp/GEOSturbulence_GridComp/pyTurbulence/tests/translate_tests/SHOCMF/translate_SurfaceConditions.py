@@ -184,6 +184,9 @@ class TranslateSurfaceConditions(TranslateFortranData2Py):
             ztop=ztop,
             wqt=wqt,
             wthl=wthl,
+            sigmaQT=sigmaQT,
+            sigmaTH=sigmaTH,
+            sigmaW=sigmaW,
         )
 
         return {

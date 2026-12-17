@@ -598,8 +598,7 @@ contains
       enddo
     enddo
 
-!Calculate length scale outside of cloud, Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
-    print *, adzi(:,:,72)
+!Calculate length scale outside of cloud, Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation
     
     do k=1,nzm
 
