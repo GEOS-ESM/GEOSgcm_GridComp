@@ -11,22 +11,22 @@ module LIS_Transfer
 
    implicit none
    private
-   public :: SurfaceField, LISField, redistribute_surface_to_lis, redistribute_lis_to_surface
+   public :: SurfaceTileField, LISGridField, redistribute_surface_to_lis, redistribute_lis_to_surface
 
    ! LIS_GridComp runs a single LIS nest
    integer, parameter :: NEST = 1
 
    ! Field values are borrowed; their targets must remain valid throughout
-   type :: SurfaceField
+   type :: SurfaceTileField
       type(MAPL_LocStream) :: locstream
       character(len=:), allocatable :: name
       real(real32), pointer :: values(:) => null()
-   end type SurfaceField
+   end type SurfaceTileField
 
-   type :: LISField
+   type :: LISGridField
       character(len=:), allocatable :: name
       real(real32), pointer :: values(:, :) => null()
-   end type LISField
+   end type LISGridField
 
 contains
 
@@ -47,7 +47,8 @@ contains
       _ASSERT(size(lon) == size(lat), 'Surface coordinate sizes differ')
       _ASSERT(size(cell_ids) == size(lon), 'Cell ID and Surface coordinate sizes differ')
 
-      ! Build whole LIS grid description (LIS_domain%lisproj covers only this rank's piece)
+      ! LIS_domain%lisproj covers only this rank's piece of the LIS grid, so
+      ! we build the full LIS grid description first
       global_cols = LIS_rc%gnc(NEST) ! east-west cell count of the full grid
       global_rows = LIS_rc%gnr(NEST) ! north-south cell count of the full grid
       call map_set( &
@@ -64,26 +65,30 @@ contains
          lon_deg = modulo(lon(point) * (180.0 / MAPL_PI), 360.0)
          lat_deg = lat(point) * (180.0 / MAPL_PI)
 
-         ! Locate the point on the LIS grid as fractional column and row indices
+         ! Find fractional column and row indices on the LIS grid
          call latlon_to_ij(lis_global_grid, lat_deg, lon_deg, grid_col, grid_row)
+
+         ! Nearest integer column and row indices, i.e., the nearest LIS grid cell
+         ! Wrap the column index around the globe for cyclic longitude grids
          col = nint(grid_col)
          row = nint(grid_row)
-         ! Wrap the column index around the globe for cyclic longitude grids
          if (lis_global_grid%cyclic) col = modulo(col - 1, global_cols) + 1
+
+         ! Ensure that the indices are within the valid range
          _ASSERT(col >= 1 .and. col <= global_cols, 'Surface longitude outside LIS grid')
          _ASSERT(row >= 1 .and. row <= global_rows, 'Surface latitude outside LIS grid')
 
-         ! Flatten the global (col, row) index, with columns varying fastest.
+         ! Flatten the global (col, row) index, with columns varying fastest
          cell_id = col + (row - 1) * global_cols
 
-         ! Require matching coordinates, not just proximity
-         ! Compute the longitude error, accounting for wrap-around at 360 degrees.
-         ! Check latitude agreement in degrees (latitude does not wrap)
+         ! Compare point's coordinates with that cell's center
+         ! NOTE: For longitude error, account for wrapping
          lon_error = abs(modulo(lon_deg - LIS_domain(NEST)%glon(cell_id) + 180.0, 360.0) - 180.0)
-         _ASSERT(lon_error <= tolerance, 'Surface longitude does not match LIS cell')
          lat_error = abs(lat_deg - LIS_domain(NEST)%glat(cell_id))
+
+         ! Fail if either error is larger than the tolerance
+         _ASSERT(lon_error <= tolerance, 'Surface longitude does not match LIS cell')
          _ASSERT(lat_error <= tolerance, 'Surface latitude does not match LIS cell')
-         ! A later failure leaves partial output; use IDs only when rc == 0.
 
          cell_ids(point) = cell_id
       end do
@@ -93,8 +98,8 @@ contains
 
    ! Placeholder: surface-to-LIS transfer is not implemented and leaves destination values unchanged.
    subroutine redistribute_surface_to_lis(source, destination, communicator, rc)
-      type(SurfaceField), intent(in) :: source
-      type(LISField), intent(inout) :: destination
+      type(SurfaceTileField), intent(in) :: source
+      type(LISGridField), intent(inout) :: destination
       integer, intent(in) :: communicator
       integer, intent(out) :: rc
 
@@ -103,8 +108,8 @@ contains
 
    ! Placeholder: LIS-to-surface transfer is not implemented and leaves destination values unchanged.
    subroutine redistribute_lis_to_surface(source, destination, communicator, rc)
-      type(LISField), intent(in) :: source
-      type(SurfaceField), intent(inout) :: destination
+      type(LISGridField), intent(in) :: source
+      type(SurfaceTileField), intent(inout) :: destination
       integer, intent(in) :: communicator
       integer, intent(out) :: rc
 

@@ -24,7 +24,7 @@ module LIS_GridComp
    use ESMF
    use MAPL
    use MAPL_LocStreamMod, only: MAPL_LocStream
-   use LIS_Transfer, only: SurfaceField, LISField, redistribute_surface_to_lis, redistribute_lis_to_surface
+   use LIS_Transfer, only: SurfaceTileField, LISGridField, redistribute_surface_to_lis, redistribute_lis_to_surface
 
    use LIS_coreMod, only: LIS_rc, LIS_config_init, LIS_core_init, LIS_finalize
    use LIS_domainMod, only: LIS_domain_init
@@ -457,8 +457,8 @@ contains
 
       integer :: status
       type(ESMF_Field) :: field
-      type(SurfaceField) :: surface_field
-      type(LISField) :: lis_field
+      type(SurfaceTileField) :: surface_field
+      type(LISGridField) :: lis_field
       real, pointer :: lis_tilevar(:)
       real(kind=real32), allocatable, target :: scratch(:, :)
 
@@ -489,8 +489,8 @@ contains
       integer, optional, intent(out) :: rc
 
       integer :: status
-      type(SurfaceField) :: surface_field
-      type(LISField) :: lis_field
+      type(SurfaceTileField) :: surface_field
+      type(LISGridField) :: lis_field
       real(kind=real32), allocatable, target :: scratch(:, :)
 
       allocate(scratch(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)

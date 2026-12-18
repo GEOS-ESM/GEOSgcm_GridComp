@@ -1,19 +1,19 @@
 # LIS_GridComp: TODO
 
-Updated 2026-12-17. Coupling issues are tracked in [NASA-LIS/LISF#1882](https://github.com/NASA-LIS/LISF/issues/1882). Historical observations below need rechecking before fixes.
+Updated 2026-12-18. Coupling issues are tracked in [NASA-LIS/LISF#1882](https://github.com/NASA-LIS/LISF/issues/1882). Historical observations below need rechecking before fixes.
 
 ## Domain Decomposition
 
 ### Current Status
 
-[LIS_Transfer.F90](LIS_Transfer.F90) contains `SurfaceField` and `LISField` argument bundles and two transfer stubs. Surface values are borrowed 1D pointers with a LocStream and field name; LIS values are borrowed 2D pointers with a field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
+[LIS_Transfer.F90](LIS_Transfer.F90) contains `SurfaceTileField` and `LISGridField` argument bundles and two transfer stubs. Surface values are borrowed 1D pointers with a LocStream and field name; LIS values are borrowed 2D pointers with a field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
 
 ```fortran
 redistribute_surface_to_lis(source, destination, communicator, rc)
 redistribute_lis_to_surface(source, destination, communicator, rc)
 ```
 
-The field types and transfer routines are public; the module remains default-private. [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) calls them for imports and requested exports, using the component LocStream and current VM communicator. Imports borrow existing LIS buffers; exports use one local LIS-grid work buffer allocated on the first requested export and reused across fields within Run. Transfer failures propagate to the caller. [LIS_GridComp.F90](LIS_GridComp.F90) remains unchanged and does not call them. [CMakeLists.txt](CMakeLists.txt) includes the transfer module in the active library; the thin wrapper remains an uncompiled draft. The original skeleton was previously reported built by the user, but the current interfaces have not been built or tested. No remapping or runtime coupling has been verified.
+The field types and transfer routines are public; the module remains default-private. The compiled [LIS_GridComp.F90](LIS_GridComp.F90) calls them: `set_lis_forcing` redistributes each Surface tile import into a local LIS-grid buffer and scatters it into the LIS forcing tile array with `LIS_grid2tile`; `set_geos_export` gathers each requested LIS tile export with `LIS_tile2grid` and redistributes it to the Surface tiles. Both use the component LocStream and the current VM communicator, allocate a local LIS-grid buffer per call, and propagate transfer failures. [LIS_StateSpecs.rc](LIS_StateSpecs.rc) declares all fields as tile fields (`DIMS` `t`). `LIS_Transfer.F90` also holds `surface_locstream_coords_to_lis_cells`, a private helper that maps LocStream coordinates to global LIS cell IDs for equidistant lat/lon grids; nothing calls it yet. [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) remains an uncompiled draft and does not use the transfer module. The original skeleton was previously reported built by the user, but the current interfaces and wiring have not been built or tested. Both redistribution routines still fail, so no remapping or runtime coupling exists or has been verified.
 
 ### Requirements
 
@@ -28,8 +28,10 @@ The field types and transfer routines are public; the module remains default-pri
 
 - [ ] Revisit the cost of allocating a local LIS-grid buffer for each forcing and requested export once redistribution can be measured.
 - [x] Expose the field types and routines for the intended LIS_GridComp caller, retaining default-private module visibility.
-- [x] Wire redistribution calls in the thin draft, leaving the compiled wrapper and build selection unchanged.
-- [ ] Before enabling the thin draft, change the shared [LIS_StateSpecs.rc](LIS_StateSpecs.rc) from xy fields to Surface-facing tile fields. The draft now requests 1D values and expects Surface to assign the land-child LocStream; child selection, field contracts, and phase scheduling remain unresolved below.
+- [x] Wire redistribution calls in the compiled [LIS_GridComp.F90](LIS_GridComp.F90) (`set_lis_forcing`, `set_geos_export`).
+- [x] Change [LIS_StateSpecs.rc](LIS_StateSpecs.rc) from xy fields to Surface-facing tile fields. Child selection, field contracts, and phase scheduling remain unresolved below.
+- [ ] Decide whether to wire the transfer module into [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) or retire the draft.
+- [ ] Use or remove `surface_locstream_coords_to_lis_cells`, and verify it against a real LIS domain, including cell-center coordinate conventions and its tolerance-based match check.
 - [ ] Choose and implement the mapping method. Resolve conservation, categorical fields, uncovered cells, halo coverage, and tile-level variability before choosing interpolation. Recheck backend capabilities, including ESMF LocStream support, against the selected library; no backend is selected.
 - [ ] Define field mappings and units. Previously noted Surface names include `PS`, `TA`, and `QA`, while LIS uses `PSURF`, `TAIR`, and `QAIR`; recheck contracts in [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `Run1`/`Run2`, and the LIS wrappers. Names alone do not establish equivalence.
 - [ ] Wire LAND and LIS as mutually exclusive alternatives in Surface's existing land-child slot. Decide the selector and build guards; check `LSM_CHOICE`, Catchment-CN diagnostics, and `SurfParams_init(LAND_PARAMS, LSM_CHOICE)` before reusing an existing LAND choice. Relevant source: [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `SetServices`, `Initialize`, `Run2`.
