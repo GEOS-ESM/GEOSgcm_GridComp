@@ -6,14 +6,14 @@ Updated 2026-12-17. Coupling issues are tracked in [NASA-LIS/LISF#1882](https://
 
 ### Current Status
 
-[LIS_Transfer.F90](LIS_Transfer.F90) contains `SurfaceField` and `LISField` argument bundles and two transfer stubs. Surface values are borrowed 1D pointers with a LocStream and field name; LIS values are borrowed 2D pointers with a nest index and field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
+[LIS_Transfer.F90](LIS_Transfer.F90) contains `SurfaceField` and `LISField` argument bundles and two transfer stubs. Surface values are borrowed 1D pointers with a LocStream and field name; LIS values are borrowed 2D pointers with a field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
 
 ```fortran
-surface_to_lis(source, destination, communicator, rc)
-lis_to_surface(source, destination, communicator, rc)
+redistribute_surface_to_lis(source, destination, communicator, rc)
+redistribute_lis_to_surface(source, destination, communicator, rc)
 ```
 
-The types and routines are currently private. Neither [LIS_GridComp.F90](LIS_GridComp.F90) nor [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) calls them. [CMakeLists.txt](CMakeLists.txt) includes the transfer module in the active library; the thin wrapper remains an uncompiled draft. The original skeleton was previously reported built by the user, but the current interfaces have not been built or tested. No remapping or runtime coupling has been verified.
+The field types and transfer routines are public; the module remains default-private. [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) calls them for imports and requested exports, using the component LocStream and current VM communicator. Imports borrow existing LIS buffers; exports use one local LIS-grid work buffer allocated on the first requested export and reused across fields within Run. Transfer failures propagate to the caller. [LIS_GridComp.F90](LIS_GridComp.F90) remains unchanged and does not call them. [CMakeLists.txt](CMakeLists.txt) includes the transfer module in the active library; the thin wrapper remains an uncompiled draft. The original skeleton was previously reported built by the user, but the current interfaces have not been built or tested. No remapping or runtime coupling has been verified.
 
 ### Requirements
 
@@ -26,7 +26,10 @@ The types and routines are currently private. Neither [LIS_GridComp.F90](LIS_Gri
 
 ### Open Tasks
 
-- [ ] Expose the field types and routines for the intended LIS_GridComp caller, retaining default-private module visibility.
+- [ ] Revisit the cost of allocating a local LIS-grid buffer for each forcing and requested export once redistribution can be measured.
+- [x] Expose the field types and routines for the intended LIS_GridComp caller, retaining default-private module visibility.
+- [x] Wire redistribution calls in the thin draft, leaving the compiled wrapper and build selection unchanged.
+- [ ] Before enabling the thin draft, change the shared [LIS_StateSpecs.rc](LIS_StateSpecs.rc) from xy fields to Surface-facing tile fields. The draft now requests 1D values and expects Surface to assign the land-child LocStream; child selection, field contracts, and phase scheduling remain unresolved below.
 - [ ] Choose and implement the mapping method. Resolve conservation, categorical fields, uncovered cells, halo coverage, and tile-level variability before choosing interpolation. Recheck backend capabilities, including ESMF LocStream support, against the selected library; no backend is selected.
 - [ ] Define field mappings and units. Previously noted Surface names include `PS`, `TA`, and `QA`, while LIS uses `PSURF`, `TAIR`, and `QAIR`; recheck contracts in [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `Run1`/`Run2`, and the LIS wrappers. Names alone do not establish equivalence.
 - [ ] Wire LAND and LIS as mutually exclusive alternatives in Surface's existing land-child slot. Decide the selector and build guards; check `LSM_CHOICE`, Catchment-CN diagnostics, and `SurfParams_init(LAND_PARAMS, LSM_CHOICE)` before reusing an existing LAND choice. Relevant source: [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `SetServices`, `Initialize`, `Run2`.

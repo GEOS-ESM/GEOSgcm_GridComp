@@ -12,16 +12,19 @@ module LIS_GridComp
    ! LISF's core Fortran API directly -- the same routines LISF's own offline
    ! driver (@LISF/lis/offline/lisdrv.F90) and its "retrospective" runmode
    ! (@LISF/lis/runmodes/retrospective/retrospective_runMod.F90) use -- and
-   ! hand-maps GEOS Import/Export fields into/out of LIS's tile space using
-   ! LIS's own LIS_grid2tile/LIS_tile2grid utilities. No ESMF/NUOPC coupling
-   ! layer is involved.
+   ! calls LIS_Transfer to redistribute Surface tile Import/Export fields
+   ! to/from LIS's grid, with LIS_grid2tile/LIS_tile2grid handling LIS tiles.
+   ! The redistribution routines are currently failure stubs; no ESMF/NUOPC
+   ! coupling layer is involved.
    !
-   ! This component assumes a single LIS nest (n=1) running on the same
-   ! decomposition/PET layout as its parent GEOS grid.
+   ! This component assumes a single LIS nest (n=1). Surface tiles and the
+   ! LIS grid have independent decompositions on the shared communicator.
 
    !USES:
    use ESMF
    use MAPL
+   use MAPL_LocStreamMod, only: MAPL_LocStream
+   use LIS_Transfer, only: SurfaceField, LISField, redistribute_surface_to_lis, redistribute_lis_to_surface
 
    use LIS_coreMod, only: LIS_rc, LIS_config_init, LIS_core_init, LIS_finalize
    use LIS_domainMod, only: LIS_domain_init
@@ -57,11 +60,10 @@ contains
    !BOP
    !IROUTINE: SetServices -- Sets ESMF services for this component
    !INTERFACE:
-
    subroutine SetServices(gc, rc)
       !ARGUMENTS:
-      type(ESMF_GridComp), intent(inout) :: gc ! gridded component
-      integer, optional :: rc ! return code
+      type(ESMF_GridComp), intent(inout) :: gc
+      integer, optional :: rc
 
       !DESCRIPTION: Registers Initialize/Run/Finalize/Record and the
       !   Import/Export state specs for the direct-call LISF Plug.
@@ -88,12 +90,15 @@ contains
       ! Set the Profiling timers
       call MAPL_TimerAdd(gc, name="INITIALIZE", _RC)
       call MAPL_TimerAdd(gc, name="RUN", _RC)
+      call MAPL_TimerAdd(gc, name="LIS_F2T", _RC)
+      call MAPL_TimerAdd(gc, name="LIS_RUN", _RC)
+      call MAPL_TimerAdd(gc, name="LIS_SET_EXPORT", _RC)
       call MAPL_TimerAdd(gc, name="FINALIZE", _RC)
 
       ! Generic SetServices
       call MAPL_GenericSetServices(gc, _RC)
 
-      RETURN_(ESMF_SUCCESS)
+      _RETURN(_SUCCESS)
    end subroutine SetServices
 
    !BOP
@@ -101,12 +106,11 @@ contains
    !INTERFACE:
    subroutine Initialize(gc, import, export, clock, rc)
       !ARGUMENTS:
-      type(ESMF_GridComp), intent(inout) :: gc ! Gridded component
-      type(ESMF_State), intent(inout) :: import ! Import state
-      type(ESMF_State), intent(inout) :: export ! Export state
-      type(ESMF_Clock), intent(inout) :: clock ! The clock
-      integer, optional, intent(out) :: rc ! Error code:
-
+      type(ESMF_GridComp), intent(inout) :: gc
+      type(ESMF_State), intent(inout) :: import
+      type(ESMF_State), intent(inout) :: export
+      type(ESMF_Clock), intent(inout) :: clock
+      integer, optional, intent(out) :: rc
       !EOP
 
       character(len=ESMF_MAXSTR) :: IAm
@@ -115,11 +119,9 @@ contains
 
       type(MAPL_MetaComp), pointer :: MAPL
       type(ESMF_VM) :: vm
-      type(ESMF_Grid) :: grid
       type(ESMF_Time) :: current_time
       integer :: comm
       integer :: year, month, day, hour, minute, second
-      integer :: local_counts(3)
       character(len=ESMF_MAXSTR) :: lis_config_file
 
       IAm = "Initialize"
@@ -130,18 +132,15 @@ contains
 
       call MAPL_TimerOn(MAPL, "INITIALIZE")
 
+      ! TODO: Should this go to the end of this routine
       call MAPL_GenericInitialize(gc, import, export, clock, _RC)
 
       ! LISF configuration file (lis.config-style resource file)
       call MAPL_GetResource(MAPL, lis_config_file, Label="LISF_CONFIG_FILE:", DEFAULT="lis.config", _RC)
 
-      ! Reuse GEOS's VM/communicator so LIS runs on the same PET layout as its parent
+      ! Reuse GEOS's VM/communicator; LIS determines its own grid decomposition
       call ESMF_VMGetCurrent(vm, _RC)
       call ESMF_VMGet(vm, mpiCommunicator=comm, _RC)
-
-      ! Reuse grid and decomposition from parent GEOS GridComp
-      call ESMF_GridCompGet(gc, grid=grid, _RC)
-      call MAPL_GridGet(grid, localCellCountPerDim=local_counts, _RC)
 
       ! Initialize LISF: configuration, domain, parameters, surface model(s),
       ! and met-forcing structures. This mirrors LIS_init_retrospective in
@@ -161,9 +160,6 @@ contains
       call LIS_surfaceModel_init()
       call LIS_surfaceModel_setup()
       call LIS_metforcing_init()
-
-      ASSERT_(LIS_rc%lnc(NEST) == local_counts(1))
-      ASSERT_(LIS_rc%lnr(NEST) == local_counts(2))
 
       ! Exports are filled by NoahMP 5.0's GEOS export routine (see Run)
       _ASSERT(trim(LIS_rc%lsm) == trim(LIS_noahmp50Id), 'LIS_GridComp needs LSM Noah-MP.5.0')
@@ -215,11 +211,20 @@ contains
       character(len=ESMF_MAXSTR) :: comp_name
 
       type(MAPL_MetaComp), pointer :: MAPL
+      type(MAPL_LocStream) :: locstream
+      type(ESMF_VM) :: vm
       type(ESMF_Time) :: current_time
+      integer :: comm
       integer :: year, month, day, hour, minute, second
 
-      real(kind=real32), pointer, dimension(:, :) :: TAIR, QAIR, SWD, LWD
-      real(kind=real32), pointer, dimension(:, :) :: U, V, PSURF, PRCP, SNOWF_F
+      real(kind=real32), pointer, dimension(:) :: TAIR, QAIR, SWD, LWD
+      real(kind=real32), pointer, dimension(:) :: U, V, PSURF, PRCP, SNOWF_F
+      real(kind=real32), pointer, dimension(:) :: qs, qsb, totalrunoff, avgsurft, avgsurfq, snow
+      real(kind=real32), pointer, dimension(:) :: tair_t2m, qh, z0, ch_f, cm_f, evap, zpd, emiss
+      real(kind=real32), pointer, dimension(:) :: albedovisdir, albedovisdif, albedonirdir, albedonirdif
+      real(kind=real32), pointer, dimension(:) :: ustarveg, ustarbare, ustar, taux, tauy, lai, sai, vai
+      real(kind=real32), pointer, dimension(:) :: greenness, landcover, qle, canopint, nee, stc1, smc1
+      real(kind=real32), pointer, dimension(:) :: rootmoist, snowh, snocvr, rhos
 
       ! @LISF/lis/surfacemodels/land/noahmp.5.0/cpl_geos/noahMP50_setgeosexport.F90
       external :: NoahMP50_setgeosexport
@@ -232,7 +237,16 @@ contains
 
       call MAPL_TimerOn(MAPL, "RUN")
 
-      ! Get pointers to the GEOS 2D (lon,lat) Import/Export arrays
+      call MAPL_Get(MAPL, locstream=locstream, _RC)
+      call ESMF_VMGetCurrent(vm, _RC)
+      call ESMF_VMGet(vm, mpiCommunicator=comm, _RC)
+
+      ! Sync LIS's clock to the current GEOS time.
+      call ESMF_ClockGet(clock, currTime=current_time, _RC)
+      call ESMF_TimeGet(current_time, YY=year, MM=month, DD=day, H=hour, M=minute, S=second, _RC)
+      call LIS_timemgr_set(LIS_rc, year, month, day, hour, minute, second, 0, LIS_rc%ts)
+
+      ! Get pointers to the Surface tile imports
       call MAPL_GetPointer(import, TAIR, 'TAIR', _RC)
       call MAPL_GetPointer(import, QAIR, 'QAIR', _RC)
       call MAPL_GetPointer(import, SWD, 'SWD', _RC)
@@ -243,72 +257,187 @@ contains
       call MAPL_GetPointer(import, PRCP, 'PRCP', _RC)
       call MAPL_GetPointer(import, SNOWF_F, 'SNOWF_F', _RC)
 
-      ! Sync LIS's clock to the current GEOS time, then scatter GEOS's gridded
-      ! forcing into LIS's tile space.
-      call ESMF_ClockGet(clock, currTime=current_time, _RC)
-      call ESMF_TimeGet(current_time, YY=year, MM=month, DD=day, H=hour, M=minute, S=second, _RC)
-      call LIS_timemgr_set(LIS_rc, year, month, day, hour, minute, second, 0, LIS_rc%ts)
-
-      call PutForcing(trim(LIS_FORC_Tair%varname(1)), TAIR, _RC)
-      call PutForcing(trim(LIS_FORC_Qair%varname(1)), QAIR, _RC)
-      call PutForcing(trim(LIS_FORC_SWdown%varname(1)), SWD, _RC)
-      call PutForcing(trim(LIS_FORC_LWdown%varname(1)), LWD, _RC)
-      call PutForcing(trim(LIS_FORC_Wind_E%varname(1)), U, _RC)
-      call PutForcing(trim(LIS_FORC_Wind_N%varname(1)), V, _RC)
-      call PutForcing(trim(LIS_FORC_Psurf%varname(1)), PSURF, _RC)
-      call PutForcing(trim(LIS_FORC_Rainf%varname(1)), PRCP, _RC)
-      call PutForcing(trim(LIS_FORC_Snowf%varname(1)), SNOWF_F, _RC)
+      call set_lis_forcing('TAIR', TAIR, locstream, comm, LIS_FORC_Tair%varname(1), _RC)
+      call set_lis_forcing('QAIR', QAIR, locstream, comm, LIS_FORC_Qair%varname(1), _RC)
+      call set_lis_forcing('SWD', SWD, locstream, comm, LIS_FORC_SWdown%varname(1), _RC)
+      call set_lis_forcing('LWD', LWD, locstream, comm, LIS_FORC_LWdown%varname(1), _RC)
+      call set_lis_forcing('U', U, locstream, comm, LIS_FORC_Wind_E%varname(1), _RC)
+      call set_lis_forcing('V', V, locstream, comm, LIS_FORC_Wind_N%varname(1), _RC)
+      call set_lis_forcing('PSURF', PSURF, locstream, comm, LIS_FORC_Psurf%varname(1), _RC)
+      call set_lis_forcing('PRCP', PRCP, locstream, comm, LIS_FORC_Rainf%varname(1), _RC)
+      call set_lis_forcing('SNOWF_F', SNOWF_F, locstream, comm, LIS_FORC_Snowf%varname(1), _RC)
 
       ! Advance LIS one GEOS heartbeat: forcing-to-tile-space interpolation,
       ! then run the surface model(s) for this nest.
+      call MAPL_TimerOn(MAPL, "LIS_F2T")
       call LIS_surfaceModel_f2t(NEST)
+      call MAPL_TimerOff(MAPL, "LIS_F2T")
+      call MAPL_TimerOn(MAPL, "LIS_RUN")
       call LIS_surfaceModel_run(NEST)
+      call MAPL_TimerOff(MAPL, "LIS_RUN")
 
       ! Exports: LISF's GEOS coupling export routine for NoahMP 5.0 computes the
       ! derived fields (NoahMP50_convert_to_GEOSexport) and copies NoahMP state
       ! into the tile arrays of LISGEOS_export. It is called directly rather
       ! than through LIS_surfaceModel_setexport, whose dispatch needs
       ! "Running mode: GEOS coupling", a run mode NoahMP 5.0's f2t is not
-      ! registered for. Each requested export is then gridded from its tile array.
+      ! registered for. Each requested export is gridded from its LIS tile array
+      ! and passed to LIS_Transfer for redistribution to Surface tiles.
+      call MAPL_TimerOn(MAPL, "LIS_SET_EXPORT")
       call NoahMP50_setgeosexport(NEST)
+      call MAPL_TimerOff(MAPL, "LIS_SET_EXPORT")
 
-      call FillExport(export, 'QS', LISGEOS_export(NEST)%qs_t, _RC)
-      call FillExport(export, 'QSB', LISGEOS_export(NEST)%qsb_t, _RC)
-      call FillExport(export, 'TOTALRUNOFF', LISGEOS_export(NEST)%totalrunoff_t, _RC)
-      call FillExport(export, 'AVGSURFT', LISGEOS_export(NEST)%avgsurft_t, _RC)
-      call FillExport(export, 'AVGSURFQ', LISGEOS_export(NEST)%avgsurfq_t, _RC)
-      call FillExport(export, 'SNOW', LISGEOS_export(NEST)%snow_t, _RC)
-      call FillExport(export, 'TAIR_T2M', LISGEOS_export(NEST)%tair_t2m_t, _RC)
-      call FillExport(export, 'QH', LISGEOS_export(NEST)%qh_t, _RC)
-      call FillExport(export, 'Z0', LISGEOS_export(NEST)%z0_t, _RC)
-      call FillExport(export, 'CH_F', LISGEOS_export(NEST)%ch_f_t, _RC)
-      call FillExport(export, 'CM_F', LISGEOS_export(NEST)%cm_f_t, _RC)
-      call FillExport(export, 'EVAP', LISGEOS_export(NEST)%evap_t, _RC)
-      call FillExport(export, 'ZPD', LISGEOS_export(NEST)%zpd_t, _RC)
-      call FillExport(export, 'EMISS', LISGEOS_export(NEST)%emiss_t, _RC)
-      call FillExport(export, 'ALBEDOVISDIR', LISGEOS_export(NEST)%albedovisdir_t, _RC)
-      call FillExport(export, 'ALBEDOVISDIF', LISGEOS_export(NEST)%albedovisdif_t, _RC)
-      call FillExport(export, 'ALBEDONIRDIR', LISGEOS_export(NEST)%albedonirdir_t, _RC)
-      call FillExport(export, 'ALBEDONIRDIF', LISGEOS_export(NEST)%albedonirdif_t, _RC)
-      call FillExport(export, 'USTARVEG', LISGEOS_export(NEST)%ustarveg_t, _RC)
-      call FillExport(export, 'USTARBARE', LISGEOS_export(NEST)%ustarbare_t, _RC)
-      call FillExport(export, 'USTAR', LISGEOS_export(NEST)%ustar_t, _RC)
-      call FillExport(export, 'TAUX', LISGEOS_export(NEST)%taux_t, _RC)
-      call FillExport(export, 'TAUY', LISGEOS_export(NEST)%tauy_t, _RC)
-      call FillExport(export, 'LAI', LISGEOS_export(NEST)%lai_t, _RC)
-      call FillExport(export, 'SAI', LISGEOS_export(NEST)%sai_t, _RC)
-      call FillExport(export, 'VAI', LISGEOS_export(NEST)%vai_t, _RC)
-      call FillExport(export, 'GREENNESS', LISGEOS_export(NEST)%greenness_t, _RC)
-      call FillExport(export, 'LANDCOVER', LISGEOS_export(NEST)%landcover_t, _RC)
-      call FillExport(export, 'QLE', LISGEOS_export(NEST)%qle_t, _RC)
-      call FillExport(export, 'CANOPINT', LISGEOS_export(NEST)%canopint_t, _RC)
-      call FillExport(export, 'NEE', LISGEOS_export(NEST)%nee_t, _RC)
-      call FillExport(export, 'STC1', LISGEOS_export(NEST)%stc1_t, _RC)
-      call FillExport(export, 'SMC1', LISGEOS_export(NEST)%smc1_t, _RC)
-      call FillExport(export, 'ROOTMOIST', LISGEOS_export(NEST)%rootmoist_t, _RC)
-      call FillExport(export, 'SNOWH', LISGEOS_export(NEST)%snowh_t, _RC)
-      call FillExport(export, 'SNOCVR', LISGEOS_export(NEST)%snocvr_t, _RC)
-      call FillExport(export, 'RHOS', LISGEOS_export(NEST)%rhos_t, _RC)
+      call MAPL_GetPointer(export, qs, 'QS', _RC)
+      call MAPL_GetPointer(export, qsb, 'QSB', _RC)
+      call MAPL_GetPointer(export, totalrunoff, 'TOTALRUNOFF', _RC)
+      call MAPL_GetPointer(export, avgsurft, 'AVGSURFT', _RC)
+      call MAPL_GetPointer(export, avgsurfq, 'AVGSURFQ', _RC)
+      call MAPL_GetPointer(export, snow, 'SNOW', _RC)
+      call MAPL_GetPointer(export, tair_t2m, 'TAIR_T2M', _RC)
+      call MAPL_GetPointer(export, qh, 'QH', _RC)
+      call MAPL_GetPointer(export, z0, 'Z0', _RC)
+      call MAPL_GetPointer(export, ch_f, 'CH_F', _RC)
+      call MAPL_GetPointer(export, cm_f, 'CM_F', _RC)
+      call MAPL_GetPointer(export, evap, 'EVAP', _RC)
+      call MAPL_GetPointer(export, zpd, 'ZPD', _RC)
+      call MAPL_GetPointer(export, emiss, 'EMISS', _RC)
+      call MAPL_GetPointer(export, albedovisdir, 'ALBEDOVISDIR', _RC)
+      call MAPL_GetPointer(export, albedovisdif, 'ALBEDOVISDIF', _RC)
+      call MAPL_GetPointer(export, albedonirdir, 'ALBEDONIRDIR', _RC)
+      call MAPL_GetPointer(export, albedonirdif, 'ALBEDONIRDIF', _RC)
+      call MAPL_GetPointer(export, ustarveg, 'USTARVEG', _RC)
+      call MAPL_GetPointer(export, ustarbare, 'USTARBARE', _RC)
+      call MAPL_GetPointer(export, ustar, 'USTAR', _RC)
+      call MAPL_GetPointer(export, taux, 'TAUX', _RC)
+      call MAPL_GetPointer(export, tauy, 'TAUY', _RC)
+      call MAPL_GetPointer(export, lai, 'LAI', _RC)
+      call MAPL_GetPointer(export, sai, 'SAI', _RC)
+      call MAPL_GetPointer(export, vai, 'VAI', _RC)
+      call MAPL_GetPointer(export, greenness, 'GREENNESS', _RC)
+      call MAPL_GetPointer(export, landcover, 'LANDCOVER', _RC)
+      call MAPL_GetPointer(export, qle, 'QLE', _RC)
+      call MAPL_GetPointer(export, canopint, 'CANOPINT', _RC)
+      call MAPL_GetPointer(export, nee, 'NEE', _RC)
+      call MAPL_GetPointer(export, stc1, 'STC1', _RC)
+      call MAPL_GetPointer(export, smc1, 'SMC1', _RC)
+      call MAPL_GetPointer(export, rootmoist, 'ROOTMOIST', _RC)
+      call MAPL_GetPointer(export, snowh, 'SNOWH', _RC)
+      call MAPL_GetPointer(export, snocvr, 'SNOCVR', _RC)
+      call MAPL_GetPointer(export, rhos, 'RHOS', _RC)
+
+      associate (lis_export => LISGEOS_export(NEST))
+         if (associated(qs)) then
+            call set_geos_export(lis_export%qs_t, comm, 'QS', locstream, qs, _RC)
+         end if
+         if (associated(qsb)) then
+            call set_geos_export(lis_export%qsb_t, comm, 'QSB', locstream, qsb, _RC)
+         end if
+         if (associated(totalrunoff)) then
+            call set_geos_export(lis_export%totalrunoff_t, comm, 'TOTALRUNOFF', locstream, totalrunoff, _RC)
+         end if
+         if (associated(avgsurft)) then
+            call set_geos_export(lis_export%avgsurft_t, comm, 'AVGSURFT', locstream, avgsurft, _RC)
+         end if
+         if (associated(avgsurfq)) then
+            call set_geos_export(lis_export%avgsurfq_t, comm, 'AVGSURFQ', locstream, avgsurfq, _RC)
+         end if
+         if (associated(snow)) then
+            call set_geos_export(lis_export%snow_t, comm, 'SNOW', locstream, snow, _RC)
+         end if
+         if (associated(tair_t2m)) then
+            call set_geos_export(lis_export%tair_t2m_t, comm, 'TAIR_T2M', locstream, tair_t2m, _RC)
+         end if
+         if (associated(qh)) then
+            call set_geos_export(lis_export%qh_t, comm, 'QH', locstream, qh, _RC)
+         end if
+         if (associated(z0)) then
+            call set_geos_export(lis_export%z0_t, comm, 'Z0', locstream, z0, _RC)
+         end if
+         if (associated(ch_f)) then
+            call set_geos_export(lis_export%ch_f_t, comm, 'CH_F', locstream, ch_f, _RC)
+         end if
+         if (associated(cm_f)) then
+            call set_geos_export(lis_export%cm_f_t, comm, 'CM_F', locstream, cm_f, _RC)
+         end if
+         if (associated(evap)) then
+            call set_geos_export(lis_export%evap_t, comm, 'EVAP', locstream, evap, _RC)
+         end if
+         if (associated(zpd)) then
+            call set_geos_export(lis_export%zpd_t, comm, 'ZPD', locstream, zpd, _RC)
+         end if
+         if (associated(emiss)) then
+            call set_geos_export(lis_export%emiss_t, comm, 'EMISS', locstream, emiss, _RC)
+         end if
+         if (associated(albedovisdir)) then
+            call set_geos_export(lis_export%albedovisdir_t, comm, 'ALBEDOVISDIR', locstream, albedovisdir, _RC)
+         end if
+         if (associated(albedovisdif)) then
+            call set_geos_export(lis_export%albedovisdif_t, comm, 'ALBEDOVISDIF', locstream, albedovisdif, _RC)
+         end if
+         if (associated(albedonirdir)) then
+            call set_geos_export(lis_export%albedonirdir_t, comm, 'ALBEDONIRDIR', locstream, albedonirdir, _RC)
+         end if
+         if (associated(albedonirdif)) then
+            call set_geos_export(lis_export%albedonirdif_t, comm, 'ALBEDONIRDIF', locstream, albedonirdif, _RC)
+         end if
+         if (associated(ustarveg)) then
+            call set_geos_export(lis_export%ustarveg_t, comm, 'USTARVEG', locstream, ustarveg, _RC)
+         end if
+         if (associated(ustarbare)) then
+            call set_geos_export(lis_export%ustarbare_t, comm, 'USTARBARE', locstream, ustarbare, _RC)
+         end if
+         if (associated(ustar)) then
+            call set_geos_export(lis_export%ustar_t, comm, 'USTAR', locstream, ustar, _RC)
+         end if
+         if (associated(taux)) then
+            call set_geos_export(lis_export%taux_t, comm, 'TAUX', locstream, taux, _RC)
+         end if
+         if (associated(tauy)) then
+            call set_geos_export(lis_export%tauy_t, comm, 'TAUY', locstream, tauy, _RC)
+         end if
+         if (associated(lai)) then
+            call set_geos_export(lis_export%lai_t, comm, 'LAI', locstream, lai, _RC)
+         end if
+         if (associated(sai)) then
+            call set_geos_export(lis_export%sai_t, comm, 'SAI', locstream, sai, _RC)
+         end if
+         if (associated(vai)) then
+            call set_geos_export(lis_export%vai_t, comm, 'VAI', locstream, vai, _RC)
+         end if
+         if (associated(greenness)) then
+            call set_geos_export(lis_export%greenness_t, comm, 'GREENNESS', locstream, greenness, _RC)
+         end if
+         if (associated(landcover)) then
+            call set_geos_export(lis_export%landcover_t, comm, 'LANDCOVER', locstream, landcover, _RC)
+         end if
+         if (associated(qle)) then
+            call set_geos_export(lis_export%qle_t, comm, 'QLE', locstream, qle, _RC)
+         end if
+         if (associated(canopint)) then
+            call set_geos_export(lis_export%canopint_t, comm, 'CANOPINT', locstream, canopint, _RC)
+         end if
+         if (associated(nee)) then
+            call set_geos_export(lis_export%nee_t, comm, 'NEE', locstream, nee, _RC)
+         end if
+         if (associated(stc1)) then
+            call set_geos_export(lis_export%stc1_t, comm, 'STC1', locstream, stc1, _RC)
+         end if
+         if (associated(smc1)) then
+            call set_geos_export(lis_export%smc1_t, comm, 'SMC1', locstream, smc1, _RC)
+         end if
+         if (associated(rootmoist)) then
+            call set_geos_export(lis_export%rootmoist_t, comm, 'ROOTMOIST', locstream, rootmoist, _RC)
+         end if
+         if (associated(snowh)) then
+            call set_geos_export(lis_export%snowh_t, comm, 'SNOWH', locstream, snowh, _RC)
+         end if
+         if (associated(snocvr)) then
+            call set_geos_export(lis_export%snocvr_t, comm, 'SNOCVR', locstream, snocvr, _RC)
+         end if
+         if (associated(rhos)) then
+            call set_geos_export(lis_export%rhos_t, comm, 'RHOS', locstream, rhos, _RC)
+         end if
+      end associate
       ! SWD export: not filled; LISGEOS_export has no SWD member.
 
       call MAPL_TimerOff(MAPL, "RUN")
@@ -316,39 +445,69 @@ contains
       RETURN_(ESMF_SUCCESS)
    end subroutine Run
 
-   subroutine PutForcing(varname, gridvar, rc)
-      character(len=*), intent(in) :: varname
-      real(kind=real32), pointer, intent(in) :: gridvar(:, :)
+   subroutine set_lis_forcing(geos_varname, geos_tilevar, geos_locstream, comm, lis_varname, rc)
+      character(len=*), intent(in) :: geos_varname
+      real(kind=real32), pointer, intent(in) :: geos_tilevar(:)
+      type(MAPL_LocStream), intent(in) :: geos_locstream
+      integer, intent(in) :: comm
+      character(len=*), intent(in) :: lis_varname
       integer, optional, intent(out) :: rc
+      ! The intended output is the named forcing field in LIS_FORC_State(NEST)
+      ! That is really odd, that we are updating something in the module scope
 
       integer :: status
       type(ESMF_Field) :: field
-      real, pointer :: tilevar(:)
+      type(SurfaceField) :: surface_field
+      type(LISField) :: lis_field
+      real, pointer :: lis_tilevar(:)
+      real(kind=real32), allocatable, target :: scratch(:, :)
 
-      call ESMF_StateGet(LIS_FORC_State(NEST), trim(varname), field, _RC)
-      call ESMF_FieldGet(field, localDE=0, farrayPtr=tilevar, _RC)
-      call LIS_grid2tile(NEST, real(gridvar), tilevar)
+      ! Redistribute a GEOS Surface tile field into scratch on the local LIS grid
+      surface_field%locstream = geos_locstream
+      surface_field%name = geos_varname
+      surface_field%values => geos_tilevar
+      lis_field%name = trim(lis_varname)
+      allocate(scratch(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
+      lis_field%values => scratch
+      call redistribute_surface_to_lis(surface_field, lis_field, comm, _RC)
+
+      ! Map scratch into the corresponding LIS forcing tile array.
+      call ESMF_StateGet(LIS_FORC_State(NEST), trim(lis_varname), field, _RC)
+      call ESMF_FieldGet(field, localDE=0, farrayPtr=lis_tilevar, _RC)
+      call LIS_grid2tile(NEST, real(scratch), lis_tilevar)
 
       _RETURN(_SUCCESS)
-   end subroutine PutForcing
+   end subroutine set_lis_forcing
 
-   ! Grid one LIS tile-space array into the export `name`, if it is requested.
-   subroutine FillExport(export, name, tilevar, rc)
-      type(ESMF_State), intent(inout) :: export
-      character(len=*), intent(in) :: name
-      real, intent(in) :: tilevar(:)
+   ! Grid and redistribute one LIS tile-space array into a GEOS export
+   subroutine set_geos_export(lis_tilevar, comm, geos_varname, geos_locstream, geos_tilevar, rc)
+      real, intent(in) :: lis_tilevar(:)
+      integer, intent(in) :: comm
+      character(len=*), intent(in) :: geos_varname
+      type(MAPL_LocStream), intent(in) :: geos_locstream
+      real(kind=real32), target, intent(inout) :: geos_tilevar(:)
       integer, optional, intent(out) :: rc
 
       integer :: status
-      real(kind=real32), pointer :: gridvar(:, :)
+      type(SurfaceField) :: surface_field
+      type(LISField) :: lis_field
+      real(kind=real32), allocatable, target :: scratch(:, :)
 
-      call MAPL_GetPointer(export, gridvar, name, _RC)
-      if (associated(gridvar)) then
-         call LIS_tile2grid(NEST, gridvar, tilevar)
-      end if
+      allocate(scratch(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
+
+      ! Map LIS tiles to the local LIS grid
+      call LIS_tile2grid(NEST, scratch, lis_tilevar) ! output to scratch
+
+      ! Redistribute the LIS grid values to GEOS tiles
+      surface_field%locstream = geos_locstream
+      surface_field%name = geos_varname
+      surface_field%values => geos_tilevar
+      lis_field%name = geos_varname
+      lis_field%values => scratch
+      call redistribute_lis_to_surface(lis_field, surface_field, comm, _RC)
 
       _RETURN(_SUCCESS)
-   end subroutine FillExport
+   end subroutine set_geos_export
 
    !BOP
    !IROUTINE: Finalize -- Finalize method for the direct-call LISF Plug
