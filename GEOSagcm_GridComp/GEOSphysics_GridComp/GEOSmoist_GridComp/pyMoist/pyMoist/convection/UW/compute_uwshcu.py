@@ -78,7 +78,7 @@ def setup_inputs(
         MIX2D [FloatFieldIJ]:
         RMAXFRAC2D [FloatFieldIJ]:
     """
-    from __externals__ import JASON, USE_EIS, k_end, mixscale, rkfre, rkfre_hr, rkm, rkm_hr, rmaxfrac, rmaxfrac_hr
+    from __externals__ import JASON_UW, USE_EIS, k_end, mixscale, rkfre, rkfre_hr, rkm, rkm_hr, rmaxfrac, rmaxfrac_hr
 
     with computation(FORWARD), interval(...):
         if K == 0:
@@ -96,18 +96,18 @@ def setup_inputs(
         DP = PLE[0, 0, 1] - PLE
         MASS = DP / constants.MAPL_GRAV
 
-        # Set fac_eis to zero for the if not JASON block below
+        # Set fac_eis to zero for the if not JASON_UW block below
         fac_eis = 0.0
 
     with computation(FORWARD), interval(0, 1):
-        if JASON:
+        if JASON_UW:
             RKFRE = rkfre
             RKM2D = rkm
             MIX2D = mixscale
             RMAXFRAC2D = rmaxfrac
 
     with computation(FORWARD), interval(...):
-        if not JASON:
+        if not JASON_UW:
             if USE_EIS:
                 fac_eis = compute_estimated_inversion_strength_factor(EIS)
             DX = sqrt(AREA)
@@ -7409,7 +7409,7 @@ def setup_outputs(
         SHLW_PRC3 [FloatField]: Shallow precipitation [mm] [?]
         SHLW_SNO3 [FloatField]: Shallow snow [mm] [?]
     """
-    from __externals__ import JASON_MFD_SC, SCLM_SHALLOW, dt
+    from __externals__ import JASON_UW, SCLM_SHALLOW, dt
 
     with computation(PARALLEL), interval(...):
         # Apply tendencies
@@ -7419,7 +7419,7 @@ def setup_outputs(
         V = V + DVDT_SC * dt
 
     with computation(PARALLEL), interval(...):
-        if JASON_MFD_SC:
+        if JASON_UW:
             if DETR_SC != constants.MAPL_UNDEF:
                 MFD_SC = 0.5 * (UMF_SC[0, 0, 1] + UMF_SC) * DETR_SC * DP
             else:
@@ -7622,7 +7622,7 @@ class ComputeUwshcuInv(NDSLRuntime):
             func=setup_inputs,
             compute_dims=[I_DIM, J_DIM, K_DIM],
             externals={
-                "JASON": config.JASON,
+                "JASON_UW": config.JASON_UW,
                 "rkfre": config.rkfre,
                 "rkm": config.rkm,
                 "mixscale": config.mixscale,
@@ -7939,8 +7939,8 @@ class ComputeUwshcuInv(NDSLRuntime):
             externals={
                 "dt": config.dt,
                 "SCLM_SHALLOW": config.SCLM_SHALLOW,
-                "JASON": config.JASON,
-                "JASON_MFD_SC": config.JASON_MFD_SC,
+                "JASON_UW": config.JASON_UW,
+                "JASON_UW": config.JASON_UW,
             },
         )
 

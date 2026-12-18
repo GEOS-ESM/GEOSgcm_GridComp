@@ -18,6 +18,7 @@ module GEOS_PhysicsGridCompMod
   use ESMF
   use MAPL
   use stoch_module
+  use GEOS_ConfigMod, only: config_seq
 
   use GEOS_SurfaceGridCompMod,    only : SurfSetServices      => SetServices
   use GEOS_MoistGridCompMod,      only : MoistSetServices     => SetServices
@@ -73,7 +74,14 @@ module GEOS_PhysicsGridCompMod
   integer ::        TURBL
   integer ::        RAD
 
+! Persistent work arrays for SEQUENTIAL_PHYSICS (allocated on first use)
+  real, allocatable, dimension(:,:,:), save :: SEQ_U, SEQ_V, SEQ_T, SEQ_TH
+  real, allocatable, dimension(:,:,:), save :: SEQ_PK, SEQ_GZ, SEQ_HGT
+  real, allocatable, dimension(:,:,:), save :: SEQ_TPRE, SEQ_QAFM
+
 contains
+
+
 
 !BOP
 
@@ -115,6 +123,7 @@ contains
 
     real                                    :: SYNCUV
     real                                    :: SYNCTQ
+    real                                    :: SEQ_PHYS
     character(len=ESMF_MAXSTR)              :: SURFRC
     type(ESMF_Config)                       :: SCF
 
@@ -178,6 +187,7 @@ contains
 ! ---------------------------------------------------------------------------
     call MAPL_GetResource ( MAPL, SYNCUV, Label="SYNCUV:", DEFAULT= 1.0, _RC)
     call MAPL_GetResource ( MAPL, SYNCTQ, Label="SYNCTQ:", DEFAULT= 1.0, _RC)
+    SEQ_PHYS = config_seq(MAPL)
 
 !BOS
 
@@ -1315,9 +1325,9 @@ contains
                                                         _RC)
 
     call MAPL_AddConnectivity ( GC,                                &
-         SHORT_NAME  = [character(len=6) ::                        &
+         SHORT_NAME  = [character(len=7) ::                        &
                          'QV','QLTOT','QITOT','QRTOT','QSTOT','QGTOT','FCLD', &
-                         'WTHV2','WQT_DC','EIS'],                  &
+                         'WTHV2','WQT_DC','EIS','CNV_FRC'],        &
          DST_ID      = TURBL,                                      &
          SRC_ID      = MOIST,                                      &
                                                         _RC)
@@ -1759,14 +1769,14 @@ contains
                                                         _RC)
 
 ! terminate imports to SURF for SYNCUV
-     if ( SYNCUV.ge.1.) then
+     if ( SYNCUV.ge.1. .or. SEQ_PHYS.ge.1.) then
        call MAPL_TerminateImport    ( GC,  &
           SHORT_NAME = [character(len=5) :: 'UA','VA','SPEED' ], &
           CHILD      = SURF,               &
           _RC)
      endif
 ! terminate imports to SURF for SYNCTQ
-     if ( SYNCTQ.ge.1.) then
+     if ( SYNCTQ.ge.1. .or. SEQ_PHYS.ge.1.) then
        call MAPL_TerminateImport    ( GC,  &
           SHORT_NAME = [character(len=5) :: 'TA','QA' ], &
           CHILD      = SURF,               &
@@ -1795,14 +1805,31 @@ contains
 ! Moist's after-Moist winds go to Turbulence for computing the mixing
 ! coefficients under SYNCUV. Turbulence's U/V imports are not terminated;
 ! they connect to Physics' own U/V imports and are the winds diffused.
-     call MAPL_AddConnectivity ( GC,                               &
-          SHORT_NAME  = (/'UAFMOIST','VAFMOIST'/),                 &
-          DST_ID      = TURBL,                                     &
-          SRC_ID      = MOIST,                                     &
+! Under SEQUENTIAL_PHYSICS Turbulence is given its state by Physics, so the
+! MOIST->TURBL connectivity is skipped and these imports are terminated.
+     if ( SEQ_PHYS.lt.1.) then
+       call MAPL_AddConnectivity ( GC,                               &
+            SHORT_NAME  = (/'UAFMOIST','VAFMOIST'/),                 &
+            DST_ID      = TURBL,                                     &
+            SRC_ID      = MOIST,                                     &
+            _RC)
+     else
+       call MAPL_TerminateImport    ( GC,  &
+          SHORT_NAME = (/'UAFMOIST','VAFMOIST'/), &
+          CHILD      = TURBL,              &
           _RC)
+       call MAPL_TerminateImport    ( GC,  &
+          SHORT_NAME = (/'U','V'/),        &
+          CHILD      = TURBL,              &
+          _RC)
+       call MAPL_TerminateImport    ( GC,  &
+          SHORT_NAME = (/'U','V','T'/),    &
+          CHILD      = MOIST,              &
+          _RC)
+     endif
 
 ! terminate imports to turb for SYNCTQ
-     if ( SYNCTQ.ge.1.) then
+     if ( SYNCTQ.ge.1. .or. SEQ_PHYS.ge.1.) then
        call MAPL_TerminateImport    ( GC,  &
           SHORT_NAME = (/'T ','TH' /),     &
           CHILD      = TURBL,              &
@@ -1825,7 +1852,7 @@ contains
           _RC)
 
 ! terminate imports to chem for SYNCTQ
-     if ( SYNCTQ.eq.1.) then
+     if ( SYNCTQ.eq.1. .or. SEQ_PHYS.ge.1.) then
        call MAPL_TerminateImport  ( GC,    &
           SHORT_NAME = (/'T ','TH'/),      &
           CHILD = CHEM,                    &
@@ -1833,7 +1860,7 @@ contains
      endif
 
 ! terminate imports to RAD for SYNCTQ
-     if ( SYNCTQ.ge.1.) then
+     if ( SYNCTQ.ge.1. .or. SEQ_PHYS.ge.1.) then
        call MAPL_TerminateImport  ( GC,    &
           SHORT_NAME = (/'T'/),            &
           CHILD = RAD,                     &
@@ -2206,6 +2233,7 @@ contains
    real                                :: DT
    logical                             :: DEBUG_SYNCTQ, DEBUG_PHYINC
    real                                :: SYNCUV, SYNCTQ, DOPHYSICS
+   real                                :: SEQ_PHYS
    real                                :: HGT_SURFACE
 
    real, pointer, dimension(:,:,:)     :: S, T, ZLE, PLE, PK, U, V, W
@@ -2390,12 +2418,12 @@ contains
 ! -----------------------------
     call MAPL_GetResource(STATE, SYNCUV,    'SYNCUV:',    DEFAULT= 1.0, _RC)
     call MAPL_GetResource(STATE, SYNCTQ,    'SYNCTQ:',    DEFAULT= 1.0, _RC)
+    SEQ_PHYS = config_seq(STATE)
     call MAPL_GetResource(STATE, DEBUG_SYNCTQ, Label="DEBUG_SYNCTQ:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DEBUG_PHYINC, Label="DEBUG_PHYINC:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DOPHYSICS, 'DOPHYSICS:', DEFAULT= 1.0, _RC)
-                    HGT_SURFACE = 50.0
-    if (LM .eq. 72) HGT_SURFACE =  0.0
-    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= HGT_SURFACE, _RC)
+    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= 0.0, RC=STATUS)
+    VERIFY_(STATUS)
 
 
 ! Pointers to Imports
@@ -2615,6 +2643,19 @@ contains
      if (associated(PTR2D)) PTR2D = t2-t1
      call MAPL_GenericRunCouplers (STATE, I,        CLOCK,    _RC)
     call MAPL_TimerOff(STATE,GCNames(I))
+
+    if ( SEQ_PHYS.ge.1. ) then
+
+! Sequential fast/slow physics: SURF1 -> TURBL1 -> MOIST -> TURBL2 -> SURF2 -> TURBL3 -> CHEM -> RAD
+!----------------------------------------------------------------------------------------------------
+     call SequentialStages ( STATE, GCS, GIM, GEX, EXPORT, CLOCK, GCNames, VMG,   &
+                             IM, JM, LM, DT, HGT_SURFACE, DEBUG_PHYINC,           &
+                             associated(DUDT), associated(DVDT),                  &
+                             U, V, T, S, ZLE, PLE, DM, DPI,                       &
+                             QV, QLLS, QLCN, QILS, QICN, QRAIN, QSNOW, QGRAUPEL,  &
+                             UIG, VIG, TIG, UIM, VIM, TTN, UIT, VIT, SIT, _RC)
+
+    else
 
 ! Moist Processes
 !----------------
@@ -3020,6 +3061,8 @@ contains
     if (DEBUG_SYNCTQ) then
       call MAPL_MaxMin('SYNCTQ: TAFRAD ', TFORRAD + DT*TIR*DPI)
     endif
+
+    endif     !   end of legacy (SEQUENTIAL_PHYSICS=0) stage order
 
 ! Clean up SYNTQ things
     if ( SYNCTQ.ge.1. ) then
@@ -3653,7 +3696,7 @@ contains
        DOXDTCHMINT = DOXDTCHMINT * (MAPL_O3MW/MAPL_AIRMW)
     end if
 
-    if(SYNCTQ.eq.0.) then
+    if(SYNCTQ.eq.0. .and. SEQ_PHYS.lt.1.) then
       call MAPL_GetPointer(GIM(MOIST), DTDT_BL, 'DTDT_BL', alloc = .true. ,_RC)
       call MAPL_GetPointer(GIM(MOIST), DQDT_BL, 'DQDT_BL', alloc = .true. ,_RC)
       !- save 'boundary layer' tendencies of Q and T for the convection scheme
@@ -3684,6 +3727,514 @@ contains
     RETURN_(ESMF_SUCCESS)
 
   end subroutine Run
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! SEQUENTIAL_PHYSICS=1 stage order (GWD has already run in Run):
+!   SURF(1) -> TURBL(1: REFRESH + BL estimate) -> MOIST -> TURBL(2: DIFFUSE)
+!   -> SURF(2) -> TURBL(3: UPDATE) -> CHEM(1,2) -> RAD
+! The state is handed from child to child through the persistent arrays
+! SEQ_U, SEQ_V, SEQ_T, SEQ_TH (TH = T/PK, T = (S - g z)/Cp, fixed PK and ZLE).
+! Tendencies exported by the children are each relative to the state handed
+! to that child, so Run's final sums (UIM+UIT+UIG, TIR+STN+TTN+FRI+TIG+TICU)
+! need no change. FRI and TICU are heating terms that are not carried in the
+! state chain (as in the legacy order).
+
+  subroutine SequentialStages ( STATE, GCS, GIM, GEX, EXPORT, CLOCK, GCNames, VMG,  &
+                                IM, JM, LM, DT, HGT_SURFACE, DEBUG_PHYINC,          &
+                                HAVE_U, HAVE_V,                                     &
+                                U, V, T, S, ZLE, PLE, DM, DPI,                      &
+                                QV, QLLS, QLCN, QILS, QICN, QRAIN, QSNOW, QGRAUPEL, &
+                                UIG, VIG, TIG, UIM, VIM, TTN, UIT, VIT, SIT, RC)
+
+    type (MAPL_MetaComp),       pointer       :: STATE
+    type (ESMF_GridComp),       pointer       :: GCS(:)
+    type (ESMF_State),          pointer       :: GIM(:)
+    type (ESMF_State),          pointer       :: GEX(:)
+    type (ESMF_State),          intent(inout) :: EXPORT
+    type (ESMF_Clock),          intent(inout) :: CLOCK
+    character(len=ESMF_MAXSTR), pointer       :: GCNames(:)
+    type (ESMF_VM),             intent(in   ) :: VMG
+    integer,                    intent(in   ) :: IM, JM, LM
+    real,                       intent(in   ) :: DT, HGT_SURFACE
+    logical,                    intent(in   ) :: DEBUG_PHYINC, HAVE_U, HAVE_V
+    real, pointer, dimension(:,:,:)           :: U, V, T, S, ZLE, PLE, DM, DPI
+    real, pointer, dimension(:,:,:)           :: QV, QLLS, QLCN, QILS, QICN, QRAIN, QSNOW, QGRAUPEL
+    real, pointer, dimension(:,:,:)           :: UIG, VIG, TIG, UIM, VIM, TTN, UIT, VIT, SIT
+    integer, optional,          intent(out)   :: RC
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    integer                             :: K
+
+    type (MAPL_MetaComp),      pointer  :: CMETA
+    real, pointer, dimension(:,:,:)     :: TRB_U, TRB_V, TRB_T, TRB_TH
+    real, pointer, dimension(:,:,:)     :: MST_U, MST_V, MST_T, DQLMST, DQIMST
+    real, pointer, dimension(:,:,:)     :: DTDT_BL, DQDT_BL, DTBLEST, DQBLEST
+    real, pointer, dimension(:,:,:)     :: UAFMOIST, VAFMOIST, TAFMOIST, THAFMOIST
+    real, pointer, dimension(:,:,:)     :: UAFDIFFUSE, VAFDIFFUSE, SAFDIFFUSE
+    real, pointer, dimension(:,:,:)     :: UAFUPDATE, VAFUPDATE, SAFUPDATE
+    real, pointer, dimension(:,:,:)     :: TFORCHEM, THFORCHEM, TFORRAD
+    real, pointer, dimension(:,:,:)     :: INTDIS, TOPDIS, TICU
+
+    real, allocatable, dimension(:,:,:) :: R1, R2
+
+    real(ESMF_KIND_R8), dimension(IM,JM) :: WS, HS, W0, H0, W1, H1, SUMW, SUMH
+    real(ESMF_KIND_R8)                   :: REL
+
+    Iam = 'SequentialStages'
+
+! Persistent work arrays
+! ----------------------
+    if (allocated(SEQ_U)) then
+       if (size(SEQ_U,1)/=IM .or. size(SEQ_U,2)/=JM .or. size(SEQ_U,3)/=LM) then
+          deallocate(SEQ_U,SEQ_V,SEQ_T,SEQ_TH,SEQ_PK,SEQ_GZ,SEQ_HGT)
+          if (allocated(SEQ_TPRE)) deallocate(SEQ_TPRE,SEQ_QAFM)
+       end if
+    end if
+    if (.not.allocated(SEQ_U)) then
+       allocate(SEQ_U(IM,JM,LM),SEQ_V(IM,JM,LM),SEQ_T(IM,JM,LM),SEQ_TH(IM,JM,LM), &
+                SEQ_PK(IM,JM,LM),SEQ_GZ(IM,JM,LM),SEQ_HGT(IM,JM,LM+1),stat=STATUS)
+       VERIFY_(STATUS)
+    end if
+    if (DEBUG_PHYINC .and. .not.allocated(SEQ_TPRE)) then
+       allocate(SEQ_TPRE(IM,JM,LM),SEQ_QAFM(IM,JM,LM),stat=STATUS)
+       VERIFY_(STATUS)
+    end if
+
+    SEQ_PK = ((0.5*(PLE(:,:,0:LM-1)+PLE(:,:,1:LM))) / MAPL_P00)**MAPL_KAPPA
+    SEQ_GZ = MAPL_GRAV*0.5*(ZLE(:,:,1:LM)+ZLE(:,:,0:LM-1))
+    do K = 1,LM+1
+       SEQ_HGT(:,:,K) = (ZLE(:,:,K-1) - ZLE(:,:,LM))
+    enddo
+
+! State after GWD
+! ---------------
+    SEQ_U = U
+    SEQ_V = V
+    if (HAVE_U) SEQ_U = U + DT*UIG
+    if (HAVE_V) SEQ_V = V + DT*VIG
+    SEQ_T  = T + DT*TIG*DPI
+    SEQ_TH = SEQ_T/SEQ_PK
+
+! Pointers to children's imports/exports
+! --------------------------------------
+    call MAPL_GetPointer(GIM(TURBL), TRB_U,  'U',  _RC)
+    call MAPL_GetPointer(GIM(TURBL), TRB_V,  'V',  _RC)
+    call MAPL_GetPointer(GIM(TURBL), TRB_T,  'T',  _RC)
+    call MAPL_GetPointer(GIM(TURBL), TRB_TH, 'TH', _RC)
+    call MAPL_GetPointer(GIM(MOIST), MST_U,  'U',  _RC)
+    call MAPL_GetPointer(GIM(MOIST), MST_V,  'V',  _RC)
+    call MAPL_GetPointer(GIM(MOIST), MST_T,  'T',  _RC)
+    call MAPL_GetPointer(GIM(MOIST), DQLMST, 'DQLDTTRB', _RC)
+    call MAPL_GetPointer(GIM(MOIST), DQIMST, 'DQIDTTRB', _RC)
+    call MAPL_GetPointer(GIM(MOIST), DTDT_BL, 'DTDT_BL', alloc=.true., _RC)
+    call MAPL_GetPointer(GIM(MOIST), DQDT_BL, 'DQDT_BL', alloc=.true., _RC)
+    call MAPL_GetPointer(GEX(TURBL), DTBLEST, 'DTDT_BL_EST', alloc=.true., _RC)
+    call MAPL_GetPointer(GEX(TURBL), DQBLEST, 'DQDT_BL_EST', alloc=.true., _RC)
+
+    if (DEBUG_PHYINC) then
+       SUMW = 0.0_ESMF_KIND_R8
+       SUMH = 0.0_ESMF_KIND_R8
+       W0 = SeqColW(QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM)
+       H0 = SeqColH(SEQ_T,QV,QILS,QICN,QSNOW,QGRAUPEL,DM)
+    end if
+
+! Surface Stage 1
+!----------------
+    call SeqSurfIn(GIM(SURF), SEQ_U, SEQ_V, SEQ_T, QV, HGT_SURFACE, LM, .true., .true., _RC)
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,SURF,1,'TIME_IN_SFC',.false.,.false.,_RC)
+
+! Turbulence Stage 1: REFRESH + boundary-layer tendency estimate
+!----------------------------------------------------------------
+    call SeqTurbIn()
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,TURBL,1,'TIME_IN_TRB',.false.,.false.,_RC)
+
+! BL tendencies for the convection scheme are forcing estimates only;
+! they never modify the state
+    DTDT_BL = DTBLEST
+    DQDT_BL = DQBLEST
+    DQLMST  = 0.0
+    DQIMST  = 0.0
+
+! Moist Processes
+!----------------
+    MST_U = SEQ_U
+    MST_V = SEQ_V
+    MST_T = SEQ_T
+    if (DEBUG_PHYINC) then
+       SEQ_TPRE = SEQ_T
+       call StageBegin(SEQ_T)
+    end if
+
+    call Initialize_IncBundle_run( GIM(MOIST), EXPORT, MTRIinc, __RC__)  ! 3D non-weighted
+    call Initialize_IncMBundle_run(GIM(MOIST), EXPORT, DM=DM,   __RC__)  ! 2D mass-weighted
+
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,MOIST,1,'TIME_IN_MST',.false.,.true.,_RC)
+
+    call SeqFill(EXPORT,'AFMST','Moist',DM,DT,VMG,QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DEBUG_PHYINC,_RC)
+
+    call MAPL_GetObjectFromGC ( GCS(MOIST), CMETA, _RC)
+
+    call Compute_IncBundle( GIM(MOIST), EXPORT, MTRIinc, STATE, __RC__)  ! 3D non-weighted
+    call Compute_IncMBundle(GIM(MOIST), EXPORT, CMETA, DM=DM,   __RC__)  ! 2D mass-weighted
+
+    call MAPL_GetPointer ( GEX(MOIST),  UAFMOIST,  'UAFMOIST', _RC)
+    call MAPL_GetPointer ( GEX(MOIST),  VAFMOIST,  'VAFMOIST', _RC)
+    call MAPL_GetPointer ( GEX(MOIST),  TAFMOIST,  'TAFMOIST', _RC)
+    call MAPL_GetPointer ( GEX(MOIST), THAFMOIST, 'THAFMOIST', _RC)
+    SEQ_U  =  UAFMOIST
+    SEQ_V  =  VAFMOIST
+    SEQ_T  =  TAFMOIST
+    SEQ_TH = THAFMOIST
+    if (DEBUG_PHYINC) then
+       SEQ_QAFM = QV
+       call StageEnd('MOIST',SEQ_T)
+    end if
+
+! Turbulence Stage 2: DIFFUSE
+!----------------------------
+    if (DEBUG_PHYINC) call StageBegin(SEQ_T)
+    call SeqTurbIn()
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,TURBL,2,'TIME_IN_TRB',.true.,.false.,_RC)
+
+    call SeqFill(EXPORT,'AFSTG1','Stage1',DM,DT,VMG,QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DEBUG_PHYINC,_RC)
+
+    call MAPL_GetPointer ( GEX(TURBL), UAFDIFFUSE, 'UAFDIFFUSE', _RC)
+    call MAPL_GetPointer ( GEX(TURBL), VAFDIFFUSE, 'VAFDIFFUSE', _RC)
+    call MAPL_GetPointer ( GEX(TURBL), SAFDIFFUSE, 'SAFDIFFUSE', _RC)
+    SEQ_U  = UAFDIFFUSE
+    SEQ_V  = VAFDIFFUSE
+    SEQ_T  = (SAFDIFFUSE - SEQ_GZ)/MAPL_CP
+    SEQ_TH = SEQ_T/SEQ_PK
+    S      = SAFDIFFUSE
+    if (DEBUG_PHYINC) call StageEnd('DIFFUSE',SEQ_T)
+
+! Surface Stage 2
+!----------------
+    call SeqSurfIn(GIM(SURF), SEQ_U, SEQ_V, SEQ_T, QV, HGT_SURFACE, LM, .true., .true., _RC)
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,SURF,2,'TIME_IN_SFC',.true.,.true.,_RC)
+
+! Turbulence Stage 3: UPDATE
+!---------------------------
+    if (DEBUG_PHYINC) call StageBegin(SEQ_T)
+    TRB_U  = SEQ_U
+    TRB_V  = SEQ_V
+    TRB_T  = SEQ_T
+    TRB_TH = SEQ_TH
+    S      = SAFDIFFUSE
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,TURBL,3,'TIME_IN_TRB',.true.,.true.,_RC)
+
+    call SeqFill(EXPORT,'AFSTG2','Stage2',DM,DT,VMG,QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DEBUG_PHYINC,_RC)
+
+    call MAPL_GetPointer ( GEX(TURBL), UAFUPDATE, 'UAFUPDATE', _RC)
+    call MAPL_GetPointer ( GEX(TURBL), VAFUPDATE, 'VAFUPDATE', _RC)
+    call MAPL_GetPointer ( GEX(TURBL), SAFUPDATE, 'SAFUPDATE', _RC)
+    SEQ_U  = UAFUPDATE
+    SEQ_V  = VAFUPDATE
+    SEQ_T  = (SAFUPDATE - SEQ_GZ)/MAPL_CP
+    SEQ_TH = SEQ_T/SEQ_PK
+    S      = SAFUPDATE
+    if (DEBUG_PHYINC) call StageEnd('UPDATE',SEQ_T)
+
+! Aerosol/Chemistry (T,TH from the sequential state)
+!----------------------------------------------------
+    call MAPL_GetPointer ( GIM(CHEM), TFORCHEM,   'T',  _RC)
+    call MAPL_GetPointer ( GIM(CHEM), THFORCHEM,  'TH', _RC)
+    TFORCHEM  = SEQ_T
+    THFORCHEM = SEQ_TH
+
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,CHEM,1,'TIME_IN_CHM',.false.,.true.,_RC)
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,CHEM,2,'TIME_IN_CHM',.true.,.true.,_RC)
+
+! Radiation
+!----------
+    call MAPL_GetPointer ( GIM(RAD), TFORRAD, 'T',  _RC)
+    TFORRAD = SEQ_T
+    call SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,RAD,1,'TIME_IN_RAD',.false.,.true.,_RC)
+
+! Budget closure diagnostics
+!---------------------------
+    if (DEBUG_PHYINC) then
+       W1 = SeqColW(QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM)
+       H1 = SeqColH(SEQ_T,QV,QILS,QICN,QSNOW,QGRAUPEL,DM)
+       call MAPL_MaxMin('SEQPHYS: dW total      (kg/m2/s)', real( (W1-W0)/DT ))
+       call MAPL_MaxMin('SEQPHYS: dW unaccounted(kg/m2/s)', real( (W1-W0-SUMW)/DT ))
+       call MAPL_MaxMin('SEQPHYS: dH total      (W/m2)   ', real( (H1-H0)/DT ))
+       call MAPL_MaxMin('SEQPHYS: dH unaccounted(W/m2)   ', real( (H1-H0-SUMH)/DT ))
+
+       allocate(R1(IM,JM,LM),R2(IM,JM,LM),stat=STATUS); VERIFY_(STATUS)
+
+       ! T: moist stage vs its exported tendency
+       R1 = TAFMOIST - SEQ_TPRE - DT*TTN*DPI
+       call SeqResidual(VMG,'T MOIST   vs TTN',R1,T,REL,_RC)
+       ! T: turbulence (DIFFUSE+UPDATE) vs its exported tendency SIT/Cp
+       R2 = SEQ_T - TAFMOIST - DT*(SIT/MAPL_CP)*DPI
+       call SeqResidual(VMG,'T TURB    vs STN',R2,T,REL,_RC)
+       ! T: sum of stage increments vs total increment (excluding RAD, FRI, TICU)
+       R1 = (SEQ_T - T) - DT*DPI*(TIG + TTN + SIT/MAPL_CP)
+       call SeqResidual(VMG,'T TOTAL   vs TIG+TTN+STN',R1,T,REL,_RC)
+       ! T: what the state chain does not carry (heating added only in the final sum)
+       call MAPL_GetPointer(GEX(TURBL), INTDIS, 'INTDIS', _RC)
+       call MAPL_GetPointer(GEX(TURBL), TOPDIS, 'TOPDIS', _RC)
+       call MAPL_GetPointer(GEX(MOIST), TICU, 'DTDTFRIC', _RC)
+       R1 = DT*DPI*(INTDIS+TOPDIS)
+       call MAPL_MaxMin('SEQPHYS: FRI heating not in chain (K)', R1)
+       R1 = DT*DPI*TICU
+       call MAPL_MaxMin('SEQPHYS: TICU not in chain (K)', R1)
+
+       if (HAVE_U) then
+          R1 = (SEQ_U - U) - DT*(UIG + UIM + UIT)
+          call SeqResidual(VMG,'U TOTAL   vs UIG+UIM+UIT',R1,U,REL,_RC)
+       end if
+       if (HAVE_V) then
+          R1 = (SEQ_V - V) - DT*(VIG + VIM + VIT)
+          call SeqResidual(VMG,'V TOTAL   vs VIG+VIM+VIT',R1,V,REL,_RC)
+       end if
+
+       ! BL estimate (used by MOIST) vs what DIFFUSE+UPDATE actually did
+       R1 = DTBLEST - (SEQ_T - TAFMOIST)/DT
+       call MAPL_MaxMin('SEQPHYS: DTDT_BL_EST - actual', R1)
+       R1 = DQBLEST - (QV - SEQ_QAFM)/DT
+       call MAPL_MaxMin('SEQPHYS: DQDT_BL_EST - actual', R1)
+
+       deallocate(R1,R2)
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+
+  contains
+
+    subroutine SeqTurbIn()
+      TRB_U  = SEQ_U
+      TRB_V  = SEQ_V
+      TRB_T  = SEQ_T
+      TRB_TH = SEQ_TH
+      S      = MAPL_CP*SEQ_T + SEQ_GZ
+    end subroutine SeqTurbIn
+
+    subroutine StageBegin(TT)
+      real, intent(in) :: TT(:,:,:)
+      WS = SeqColW(QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM)
+      HS = SeqColH(TT,QV,QILS,QICN,QSNOW,QGRAUPEL,DM)
+    end subroutine StageBegin
+
+    subroutine StageEnd(LABEL,TT)
+      character(len=*), intent(in) :: LABEL
+      real,             intent(in) :: TT(:,:,:)
+      W1 = SeqColW(QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM)
+      H1 = SeqColH(TT,QV,QILS,QICN,QSNOW,QGRAUPEL,DM)
+      SUMW = SUMW + (W1-WS)
+      SUMH = SUMH + (H1-HS)
+      call MAPL_MaxMin('SEQPHYS: dW '//LABEL//' (kg/m2/s)', real( (W1-WS)/DT ))
+      call MAPL_MaxMin('SEQPHYS: dH '//LABEL//' (W/m2)   ', real( (H1-HS)/DT ))
+    end subroutine StageEnd
+
+  end subroutine SequentialStages
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Runs one child phase with the timer/TIME_IN_* bookkeeping of the legacy path
+
+  subroutine SeqRun(STATE,GCS,GIM,GEX,EXPORT,CLOCK,GCNames,I,PHASE,TIMER,ACCUM,COUPLE,RC)
+    type (MAPL_MetaComp),       pointer       :: STATE
+    type (ESMF_GridComp),       pointer       :: GCS(:)
+    type (ESMF_State),          pointer       :: GIM(:)
+    type (ESMF_State),          pointer       :: GEX(:)
+    type (ESMF_State),          intent(inout) :: EXPORT
+    type (ESMF_Clock),          intent(inout) :: CLOCK
+    character(len=ESMF_MAXSTR), pointer       :: GCNames(:)
+    integer,                    intent(in   ) :: I, PHASE
+    character(len=*),           intent(in   ) :: TIMER
+    logical,                    intent(in   ) :: ACCUM, COUPLE
+    integer, optional,          intent(out  ) :: RC
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    real(kind=8)                        :: t1, t2
+    real, pointer, dimension(:,:)       :: PTR2D
+
+    Iam = 'SeqRun'
+    STATUS = ESMF_SUCCESS
+
+    call MAPL_TimerOn (STATE,GCNames(I))
+     t1 = MPI_Wtime(status); VERIFY_(STATUS)
+     call ESMF_GridCompRun (GCS(I), importState=GIM(I), exportState=GEX(I), clock=CLOCK, PHASE=PHASE, userRC=STATUS ); VERIFY_(STATUS)
+     t2 = MPI_Wtime(status); VERIFY_(STATUS)
+     call MAPL_GetPointer (EXPORT, PTR2D, TIMER, _RC)
+     if (associated(PTR2D)) then
+        if (ACCUM) then
+           PTR2D = PTR2D + t2-t1
+        else
+           PTR2D = t2-t1
+        end if
+     end if
+     if (COUPLE) call MAPL_GenericRunCouplers (STATE, I, CLOCK, _RC)
+    call MAPL_TimerOff(STATE,GCNames(I))
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine SeqRun
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Interpolates the sequential state to the surface-layer height for SURF
+
+  subroutine SeqSurfIn(GIMS, UU, VV, TT, QQ, HGT_SURFACE, LM, DOUV, DOTQ, RC)
+    type (ESMF_State),  intent(inout) :: GIMS
+    real,               intent(in   ) :: UU(:,:,:), VV(:,:,:), TT(:,:,:)
+    real, pointer,      dimension(:,:,:) :: QQ
+    real,               intent(in   ) :: HGT_SURFACE
+    integer,            intent(in   ) :: LM
+    logical,            intent(in   ) :: DOUV, DOTQ
+    integer, optional,  intent(out  ) :: RC
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    real, pointer, dimension(:,:)       :: UFORSURF, VFORSURF, SPD4SURF, TFORSURF, QFORSURF
+
+    Iam = 'SeqSurfIn'
+
+    if (DOUV) then
+       call MAPL_GetPointer ( GIMS,  UFORSURF,  'UA',    _RC)
+       call MAPL_GetPointer ( GIMS,  VFORSURF,  'VA',    _RC)
+       call MAPL_GetPointer ( GIMS,  SPD4SURF,  'SPEED', _RC)
+       if ( HGT_SURFACE .gt. 0.0 ) then
+          call VertInterp(UFORSURF,UU,-SEQ_HGT,-HGT_SURFACE, _RC)
+          call VertInterp(VFORSURF,VV,-SEQ_HGT,-HGT_SURFACE, _RC)
+       else
+          UFORSURF = UU(:,:,LM)
+          VFORSURF = VV(:,:,LM)
+       endif
+       SPD4SURF = SQRT( UFORSURF*UFORSURF + VFORSURF*VFORSURF )
+    end if
+
+    if (DOTQ) then
+       call MAPL_GetPointer ( GIMS,  TFORSURF,  'TA',    _RC)
+       call MAPL_GetPointer ( GIMS,  QFORSURF,  'QA',    _RC)
+       if ( HGT_SURFACE .gt. 0.0 ) then
+          call VertInterp(TFORSURF,TT,-SEQ_HGT,-HGT_SURFACE, _RC)
+          call VertInterp(QFORSURF,QQ,-SEQ_HGT,-HGT_SURFACE, positive_definite=.true., _RC)
+       else
+          TFORSURF = TT(:,:,LM)
+          QFORSURF = QQ(:,:,LM)
+       endif
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine SeqSurfIn
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Negative-water cleanup after a stage (same calls as the legacy path)
+
+  subroutine SeqFill(EXPORT,SUF,LBL,DM,DT,VMG,QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DEBUG,RC)
+    type (ESMF_State),  intent(inout) :: EXPORT
+    character(len=*),   intent(in   ) :: SUF, LBL
+    real, pointer,      dimension(:,:,:) :: DM, QV, QLLS, QLCN, QILS, QICN, QRAIN, QSNOW, QGRAUPEL
+    real,               intent(in   ) :: DT
+    type (ESMF_VM),     intent(in   ) :: VMG
+    logical,            intent(in   ) :: DEBUG
+    integer, optional,  intent(out  ) :: RC
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS, L
+    real, pointer, dimension(:,:,:)     :: PTR
+    real(ESMF_KIND_R8), allocatable     :: NEGM(:,:)
+
+    Iam = 'SeqFill'
+
+    if (DEBUG) then
+       allocate(NEGM(size(DM,1),size(DM,2)),stat=STATUS); VERIFY_(STATUS)
+       NEGM = 0.0_ESMF_KIND_R8
+       do L=1,size(DM,3)
+          NEGM = NEGM - real( ( min(QV(:,:,L),0.) + min(QLLS(:,:,L),0.) + min(QLCN(:,:,L),0.)      &
+                              + min(QILS(:,:,L),0.) + min(QICN(:,:,L),0.) + min(QRAIN(:,:,L),0.)   &
+                              + min(QSNOW(:,:,L),0.) + min(QGRAUPEL(:,:,L),0.) )*DM(:,:,L), ESMF_KIND_R8 )
+       end do
+       call MAPL_MaxMin('SEQPHYS: fill mass '//LBL//' (kg/m2)', real(NEGM))
+       deallocate(NEGM)
+    end if
+
+    call MAPL_GetPointer(EXPORT, PTR, 'DQVDT_FILL_'//SUF,   _RC)
+    call FILLQ2ZERO( QV      , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QV After "//LBL  , VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQLLSDT_FILL_'//SUF, _RC)
+    call FILLQ2ZERO( QLLS    , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QLLS After "//LBL, VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQLCNDT_FILL_'//SUF, _RC)
+    call FILLQ2ZERO( QLCN    , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QLCN After "//LBL, VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQILSDT_FILL_'//SUF, _RC)
+    call FILLQ2ZERO( QILS    , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QILS After "//LBL, VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQICNDT_FILL_'//SUF, _RC)
+    call FILLQ2ZERO( QICN    , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QICN After "//LBL, VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQRDT_FILL_'//SUF,   _RC)
+    call FILLQ2ZERO( QRAIN   , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QR After "//LBL  , VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQSDT_FILL_'//SUF,   _RC)
+    call FILLQ2ZERO( QSNOW   , DM, DT=DT, DQDT=PTR, WARNING_LABEL="QS After "//LBL  , VM=VMG, _RC)
+    call MAPL_GetPointer(EXPORT, PTR, 'DQGDT_FILL_'//SUF,   _RC)
+    call FILLQ2ZERO( QGRAUPEL, DM, DT=DT, DQDT=PTR, WARNING_LABEL="QG After "//LBL  , VM=VMG, _RC)
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine SeqFill
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Column water (kg/m2) and column moist enthalpy (J/m2, ice referenced to liquid)
+
+  function SeqColW(QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM) result(W)
+    real, dimension(:,:,:), intent(in) :: QV,QLLS,QLCN,QILS,QICN,QRAIN,QSNOW,QGRAUPEL,DM
+    real(ESMF_KIND_R8)                 :: W(size(DM,1),size(DM,2))
+    integer :: L
+    W = 0.0_ESMF_KIND_R8
+    do L=1,size(DM,3)
+       W = W + real( (QV(:,:,L)+QLLS(:,:,L)+QLCN(:,:,L)+QILS(:,:,L)+QICN(:,:,L)  &
+                     +QRAIN(:,:,L)+QSNOW(:,:,L)+QGRAUPEL(:,:,L))*DM(:,:,L), ESMF_KIND_R8 )
+    end do
+  end function SeqColW
+
+  function SeqColH(TT,QV,QILS,QICN,QSNOW,QGRAUPEL,DM) result(H)
+    real, dimension(:,:,:), intent(in) :: TT,QV,QILS,QICN,QSNOW,QGRAUPEL,DM
+    real(ESMF_KIND_R8)                 :: H(size(DM,1),size(DM,2))
+    integer :: L
+    H = 0.0_ESMF_KIND_R8
+    do L=1,size(DM,3)
+       H = H + real( ( MAPL_CP*TT(:,:,L) + MAPL_ALHL*QV(:,:,L)                                   &
+                     - MAPL_ALHF*(QILS(:,:,L)+QICN(:,:,L)+QSNOW(:,:,L)+QGRAUPEL(:,:,L)) )*DM(:,:,L), ESMF_KIND_R8 )
+    end do
+  end function SeqColH
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Prints global max-abs residual, residual relative to max-abs SCALE, and
+! the unweighted global mean. Warns when the relative residual exceeds TOL.
+
+  subroutine SeqResidual(VMG, LABEL, RES, SCALE, REL, RC)
+    type (ESMF_VM),     intent(in ) :: VMG
+    character(len=*),   intent(in ) :: LABEL
+    real,               intent(in ) :: RES(:,:,:), SCALE(:,:,:)
+    real(ESMF_KIND_R8), intent(out) :: REL
+    integer, optional,  intent(out) :: RC
+
+    character(len=ESMF_MAXSTR)  :: IAm
+    integer                     :: STATUS
+    real(ESMF_KIND_R8)          :: SMAX(2), GMAX(2), SSUM(2), GSUM(2)
+    real(ESMF_KIND_R8), parameter :: TOL = 1.0e-6_ESMF_KIND_R8
+
+    Iam = 'SeqResidual'
+
+    SMAX(1) = real(maxval(abs(RES)),   ESMF_KIND_R8)
+    SMAX(2) = real(maxval(abs(SCALE)), ESMF_KIND_R8)
+    SSUM(1) = sum(real(RES,ESMF_KIND_R8))
+    SSUM(2) = real(size(RES),ESMF_KIND_R8)
+    call ESMF_VMAllReduce(VMG, sendData=SMAX, recvData=GMAX, count=2, reduceflag=ESMF_REDUCE_MAX, _RC)
+    call ESMF_VMAllReduce(VMG, sendData=SSUM, recvData=GSUM, count=2, reduceflag=ESMF_REDUCE_SUM, _RC)
+    REL = GMAX(1)/max(GMAX(2),tiny(1.0_ESMF_KIND_R8))
+
+    if (MAPL_am_I_root()) then
+       write(*,'(A,1X,A,3(1X,ES11.3))') 'SEQPHYS RESID', LABEL, GMAX(1), REL, GSUM(1)/GSUM(2)
+       if (REL > TOL) write(*,'(A,1X,A,1X,ES11.3)') 'SEQPHYS WARNING: budget residual above tolerance:', LABEL, REL
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine SeqResidual
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
