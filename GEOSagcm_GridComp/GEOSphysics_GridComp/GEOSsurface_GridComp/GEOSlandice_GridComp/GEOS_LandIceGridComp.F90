@@ -225,6 +225,15 @@ module GEOS_LandiceGridCompMod
 !BOS
 
 !  !Export state:
+   call MAPL_AddExportSpec(GC,                 &
+    SHORT_NAME = 'RAINONSNOW',                 &
+    LONG_NAME  = 'rain_on_snow',               &
+    UNITS      = 'kg m-2 s-1',                 &
+    DIMS       = MAPL_DimsTileOnly,            &
+    VLOCATION  = MAPL_VLocationNone,           &
+    RC=STATUS  )
+      VERIFY_(STATUS)
+
 
      call MAPL_AddExportSpec(GC,                   &
         SHORT_NAME = 'ICESMB',                     &
@@ -2623,6 +2632,7 @@ contains
    integer, save                     :: ISSM_NSTEPS = 0 ! time steps since last ISSM run
 
 ! pointers to export
+   real, pointer, dimension(:  )  :: RAINONSNOW
    real, pointer, dimension(:  )  :: ICESMB
    real, pointer, dimension(:  )  :: ICESURF
    real, pointer, dimension(:  )  :: ICETHICK
@@ -2989,6 +2999,7 @@ if (DO_ISSM==1) then
 end if
 #endif
 
+   call MAPL_GetPointer(EXPORT,RAINONSNOW  , 'RAINONSNOW',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ICESMB  , 'ICESMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,EMISS  , 'EMIS'   , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ALBVF  , 'ALBVF'  , RC=STATUS); VERIFY_(STATUS)
@@ -3867,6 +3878,7 @@ end if
     if(associated(MELTWTR )) MELTWTR    = MELTWTR + MLT
     if(associated(SNOEXP))   SNOEXP     = SNO
     if(associated(PRECIPEXP)) PRECIPEXP = PRECIP
+    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*ASNOW
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
