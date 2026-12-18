@@ -1,14 +1,12 @@
 import dataclasses
 
-from ndsl import Local, LocalState, NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import Local, LocalState, NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, exp, float32, float64, interval
 from ndsl.dsl.typing import Float, FloatField, FloatField64, FloatFieldIJ
 
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.config import GFDLMPV3CloudMPConfig, GFDLMPV3NamelistConfig, GFDLMPV3TableL3xL10, GFDLMPV3TableL5, GFDLMPV3TableL20
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.constants import CFMIN, QCMIN, QPMIN, RHOW
-from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
-from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_table_functions import saturation_specific_humidity
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.saturation_tables import GFDLMPV3SaturationTable, GFDLMPV3Tables
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
@@ -22,7 +20,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 def evaporation(
@@ -505,7 +502,7 @@ class WarmRain(NDSLRuntime):
         self._dtable_0 = self._saturation_tables.dtable_0
 
         # initialize locals for warm rain
-        self._warm_rain_locals = WarmRainLocals.make_locals(quantity_factory)
+        self._locals = WarmRainLocals.make_locals(quantity_factory)
 
         # construct stencils
         self._evaporation = stencil_factory.from_dims_halo(
@@ -575,25 +572,48 @@ class WarmRain(NDSLRuntime):
             },
         )
 
-    def __call__(self, state: GFDL1MState, gfdl_mp_v3_locals: GFDLMPV3Locals, mp_full_locals: MPFullLocals):
+    def __call__(
+        self,
+        non_anvil_large_scale_evaporation: Quantity,
+        ccn: Quantity,
+        cloud_fraction: Quantity,
+        cpaut: Quantity,
+        density: Quantity,
+        density_factor: Quantity,
+        dry_dp: Quantity,
+        factor_rc: Quantity,
+        h_var: Quantity,
+        mixing_ratio_graupel: Quantity,
+        mixing_ratio_ice: Quantity,
+        mixing_ratio_liquid: Quantity,
+        mixing_ratio_rain: Quantity,
+        mixing_ratio_snow: Quantity,
+        mixing_ratio_vapor: Quantity,
+        mppar: Quantity,
+        mpper: Quantity,
+        mppxr: Quantity,
+        t: Quantity,
+        terminal_velocity_liquid: Quantity,
+        terminal_velocity_rain: Quantity,
+    ):
         # -----------------------------------------------------------------------
         # rain evaporation to form water vapor
         # -----------------------------------------------------------------------
         self._evaporation(
-            t=gfdl_mp_v3_locals.t,
-            dry_dp=gfdl_mp_v3_locals.dry_dp,
-            density=gfdl_mp_v3_locals.density,
-            density_factor=gfdl_mp_v3_locals.density_factor,
-            vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
-            ice=gfdl_mp_v3_locals.mixing_ratio.ice,
-            liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
-            graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
-            rain=gfdl_mp_v3_locals.mixing_ratio.rain,
-            snow=gfdl_mp_v3_locals.mixing_ratio.snow,
-            cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
-            h_var=gfdl_mp_v3_locals.h_var,
-            revap=state.non_anvil_large_scale.evaporation,
-            mpper=gfdl_mp_v3_locals.mpper,
+            t=t,
+            dry_dp=dry_dp,
+            density=density,
+            density_factor=density_factor,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            cloud_fraction=cloud_fraction,
+            h_var=h_var,
+            revap=non_anvil_large_scale_evaporation,
+            mpper=mpper,
             # tables
             CREVP=self._mp_config.CREVP,
             table_0=self._table_0,
@@ -604,20 +624,20 @@ class WarmRain(NDSLRuntime):
         # rain accretion with cloud water
         # -----------------------------------------------------------------------
         self._accretion(
-            t=gfdl_mp_v3_locals.t,
-            dry_dp=gfdl_mp_v3_locals.dry_dp,
-            density=gfdl_mp_v3_locals.density,
-            density_factor=gfdl_mp_v3_locals.density_factor,
-            vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
-            ice=gfdl_mp_v3_locals.mixing_ratio.ice,
-            liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
-            graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
-            rain=gfdl_mp_v3_locals.mixing_ratio.rain,
-            snow=gfdl_mp_v3_locals.mixing_ratio.snow,
-            cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
-            terminal_fall_liquid=mp_full_locals.terminal_velocity.liquid,
-            terminal_fall_rain=mp_full_locals.terminal_velocity.rain,
-            mppxr=gfdl_mp_v3_locals.mppxr,
+            t=t,
+            dry_dp=dry_dp,
+            density=density,
+            density_factor=density_factor,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            cloud_fraction=cloud_fraction,
+            terminal_fall_liquid=terminal_velocity_liquid,
+            terminal_fall_rain=terminal_velocity_rain,
+            mppxr=mppxr,
             # tables
             ACC=self._mp_config.ACC,
             ACCO=self._mp_config.ACCO,
@@ -627,35 +647,35 @@ class WarmRain(NDSLRuntime):
         # cloud water to rain autoconversion
         # -----------------------------------------------------------------------
         self._autoconversion_part_1(
-            liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
-            liquid_internal=self._warm_rain_locals.liquid_internal,
-            cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
-            cloud_fraction_internal=self._warm_rain_locals.cloud_fraction_internal,
+            liquid=mixing_ratio_liquid,
+            liquid_internal=self._locals.liquid_internal,
+            cloud_fraction=cloud_fraction,
+            cloud_fraction_internal=self._locals.cloud_fraction_internal,
         )
 
         if self._mp_namelist.IRAIN_F == 0:
             self._linear_prof(
-                precipitate=self._warm_rain_locals.liquid_internal,
-                dm=self._warm_rain_locals.dliquid_internal,
-                h_var=gfdl_mp_v3_locals.h_var,
+                precipitate=self._locals.liquid_internal,
+                dm=self._locals.dliquid_internal,
+                h_var=h_var,
             )
 
         self._autoconversion_part_2(
-            t=gfdl_mp_v3_locals.t,
-            dry_dp=gfdl_mp_v3_locals.dry_dp,
-            density=gfdl_mp_v3_locals.density,
-            vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
-            ice=gfdl_mp_v3_locals.mixing_ratio.ice,
-            liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
-            graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
-            rain=gfdl_mp_v3_locals.mixing_ratio.rain,
-            snow=gfdl_mp_v3_locals.mixing_ratio.snow,
-            cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
-            liquid_internal=self._warm_rain_locals.liquid_internal,
-            dliquid_internal=self._warm_rain_locals.dliquid_internal,
-            cloud_fraction_internal=self._warm_rain_locals.cloud_fraction_internal,
-            ccn=gfdl_mp_v3_locals.ccn,
-            mppar=gfdl_mp_v3_locals.mppar,
-            cpaut=gfdl_mp_v3_locals.cpaut,
-            factor_rc=gfdl_mp_v3_locals.factor_rc,
+            t=t,
+            dry_dp=dry_dp,
+            density=density,
+            vapor=mixing_ratio_vapor,
+            ice=mixing_ratio_ice,
+            liquid=mixing_ratio_liquid,
+            graupel=mixing_ratio_graupel,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            cloud_fraction=cloud_fraction,
+            liquid_internal=self._locals.liquid_internal,
+            dliquid_internal=self._locals.dliquid_internal,
+            cloud_fraction_internal=self._locals.cloud_fraction_internal,
+            ccn=ccn,
+            mppar=mppar,
+            cpaut=cpaut,
+            factor_rc=factor_rc,
         )
