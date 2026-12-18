@@ -41,9 +41,10 @@ The field types and transfer routines are public; the module remains default-pri
 
 ## Initialization Blocker
 
-Rechecked 2026-12-17: [LIS_GridComp.F90](LIS_GridComp.F90), `Initialize`, passes both `vm` and `comm` to `LIS_config_init`. [./@LISF/lis/core/LIS_coreMod.F90](./@LISF/lis/core/LIS_coreMod.F90), `lisconfig_generic`, rejects that combination and calls `LIS_endrun`.
+[./@LISF/lis/core/LIS_coreMod.F90](./@LISF/lis/core/LIS_coreMod.F90), `lisconfig_generic`, rejects `vm` combined with `comm`, `nx` or `ny` and calls `LIS_endrun`.
 
-- [ ] Resolve initialization before runtime integration. Candidate: pass `vm` only; that path uses the incoming VM and sets `LIS_init_esmf = .false.`. This has not been implemented or runtime-validated.
+- [x] [LIS_GridComp.F90](LIS_GridComp.F90), `Initialize`, now passes `vm` only to `LIS_config_init`; that path uses the incoming VM and sets `LIS_init_esmf = .false.`. Not built or runtime-validated.
+- [ ] Validate at runtime that LIS uses GEOS's communicator through the incoming VM.
 
 ## Wrapper And LISF Follow-Up
 

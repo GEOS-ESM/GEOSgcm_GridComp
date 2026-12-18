@@ -120,7 +120,6 @@ contains
       type(MAPL_MetaComp), pointer :: MAPL
       type(ESMF_VM) :: vm
       type(ESMF_Time) :: current_time
-      integer :: comm
       integer :: year, month, day, hour, minute, second
       character(len=ESMF_MAXSTR) :: lis_config_file
 
@@ -138,9 +137,8 @@ contains
       ! LISF configuration file (lis.config-style resource file)
       call MAPL_GetResource(MAPL, lis_config_file, Label="LISF_CONFIG_FILE:", DEFAULT="lis.config", _RC)
 
-      ! Reuse GEOS's VM/communicator; LIS determines its own grid decomposition
+      ! Reuse GEOS's VM (and its communicator); LIS determines its own grid decomposition
       call ESMF_VMGetCurrent(vm, _RC)
-      call ESMF_VMGet(vm, mpiCommunicator=comm, _RC)
 
       ! Initialize LISF: configuration, domain, parameters, surface model(s),
       ! and met-forcing structures. This mirrors LIS_init_retrospective in
@@ -153,7 +151,7 @@ contains
       ! the excluded subsystems above and follow whatever RUNMODE: is set in
       ! the config file rather than this Plug's fixed minimal sequence.
       LIS_rc%lis_config_file = trim(lis_config_file)
-      call LIS_config_init(cmd_args=.false., vm=vm, comm=comm)
+      call LIS_config_init(cmd_args=.false., vm=vm)
 
       call LIS_domain_init()
       call LIS_param_init()
