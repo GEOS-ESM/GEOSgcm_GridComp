@@ -4,7 +4,7 @@ from ndsl import Local, LocalState, NDSLRuntime, Quantity, QuantityFactory, Sten
 from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, interval, sqrt
 from ndsl.dsl.typing import Float, FloatField, FloatFieldIJ, Int, IntFieldIJ
-from ndsl.stencils.basic_operations import add, copy
+from ndsl.stencils.basic_operations import add, copy, set_value
 
 from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
 from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
@@ -249,6 +249,10 @@ class GFDL1MMacrophysics(NDSLRuntime):
             func=copy,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
+        self._set_value = stencil_factory.from_dims_halo(
+            func=set_value,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+        )
         self._evaporate = macro_factory.from_dims_halo(
             func=evaporate,
             compute_dims=[I_DIM, J_DIM, K_DIM],
@@ -341,6 +345,25 @@ class GFDL1MMacrophysics(NDSLRuntime):
         saturation_specific_humidity_ice: Quantity,
         saturation_specific_humidity_liquid: Quantity,
     ):
+
+        # Snapshot the phase inputs before updating macrophysics tendencies.
+        self._copy(input=atmos_u, output=tendencies_du_dt_macro)
+        self._copy(input=atmos_v, output=tendencies_dv_dt_macro)
+        self._copy(input=atmos_t, output=tendencies_dt_dt_macro)
+        self._copy(input=mixing_ratio.vapor, output=tendencies_dvapor_dt_macro)
+        self._add(summand_1=mixing_ratio.convective_liquid, summand_2=mixing_ratio.large_scale_liquid, sum=self._locals.temporary_3d)
+        self._copy(input=self._locals.temporary_3d, output=tendencies_dliquid_dt_macro)
+        self._add(summand_1=mixing_ratio.convective_ice, summand_2=mixing_ratio.large_scale_ice, sum=self._locals.temporary_3d)
+        self._copy(input=self._locals.temporary_3d, output=tendencies_dice_dt_macro)
+        self._add(summand_1=cloud_fraction.convective, summand_2=cloud_fraction.large_scale, sum=self._locals.temporary_3d)
+        self._copy(input=self._locals.temporary_3d, output=tendencies_dcloud_fraction_dt_macro)
+        self._copy(input=mixing_ratio.graupel, output=tendencies_dgraupel_dt_macro)
+        self._copy(input=mixing_ratio.rain, output=tendencies_drain_dt_macro)
+        self._copy(input=mixing_ratio.snow, output=tendencies_dsnow_dt_macro)
+        self._set_value(field=cloud_cloud_liquid_evaporation, value=Float(0.0))
+        self._set_value(field=cloud_cloud_ice_sublimation, value=Float(0.0))
+        self._set_value(field=cloud_hydrostatic_pdf_iterations, value=Float(0.0))
+        self._set_value(field=cloud_relative_humidity_after_pdf, value=Float(0.0))
 
         # compute miscellaneous factors used later in macrophysics
         self._compute_macrophysics_factors(

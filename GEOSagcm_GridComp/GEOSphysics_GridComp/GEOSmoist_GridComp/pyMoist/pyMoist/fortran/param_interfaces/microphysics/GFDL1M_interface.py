@@ -165,8 +165,6 @@ class GFDL1MInterface(UserCode):
         self._managed_state.register("microphysics_state.cloud.hydrostatic_pdf_iterations", "PDFITERS", export_repository, alloc=True)
         self._managed_state.register_2D("boundary_layer.lower_tropospheric_stability", "LTS", export_repository, alloc=True)
         self._managed_state.register_2D("boundary_layer.estimated_inversion_strength", "EIS", export_repository, alloc=True)
-        self._managed_state.register("convection_state.shallow_precipitation.rain", "SHLW_PRC3", export_repository, alloc=True)
-        self._managed_state.register("convection_state.shallow_precipitation.snow", "SHLW_SNO3", export_repository, alloc=True)
         self._managed_state.register("microphysics_state.cloud.critical_relative_humidity_for_pdf", "RHCRIT", export_repository, alloc=True)
         self._managed_state.register("microphysics_state.cloud.large_scale_rainwater_source", "DQRL", export_repository)
         self._managed_state.register_2D("microphysics_state.cloud.ice_water_path", "IWP", export_repository)

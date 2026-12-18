@@ -127,8 +127,6 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             "SC_PRCP": {},
             "SC_SNR": {},
             "SH": {},
-            "SHLW_PRC3": {},
-            "SHLW_SNO3": {},
             "SL2": {},
             "SL3": {},
             "SLQT": {},
@@ -155,7 +153,10 @@ class TranslateGFDL1M(TranslateFortranData2Py):
         self.out_vars = self.in_vars["data_vars"].copy()
 
     def extra_data_load(self, data_loader: DataLoader):
-        # Load the phase configuration and normalize legacy resources.
+        saved_inputs = data_loader.load("GFDL1M-In", use_dynamic_i_call=True)
+        for name in ("SHLW_PRC3", "SHLW_SNO3"):
+            if name in saved_inputs and np.any(saved_inputs[name] != 0):
+                raise NotImplementedError(f"Non-zero {name} requires reimplementing shallow-convection precipitation in GFDL 1M.")
         self.constants = data_loader.load("GFDL1M-Config")
         self.cwd = str(data_loader._data_path)
 
@@ -202,8 +203,6 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             "PDFITERS": state.microphysics_state.cloud.hydrostatic_pdf_iterations,
             "LTS": state.boundary_layer.lower_tropospheric_stability,
             "EIS": state.boundary_layer.estimated_inversion_strength,
-            "SHLW_PRC3": state.convection_state.shallow_precipitation.rain,
-            "SHLW_SNO3": state.convection_state.shallow_precipitation.snow,
             "RHCRIT": state.microphysics_state.cloud.critical_relative_humidity_for_pdf,
             "LWP": state.microphysics_state.cloud.liquid_water_path,
             "KPBLSC": state.boundary_layer.boundary_layer_level_for_uw_shallow_conv,
@@ -357,8 +356,6 @@ class TranslateGFDL1M(TranslateFortranData2Py):
             "PDFITERS": state.microphysics_state.cloud.hydrostatic_pdf_iterations.field[:],
             "LTS": state.boundary_layer.lower_tropospheric_stability.field[:],
             "EIS": state.boundary_layer.estimated_inversion_strength.field[:],
-            "SHLW_PRC3": state.convection_state.shallow_precipitation.rain.field[:],
-            "SHLW_SNO3": state.convection_state.shallow_precipitation.snow.field[:],
             "RHCRIT": state.microphysics_state.cloud.critical_relative_humidity_for_pdf.field[:],
             "LWP": state.microphysics_state.cloud.liquid_water_path.field[:],
             "KPBLSC": state.boundary_layer.boundary_layer_level_for_uw_shallow_conv.field[:] + 1,
