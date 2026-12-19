@@ -24,6 +24,101 @@ The field types and transfer routines are public; the module remains default-pri
 - MAPL coordinates are radians; LIS coordinates are degrees. Assume Surface areas are steradians and convert with `MAPL_RADIUS**2` only if square metres are needed. Revisit this assumption for square-metre inputs such as MAPL's EASE path. Runtime area provenance remains unverified, and MAPL may return no tile areas.
 - Distinguish physical land (`LIS_LMLC(nest)%landmask == 1.0`) from computational activity (`LIS_domain(nest)%gindex > 0`). Field eligibility and conservation requirements determine mask handling.
 
+### Provisional ESMF Transfer Design
+
+This is a sketch to refine, not an implementation. Keep the existing `redistribute_surface_to_lis` and `redistribute_lis_to_surface` interfaces and use ESMF inside `LIS_Transfer`. The [ESMF reference](https://earthsystemmodeling.org/docs/release/latest/ESMF_refdoc/node5.html#sec:regrid) and inspected Baselibs ESMF source support nearest-neighbor LocStream-to-Grid transfers. The transfer method still needs to be chosen; source inspection is not runtime validation.
+
+Assume each Surface land tile matches exactly one participating LIS cell, and each participating cell matches exactly one tile. Halo copies do not count as separate cells. This assumption is unverified. We want to copy values, not average them or apply area weights.
+
+The ESMF objects have different jobs: `ESMF_LocStream` and `ESMF_Grid` describe the points and cells; `ESMF_Field` holds values; `ESMF_RouteHandle` stores the precomputed transfer instructions.
+
+#### 1. Prepare the Geometry
+
+Prepare the geometry after LIS domain initialization, once Surface geometry is available. Route handles are created later, on the first transfer.
+
+1. **Create the Surface LocStream:** `esmf_locstream = convert_mapl_to_esmf_locstream(mapl_locstream, rc)` is implemented in [LIS_Transfer.F90](LIS_Transfer.F90), but not wired into initialization or transfers, built, or runtime-tested. It requires coordinates already in radians and creates an `ESMF_LocStream` with `ESMF_COORDSYS_SPH_RAD`, preserving local tile order and rank ownership. Production coordinate units still need verification; see [MAPL_LocStream to ESMF_LocStream Conversion](#mapl_locstream-to-esmf_locstream-conversion).
+
+2. **Create the LIS Grid:** Create an `ESMF_Grid` using LIS's existing coordinates and division of cells among ranks.
+
+    *Note:* Mask cells outside the coupling only if needed. A required cell without a matching Surface tile is an error, not a reason to mask it.
+
+    *Note:* Check whether `LIS_GridCreate` in the NUOPC glue code can create this Grid for us.
+
+    *Note:* Represent each cell once, on its owning rank. Check whether LIS needs copies on neighboring ranks and how they are updated.
+
+3. **Keep the Geometry for Reuse:** Retain the LocStream and Grid for field transfers; release the objects we created during finalization.
+
+    *Note:* If coordinates, tile order, decomposition, or communicator changes, rebuild the affected geometry and invalidate its routes.
+
+*Alternative:* Supply explicit tile-cell pairs with coefficients of one to `ESMF_FieldSMMStore` instead of using nearest-neighbor regridding. We would need to compute those pairs and translate them to ESMF sequence indices. Check layout compatibility and cleanup requirements before choosing this option.
+
+#### 2. Apply the Computed Transform
+
+The steps below describe computing each direction's route on its first transfer, then reusing it for subsequent variables and calls. Steps 3 and 4 are alternative paths: use only the requested direction.
+
+1. **Create the Transfer Fields:** Create an `ESMF_Field` on the cached `ESMF_LocStream` referencing the data in the existing Surface Field on MAPL's `TILEGRID`, without changing values, tile order, or rank ownership. Allocate a local LIS-grid array and create an `ESMF_Field` on the cached `ESMF_Grid` referencing it. No regridding occurs in this step.
+
+    *Note:* The current LIS buffer includes halo cells. Check how the Field's owned-cell data fits into that buffer and whether they can share storage.
+
+2. **Create and Cache the Route Handle:** On the first transfer in each direction (Surface-to-LIS or LIS-to-Surface), call `ESMF_FieldRegridStore` with the source and destination Fields and `ESMF_REGRIDMETHOD_NEAREST_STOD`. Save the route handle for reuse with compatible fields.
+
+    *Note:* All ranks must coordinate route creation and participate in collective regridding calls, even with no local values.
+
+    *Note:* Route creation may overwrite destination data. Create only the requested direction's route to protect the current source.
+
+    *Note:* Decide how to initialize cells outside the mapping; regridding zeros the entire destination region by default.
+
+3. **Transfer Surface Forcing to LIS:** Call `ESMF_FieldRegrid` with the cached Surface-to-LIS route to fill the local LIS-grid array, then use `LIS_grid2tile` to copy those values to LIS tiles.
+
+    *Note:* Check whether LIS needs halo copies of these values. If needed, update them before calling `LIS_grid2tile`.
+
+4. **Transfer LIS Exports to Surface:** Use `LIS_tile2grid` to fill the local LIS-grid array, then call `ESMF_FieldRegrid` with the cached LIS-to-Surface route to fill the Surface values in their original tile order.
+
+5. **Clean Up After Each Transfer:** Destroy the temporary ESMF Fields before releasing the local LIS-grid array. Leave the borrowed Surface data intact, and keep the cached geometry and route handles for reuse.
+
+6. **Clean Up at Finalization:** Before LIS finalization, release cached routes with `ESMF_FieldRegridRelease` and destroy the geometry objects we created. Clear the cache without destroying borrowed MAPL or LIS objects.
+
+Refinement tasks for both parts:
+
+- [ ] After computing the transform, inspect the mapping across all ranks to check our one-to-one coupling assumption, coverage, and unique cell ownership. Check coordinate agreement using the agreed tolerance `0.5 * min(LIS_domain(NEST)%dx, LIS_domain(NEST)%dy)` degrees: half the smaller cell spacing, not just roundoff. This is a follow-up check, not an ESMF prerequisite; decide later which checks belong in production initialization.
+- [ ] Resolve the remaining Grid and Field layout questions. ESMF LocStream construction, R8 coordinate keys, and pointer-based Field creation were checked in the Baselibs source; see the conversion section below. MAPL's `MAPL_LocStreamCreateTileGrid` builds `TILEGRID` from tile IDs without adding geographic coordinates there; LIS's `LIS_vecGrid` and `LIS_vecTile` are vector-space grids. Their reuse for geographic regridding is unverified.
+- [ ] Define participating cells, checks across ranks, and halo handling.
+- [ ] Verify our value-buffer layouts against the Field constructors before adding copies, especially the halo-inclusive LIS buffer. The LocStream Field pointer constructor supports borrowed storage; this does not establish compatibility with every caller's buffer. Borrowed pointers must remain valid while used.
+- [ ] Choose the transfer method and settle cache setup and cleanup before implementation.
+- [ ] After implementation, check transferred values, tile order, coverage, halos, and cache reuse across fields and reinitialization. Nothing in this sketch has been built or runtime-validated.
+
+### MAPL_LocStream to ESMF_LocStream Conversion
+
+Create a separate ESMF geometry object from the MAPL points, not a type cast or a field-value transfer. Preserve local tile order and rank ownership. This construction does not establish the assumed one-to-one correspondence with LIS cells.
+
+The public helper `convert_mapl_to_esmf_locstream` implements geometry construction and coordinate copying only. It reads the local count, collectively creates the LocStream and R8 coordinate keys, then obtains and copies MAPL coordinates on nonempty PETs. GNU coordinate copies are released immediately after copying; borrowed aliases are left intact. All PETs participate in construction, including those with no local tiles. The caller owns the returned LocStream; caching, production wiring, and finalization remain pending. The helper does not copy MAPL tile IDs or field values and has not been built or run.
+
+*Note:* The radian-based conversion below is conditional on verified input units. `MAPL_LocStreamGet` exposes no `coordSys`, the MAPL LocStream stores no coordinate-system flag, and `MAPL_LocStreamCreateSimple` copies supplied coordinates without unit conversion or validation. Surface obtains its LocStream from the exchange LocStream and creates child subsets; trace that exchange LocStream's creation to establish production coordinate units before using `ESMF_COORDSYS_SPH_RAD`. Setting that flag labels coordinates; it does not convert them. Degree inputs must be converted to radians or declared as `ESMF_COORDSYS_SPH_DEG`; unknown inputs require an explicit caller contract, not inference from numeric ranges or attached-Grid metadata. The synthetic round-trip example explicitly supplies radians and does not verify this production assumption.
+1. **Read the MAPL Coordinates:** Use `MAPL_LocStreamGet` to obtain `NT_LOCAL`, `TILELONS`, and `TILELATS` from the land-child LocStream. Keep the coordinates in radians.
+
+    *Note:* Under GNU Fortran, the getter allocates coordinate copies; release those after copying. Otherwise the coordinate pointers are borrowed aliases and must not be deallocated.
+
+2. **Create the ESMF LocStream:** Call `ESMF_LocStreamCreate(localCount=NT_LOCAL, coordSys=ESMF_COORDSYS_SPH_RAD, ...)` collectively in the component's current ESMF VM. The constructor uses one decomposition element per PET and defaults to local indices starting at 1.
+
+    *Note:* The constructor gathers counts and assigns consecutive global index blocks in PET order; it does not sort or redistribute coordinates. These indices are not automatically MAPL's `LOCAL_ID` values. MAPL tile IDs and other metadata are not copied by this construction.
+
+3. **Copy the Coordinates:** Allocate `ESMF:Lon` and `ESMF:Lat` keys with `ESMF_LocStreamAddKey(..., keyTypeKind=ESMF_TYPEKIND_R8, ...)`. Retrieve their storage with `ESMF_LocStreamGetKey` and fill it in MAPL tile order, converting precision but not angular units.
+
+    *Note:* Copy rather than reference the coordinates because regridding requires R8 keys, while MAPL exposes default-real coordinates that may be strided views or, under GNU Fortran, temporary allocated copies. ESMF-owned R8 storage handles the precision conversion and keeps the cached geometry independent of those arrays' layout and lifetime. This is a one-time geometry copy, not a per-transfer copy of field values. Set `keyUnits="Radians"`; the LocStream's coordinate-system flag controls interpretation.
+
+4. **Retain the Geometry:** Cache the ESMF LocStream for transfers. Destroy it after its transfer Fields and routes are released; leave the original MAPL LocStream intact.
+
+    *Note:* Field values are separate from coordinate keys. At transfer time, `ESMF_FieldCreate(locstream=..., farrayPtr=..., datacopyflag=ESMF_DATACOPY_REFERENCE, ...)` can reference the existing Surface value array. Destroying that Field does not deallocate the borrowed array, which must remain valid while the Field uses it.
+
+Existing MAPL precedent: [LocStreamFactoryMod](../../../../../../Shared/@MAPL/base/MAPL_LocStreamFactoryMod.F90) creates ESMF LocStreams from coordinate arrays. Its `create_locstream_on_proc` method retains local points, whereas `create_locstream` places points on PET 0. Both expect degrees and convert to radians. Follow the construction pattern directly with MAPL's radians to avoid a degrees round trip.
+
+Source inspection used the checkout at `/ford1/share/gmao_SIteam/Baselibs/ESMA-Baselibs-8.34.0/src/esmf`, identified by the installation's `esmf.mk`. Relevant routines are `ESMF_LocStreamCreateFromLocal`, `ESMF_LocStreamAddKeyAlloc`, `ESMF_PointListCreateFrmLocStream`, and the `ESMF_FieldCreateLSDataPtr` constructor family. The checkout revision was not independently verified.
+
+Standalone example: [locstream_roundtrip.F90](locstream_roundtrip.F90) creates a MAPL LocStream, copies its coordinates into ESMF-owned R8 keys, and reconstructs a MAPL LocStream using the retained backing Grid and tile IDs. Compiled with `mpiifort -fpp -O0 -g -check all -traceback` against the existing MAPL build and ESMF under `$BASEDIR/Linux` from `ifort-stack`. Runs on one rank (2 points) and two ranks (2 and 3 points) passed exact coordinate, count, local-order, and retained-ID checks. The ESMF LocStream is destroyed before checking the reconstructed coordinates. This tests synthetic geometry, not regridding, field values, empty ranks, or a full MAPL metadata round trip. The inspected MAPL module has no public LocStream destructor; the example destroys the ESMF objects but leaves private MAPL allocations to process exit.
+
+- [ ] Verify construction and transfer with zero-local-tile ranks, including valid empty coordinate and value buffers. All PETs must participate; end-to-end empty-rank behavior remains untested.
+- [ ] Verify coordinate order, Field bounds, borrowed-data lifetime, and cleanup with the actual Surface arrays. The standalone geometry example passed, but the new conversion helper remains unwired and untested; field transfers remain unimplemented.
+
 ### Open Tasks
 
 - [ ] Revisit the cost of allocating a local LIS-grid buffer for each forcing and requested export once redistribution can be measured.
