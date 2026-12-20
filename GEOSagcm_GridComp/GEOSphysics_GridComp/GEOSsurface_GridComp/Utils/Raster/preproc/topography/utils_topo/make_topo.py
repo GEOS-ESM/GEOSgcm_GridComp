@@ -85,7 +85,7 @@ def get_script_topo(answers) :
 #SBATCH --job-name=topo_{res_tag}.j
 """
 
-  constraint = '#SBATCH --constraint="[mil]"'
+  constraint = '#SBATCH --constraint="mil"'
 
   if len(answers['resolutions']) == 1:
       res_tag = answers['resolutions'][0].lower()

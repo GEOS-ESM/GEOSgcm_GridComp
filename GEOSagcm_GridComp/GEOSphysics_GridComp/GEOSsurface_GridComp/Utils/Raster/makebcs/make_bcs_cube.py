@@ -162,10 +162,17 @@ def make_bcs_cube(config):
   TOPO_VERSION       = topo_version_for_bcs(config['lbcsv'])
   MOM6_BATHY_VERSION = mom6_bathy_version_for_bcs(config['lbcsv'])
 
+  # TOPO_ROOT is independent of 'inputdir': no Fortran executable in this
+  # pipeline (mkCatchParam.x, mkLandRaster.x, mk_runofftbl.x, ...) ever reads
+  # anything under atmosphere/TOPO -- the only consumer is the single `ln -s`
+  # below, so a freshly generated/unarchived TOPO can be used here while
+  # 'inputdir' keeps pointing at the real shared inputs for everything else.
+  TOPO_ROOT = config.get('topo_root') or os.path.join(config['inputdir'], "atmosphere", "TOPO")
+
   # ---------- INPUT CHECKS (abort before sbatch) ----------
   # 1) TOPO must exist for this grid
   topo_dir = f"CF{NC}x6C{SGNAME}"              # CF0090x6C or CF0540x6C-SG001
-  topo_src = os.path.join(config['inputdir'], "atmosphere", "TOPO", TOPO_VERSION, topo_dir)
+  topo_src = os.path.join(TOPO_ROOT, TOPO_VERSION, topo_dir)
   if not os.path.isdir(topo_src):
       print(f"ABORT: Missing TOPO: {topo_src} "
             f"(LBCSV={config['lbcsv']} TOPO_VERSION={TOPO_VERSION})")
@@ -227,6 +234,7 @@ def make_bcs_cube(config):
            SGNAME  = SGNAME, \
            SGPARAM = SGPARAM, \
            TOPO_VERSION = TOPO_VERSION, \
+           TOPO_ROOT = TOPO_ROOT, \
            mom6_bathy_version = MOM6_BATHY_VERSION, \
            IS_STRETCHED = IS_STRETCHED, \
            NCPUS = config['NCPUS'])           
