@@ -24,7 +24,8 @@ module LIS_GridComp
    use ESMF
    use MAPL
    use MAPL_LocStreamMod, only: MAPL_LocStream
-   use LIS_Transfer, only: SurfaceTileField, LISGridField, redistribute_surface_to_lis, redistribute_lis_to_surface
+   use LIS_Transfer, only: GeosTileField, LisGridField
+   use LIS_Transfer, only: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
 
    use LIS_coreMod, only: LIS_rc, LIS_config_init, LIS_core_init, LIS_finalize
    use LIS_domainMod, only: LIS_domain_init
@@ -443,10 +444,10 @@ contains
       RETURN_(ESMF_SUCCESS)
    end subroutine Run
 
-   subroutine set_lis_forcing(geos_varname, geos_tilevar, geos_locstream, comm, lis_varname, rc)
+   subroutine set_lis_forcing(geos_varname, geos_tile_values, locstream, comm, lis_varname, rc)
       character(len=*), intent(in) :: geos_varname
-      real(kind=real32), pointer, intent(in) :: geos_tilevar(:)
-      type(MAPL_LocStream), intent(in) :: geos_locstream
+      real(kind=real32), pointer, intent(in) :: geos_tile_values(:)
+      type(MAPL_LocStream), intent(in) :: locstream
       integer, intent(in) :: comm
       character(len=*), intent(in) :: lis_varname
       integer, optional, intent(out) :: rc
@@ -454,55 +455,55 @@ contains
       ! That is really odd, that we are updating something in the module scope
 
       integer :: status
-      type(ESMF_Field) :: field
-      type(SurfaceTileField) :: surface_field
-      type(LISGridField) :: lis_field
-      real, pointer :: lis_tilevar(:)
-      real(kind=real32), allocatable, target :: scratch(:, :)
+      type(ESMF_Field) :: lis_tile_field
+      type(GeosTileField) :: geos_tile_field
+      type(LisGridField) :: lis_grid_field
+      real, pointer :: lis_tile_values(:)
+      real(kind=real32), allocatable, target :: lis_grid_values(:, :)
 
-      ! Redistribute a GEOS Surface tile field into scratch on the local LIS grid
-      surface_field%locstream = geos_locstream
-      surface_field%name = geos_varname
-      surface_field%values => geos_tilevar
-      lis_field%name = trim(lis_varname)
-      allocate(scratch(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
-      lis_field%values => scratch
-      call redistribute_surface_to_lis(surface_field, lis_field, comm, _RC)
+      ! Redistribute a GEOS tile field into values on the local LIS grid
+      geos_tile_field%locstream = locstream
+      geos_tile_field%name = geos_varname
+      geos_tile_field%values => geos_tile_values
+      lis_grid_field%name = trim(lis_varname)
+      allocate(lis_grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
+      lis_grid_field%values => lis_grid_values
+      call transfer_geos_tile_to_lis_grid(geos_tile_field, lis_grid_field, comm, _RC)
 
-      ! Map scratch into the corresponding LIS forcing tile array.
-      call ESMF_StateGet(LIS_FORC_State(NEST), trim(lis_varname), field, _RC)
-      call ESMF_FieldGet(field, localDE=0, farrayPtr=lis_tilevar, _RC)
-      call LIS_grid2tile(NEST, real(scratch), lis_tilevar)
+      ! Map LIS grid values into the corresponding LIS forcing tile array.
+      call ESMF_StateGet(LIS_FORC_State(NEST), trim(lis_varname), lis_tile_field, _RC)
+      call ESMF_FieldGet(lis_tile_field, localDE=0, farrayPtr=lis_tile_values, _RC)
+      call LIS_grid2tile(NEST, real(lis_grid_values), lis_tile_values)
 
       _RETURN(_SUCCESS)
    end subroutine set_lis_forcing
 
    ! Grid and redistribute one LIS tile-space array into a GEOS export
-   subroutine set_geos_export(lis_tilevar, comm, geos_varname, geos_locstream, geos_tilevar, rc)
-      real, intent(in) :: lis_tilevar(:)
+   subroutine set_geos_export(lis_tile_values, comm, geos_varname, locstream, geos_tile_values, rc)
+      real, intent(in) :: lis_tile_values(:)
       integer, intent(in) :: comm
       character(len=*), intent(in) :: geos_varname
-      type(MAPL_LocStream), intent(in) :: geos_locstream
-      real(kind=real32), target, intent(inout) :: geos_tilevar(:)
+      type(MAPL_LocStream), intent(in) :: locstream
+      real(kind=real32), target, intent(inout) :: geos_tile_values(:)
       integer, optional, intent(out) :: rc
 
       integer :: status
-      type(SurfaceTileField) :: surface_field
-      type(LISGridField) :: lis_field
-      real(kind=real32), allocatable, target :: scratch(:, :)
+      type(GeosTileField) :: geos_tile_field
+      type(LisGridField) :: lis_grid_field
+      real(kind=real32), allocatable, target :: lis_grid_values(:, :)
 
-      allocate(scratch(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
+      allocate(lis_grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
 
       ! Map LIS tiles to the local LIS grid
-      call LIS_tile2grid(NEST, scratch, lis_tilevar) ! output to scratch
+      call LIS_tile2grid(NEST, lis_grid_values, lis_tile_values) ! output to lis_grid_values
 
       ! Redistribute the LIS grid values to GEOS tiles
-      surface_field%locstream = geos_locstream
-      surface_field%name = geos_varname
-      surface_field%values => geos_tilevar
-      lis_field%name = geos_varname
-      lis_field%values => scratch
-      call redistribute_lis_to_surface(lis_field, surface_field, comm, _RC)
+      geos_tile_field%locstream = locstream
+      geos_tile_field%name = geos_varname
+      geos_tile_field%values => geos_tile_values
+      lis_grid_field%name = geos_varname
+      lis_grid_field%values => lis_grid_values
+      call transfer_lis_grid_to_geos_tile(lis_grid_field, geos_tile_field, comm, _RC)
 
       _RETURN(_SUCCESS)
    end subroutine set_geos_export
