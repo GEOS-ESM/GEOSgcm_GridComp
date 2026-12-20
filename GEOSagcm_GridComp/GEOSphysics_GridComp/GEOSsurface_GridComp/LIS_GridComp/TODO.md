@@ -6,7 +6,7 @@ Updated 2026-12-19. Coupling issues are tracked in [NASA-LIS/LISF#1882](https://
 
 ### Current Status
 
-[LIS_Transfer.F90](LIS_Transfer.F90) contains `GeosTileField` and `LisGridField` argument bundles and two transfer stubs. GEOS tile values are borrowed 1D pointers with a LocStream and field name; LIS grid values are borrowed 2D pointers with a field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
+[GeosLisTransfer.F90](GeosLisTransfer.F90) contains `GeosTileField` and `LisGridField` argument bundles and two transfer stubs. GEOS tile values are borrowed 1D pointers with a LocStream and field name; LIS grid values are borrowed 2D pointers with a field name. Neither bundle copies field arrays. Both routines return failure without modifying destination values:
 
 ```fortran
 transfer_geos_tile_to_lis_grid(geos_tile_field, lis_grid_field, communicator, rc)
@@ -15,7 +15,7 @@ transfer_lis_grid_to_geos_tile(lis_grid_field, geos_tile_field, communicator, rc
 
 The field types and transfer routines are public; the module remains default-private. The active [LIS_GridComp.F90](LIS_GridComp.F90) calls them: `set_lis_forcing` calls the GEOS-tile-to-LIS-grid transfer before `LIS_grid2tile`; `set_geos_export` calls `LIS_tile2grid` before the LIS-grid-to-GEOS-tile transfer. Both use the component LocStream and the current VM communicator, allocate a local LIS-grid buffer per call, and propagate transfer failures. These are wired call paths, not working field transfers: both transfer routines still return failure without modifying destination values. [LIS_StateSpecs.rc](LIS_StateSpecs.rc) declares all fields as tile fields (`DIMS` `t`). [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) remains an uncompiled draft and does not use the transfer module. The original skeleton was previously reported built by the user; build and runtime validation of the current interfaces and wiring remain unverified.
 
-`LIS_Transfer.F90` implements two public geometry helpers: `convert_mapl_locstream_to_esmf` copies MAPL coordinates into an ESMF LocStream, and `create_lis_grid` constructs an ESMF Grid of owned LIS cells with coordinates copied from the halo-inclusive LIS arrays. Neither helper has a caller yet. Geometry retention and destruction, route creation, and field transfers remain pending.
+`GeosLisTransfer.F90` implements two public geometry helpers: `convert_mapl_locstream_to_esmf` copies MAPL coordinates into an ESMF LocStream, and `create_lis_grid` constructs an ESMF Grid of owned LIS cells with coordinates copied from the halo-inclusive LIS arrays. `LIS_GridComp.Initialize` calls both after `MAPL_GenericInitialize` and `LIS_domain_init`, retaining their handles in component-owned `COUPLING_GEOMETRY` internal state. `Finalize` destroys the ESMF LocStream, Grid, and separately created DistGrid before LIS teardown, then releases the private state. The borrowed MAPL LocStream is not destroyed. Build and runtime validation remain pending, as do route creation and field transfers.
 
 ### Naming Convention
 
@@ -27,12 +27,12 @@ Surface-LIS interface names identify the model, representation, and role: `GeosT
 - Use the land-child LocStream, preserving tile IDs, order, and ownership. Read existing LIS coordinates and owned/halo decomposition metadata for the relevant nest rather than duplicating geometry arrays. Relevant sources: [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `Initialize`; [./@LISF/lis/core/LIS_domainMod.F90](./@LISF/lis/core/LIS_domainMod.F90), `LIS_quilt_domain`.
 - The initial coupling assumes common communicator membership and rank ordering, not a common spatial decomposition. Distinguish owned cells from halo copies to avoid double-counting exports.
 - Borrowed value targets and metadata must remain valid while used. Do not modify source pointer targets; derived-type `intent(in)` does not enforce that. Allocate workspace only when needed. `MAPL_LocStreamGet` allocates coordinate copies under GNU Fortran, which consumers must release; other coordinate pointers and ID/area pointers are aliases. See [../../../../../../Shared/@MAPL/base/MAPL_LocStreamMod.F90](../../../../../../Shared/@MAPL/base/MAPL_LocStreamMod.F90).
-- The LocStream conversion requires MAPL input coordinates in radians; verify production coordinate units before wiring it in. `create_lis_grid` treats LIS coordinates as degrees. Neither helper converts angular units. Assume Surface areas are steradians and convert with `MAPL_RADIUS**2` only if square metres are needed. Revisit this assumption for square-metre inputs such as MAPL's EASE path. Runtime area provenance remains unverified, and MAPL may return no tile areas.
+- The LocStream conversion requires MAPL input coordinates in radians. `MAPL_LocStreamCreateFromFile` converts file coordinates from degrees to radians, and `MAPL_LocStreamCreateFromStream` preserves them when creating child streams; alternate coordinate providers must satisfy the same contract. `create_lis_grid` treats LIS coordinates as degrees. Neither helper converts angular units. Assume Surface areas are steradians and convert with `MAPL_RADIUS**2` only if square metres are needed. Revisit this assumption for square-metre inputs such as MAPL's EASE path. Runtime coordinate and area provenance remain unverified, and MAPL may return no tile areas.
 - Distinguish physical land (`LIS_LMLC(nest)%landmask == 1.0`) from computational activity (`LIS_domain(nest)%gindex > 0`). Field eligibility and conservation requirements determine mask handling.
 
 ### Provisional ESMF Transfer Design
 
-This is a sketch to refine, not an implementation. Keep the existing `transfer_geos_tile_to_lis_grid` and `transfer_lis_grid_to_geos_tile` interfaces and use ESMF inside `LIS_Transfer`. The [ESMF reference](https://earthsystemmodeling.org/docs/release/latest/ESMF_refdoc/node5.html#sec:regrid) and inspected Baselibs ESMF source support nearest-neighbor LocStream-to-Grid transfers. The transfer method still needs to be chosen; source inspection is not runtime validation.
+This is a sketch to refine, not an implementation. Keep the existing `transfer_geos_tile_to_lis_grid` and `transfer_lis_grid_to_geos_tile` interfaces and use ESMF inside `GeosLisTransfer`. The [ESMF reference](https://earthsystemmodeling.org/docs/release/latest/ESMF_refdoc/node5.html#sec:regrid) and inspected Baselibs ESMF source support nearest-neighbor LocStream-to-Grid transfers. The transfer method still needs to be chosen; source inspection is not runtime validation.
 
 Assume each Surface land tile matches exactly one participating LIS cell, and each participating cell matches exactly one tile. Halo copies do not count as separate cells. This assumption is unverified. We want to copy values, not average them or apply area weights.
 
@@ -42,15 +42,15 @@ The ESMF objects have different jobs: `ESMF_LocStream` and `ESMF_Grid` describe 
 
 Prepare the geometry after LIS domain initialization, once Surface geometry is available. Route handles are created later, on the first transfer.
 
-1. **Create the Surface LocStream:** `esmf_locstream = convert_mapl_locstream_to_esmf(mapl_locstream, rc)` is implemented in [LIS_Transfer.F90](LIS_Transfer.F90), but not wired into initialization or transfers, built, or runtime-tested. It requires coordinates already in radians and creates an `ESMF_LocStream` with `ESMF_COORDSYS_SPH_RAD`, preserving local tile order and rank ownership. Production coordinate units still need verification; see [MAPL_LocStream to ESMF_LocStream Conversion](#mapl_locstream-to-esmf_locstream-conversion).
+1. **Create the Surface LocStream:** `Initialize` calls `convert_mapl_locstream_to_esmf(locstream, rc)` from [GeosLisTransfer.F90](GeosLisTransfer.F90) and retains the result as `geos_locstream` in its private geometry state. It requires coordinates already in radians and creates an `ESMF_LocStream` with `ESMF_COORDSYS_SPH_RAD`, preserving local tile order and rank ownership. Transfer use, build validation, and runtime validation remain pending; see [MAPL_LocStream to ESMF_LocStream Conversion](#mapl_locstream-to-esmf_locstream-conversion).
 
-2. **Create the LIS Grid:** `create_lis_grid(lis_grid, rc)` is implemented in [LIS_Transfer.F90](LIS_Transfer.F90), but remains unwired; build and runtime validation are unverified. It creates an `ESMF_DistGrid` from LIS's owned-cell rectangles, creates a cell-center `ESMF_Grid` with R8 coordinates in degrees, checks local dimensions against the reduced LIS dimensions, and copies owned-cell coordinates using offsets into LIS's halo-inclusive arrays. Call collectively on the LIS PETs after domain initialization. The caller owns the Grid and must retrieve its DistGrid before destroying the Grid, then destroy the DistGrid.
+2. **Create the LIS Grid:** `Initialize` calls `create_lis_grid(rc)` from [GeosLisTransfer.F90](GeosLisTransfer.F90) after LIS domain initialization and retains the result as `lis_grid` in its private geometry state; build and runtime validation are unverified. It creates an `ESMF_DistGrid` from LIS's owned-cell rectangles, creates a cell-center `ESMF_Grid` with R8 coordinates in degrees, checks local dimensions against the reduced LIS dimensions, and copies owned-cell coordinates using offsets into LIS's halo-inclusive arrays. `Finalize` retrieves its DistGrid before destroying the Grid, then destroys the DistGrid.
 
     *Note:* Mask cells outside the coupling only if needed. A required cell without a matching Surface tile is an error, not a reason to mask it.
 
     *Note:* Represent each cell once, on its owning rank. Check whether LIS needs copies on neighboring ranks and how they are updated.
 
-3. **Keep the Geometry for Reuse:** Retain the LocStream and Grid for field transfers; release the objects we created during finalization.
+3. **Keep the Geometry for Reuse:** The LocStream and Grid are retained in component-owned `COUPLING_GEOMETRY` internal state and released during finalization. The transfer routines do not yet use this state.
 
     *Note:* If coordinates, tile order, decomposition, or communicator changes, rebuild the affected geometry and invalidate its routes.
 
@@ -131,7 +131,7 @@ Standalone example: [locstream_roundtrip.F90](locstream_roundtrip.F90) creates a
 - [x] Change [LIS_StateSpecs.rc](LIS_StateSpecs.rc) from xy fields to Surface-facing tile fields. Child selection, field contracts, and phase scheduling remain unresolved below.
 - [ ] Decide whether to wire the transfer module into [LIS_GridComp_thin.F90](LIS_GridComp_thin.F90) or retire the draft.
 - [x] Implement `convert_mapl_locstream_to_esmf` and `create_lis_grid` geometry helpers; this records source implementation, not build or runtime validation.
-- [ ] Wire both geometry helpers after LIS domain initialization and once the Surface LocStream is available; retain geometry for transfers and destroy owned ESMF objects during finalization.
+- [x] Wire both geometry helpers after LIS domain initialization and once the Surface LocStream is available; retain geometry for transfers and destroy owned ESMF objects during finalization. Build and runtime validation remain pending.
 - [ ] Validate the owned LIS grid against a real domain, including coordinate units, cell centers, decomposition, and halo offsets.
 - [ ] Choose and implement the mapping method. Resolve conservation, categorical fields, uncovered cells, halo coverage, and tile-level variability before choosing interpolation. Recheck backend capabilities, including ESMF LocStream support, against the selected library; no backend is selected.
 - [ ] Define field mappings and units. Previously noted Surface names include `PS`, `TA`, and `QA`, while LIS uses `PSURF`, `TAIR`, and `QAIR`; recheck contracts in [../GEOS_SurfaceGridComp.F90](../GEOS_SurfaceGridComp.F90), `Run1`/`Run2`, and the LIS wrappers. Names alone do not establish equivalence.

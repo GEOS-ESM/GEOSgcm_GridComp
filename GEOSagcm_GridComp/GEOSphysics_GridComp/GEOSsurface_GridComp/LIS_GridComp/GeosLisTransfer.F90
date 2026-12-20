@@ -1,6 +1,6 @@
 #include "MAPL_ErrLog.h"
 
-module LIS_Transfer
+module GeosLisTransfer
 
    use iso_fortran_env, only: real32
    use ESMF
@@ -84,9 +84,9 @@ contains
    ! Construct a 2D grid of owned LIS cells, excluding halos
    ! Call collectively on the LIS PETs after LIS domain initialization
    ! Caller must retrieve the DistGrid before destroying the Grid, then destroy the DistGrid
-   subroutine create_lis_grid(lis_grid, rc)
-      type(ESMF_Grid), intent(out) :: lis_grid
+   function create_lis_grid(rc) result(lis_grid)
       integer, intent(out) :: rc
+      type(ESMF_Grid) :: lis_grid ! result
 
       type(ESMF_DistGrid) :: lis_grid_distgrid
       integer :: lis_grid_blocks(2, 2, LIS_npes) ! (column/row, lower/upper bound, PET + 1)
@@ -155,7 +155,7 @@ contains
       end do
 
       _RETURN(_SUCCESS)
-   end subroutine create_lis_grid
+   end function create_lis_grid
 
    ! Placeholder: GEOS-tile-to-LIS-grid transfer is not implemented yet
    subroutine transfer_geos_tile_to_lis_grid(geos_tile_field, lis_grid_field, communicator, rc)
@@ -177,4 +177,4 @@ contains
       _RETURN(_FAILURE)
    end subroutine transfer_lis_grid_to_geos_tile
 
-end module LIS_Transfer
+end module GeosLisTransfer

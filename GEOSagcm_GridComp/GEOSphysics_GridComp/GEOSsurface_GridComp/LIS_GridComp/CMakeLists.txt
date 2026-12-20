@@ -7,7 +7,7 @@ esma_set_this ()
 # The MAPL state specs come from LIS_StateSpecs.rc (via mapl_acg below).
 # LIS_GridComp_thin.F90 is an uncompiled draft of the target design
 # (ARCHITECTURE.md, section 8).
-set (SRCS LIS_GridComp.F90 LIS_Transfer.F90)
+set (SRCS LIS_GridComp.F90 GeosLisTransfer.F90)
 
 # LISF_cmake/ builds the `LIS` library target natively under CMake from
 # @LISF's own source tree (see LISF_cmake/CMakeLists.txt for details).

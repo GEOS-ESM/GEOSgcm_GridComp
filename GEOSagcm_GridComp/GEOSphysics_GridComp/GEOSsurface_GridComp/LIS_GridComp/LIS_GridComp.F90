@@ -12,7 +12,7 @@ module LIS_GridComp
    ! LISF's core Fortran API directly -- the same routines LISF's own offline
    ! driver (@LISF/lis/offline/lisdrv.F90) and its "retrospective" runmode
    ! (@LISF/lis/runmodes/retrospective/retrospective_runMod.F90) use -- and
-   ! calls LIS_Transfer to redistribute Surface tile Import/Export fields
+   ! calls GeosLisTransfer to redistribute Surface tile Import/Export fields
    ! to/from LIS's grid, with LIS_grid2tile/LIS_tile2grid handling LIS tiles.
    ! The redistribution routines are currently failure stubs; no ESMF/NUOPC
    ! coupling layer is involved.
@@ -24,8 +24,9 @@ module LIS_GridComp
    use ESMF
    use MAPL
    use MAPL_LocStreamMod, only: MAPL_LocStream
-   use LIS_Transfer, only: GeosTileField, LisGridField
-   use LIS_Transfer, only: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
+   use GeosLisTransfer, only: GeosTileField, LisGridField
+   use GeosLisTransfer, only: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
+   use GeosLisTransfer, only: convert_mapl_locstream_to_esmf, create_lis_grid
 
    use LIS_coreMod, only: LIS_rc, LIS_config_init, LIS_core_init, LIS_finalize
    use LIS_domainMod, only: LIS_domain_init
@@ -55,6 +56,15 @@ module LIS_GridComp
 
    ! LISF nest index this Plug drives. GEOS coupling only needs one nest.
    integer, parameter :: NEST = 1
+
+   type :: CouplingGeometry
+      type(ESMF_LocStream) :: geos_esmf_locstream
+      type(ESMF_Grid) :: lis_grid
+   end type CouplingGeometry
+
+   type :: CouplingGeometryWrapper
+      type(CouplingGeometry), pointer :: ptr => null()
+   end type CouplingGeometryWrapper
 
 contains
 
@@ -121,6 +131,8 @@ contains
       type(MAPL_MetaComp), pointer :: MAPL
       type(ESMF_VM) :: vm
       type(ESMF_Time) :: current_time
+      type(MAPL_LocStream) :: locstream
+      type(CouplingGeometryWrapper) :: wrap
       integer :: year, month, day, hour, minute, second
       character(len=ESMF_MAXSTR) :: lis_config_file
 
@@ -159,6 +171,13 @@ contains
       call LIS_surfaceModel_init()
       call LIS_surfaceModel_setup()
       call LIS_metforcing_init()
+
+      ! Save GEOS and LIS coupling geometry after both domains are initialized
+      allocate(wrap%ptr, _STAT)
+      call ESMF_UserCompSetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
+      call MAPL_Get(MAPL, locstream=locstream, _RC)
+      wrap%ptr%geos_esmf_locstream = convert_mapl_locstream_to_esmf(locstream, _RC)
+      wrap%ptr%lis_grid = create_lis_grid(_RC)
 
       ! Exports are filled by NoahMP 5.0's GEOS export routine (see Run)
       _ASSERT(trim(LIS_rc%lsm) == trim(LIS_noahmp50Id), 'LIS_GridComp needs LSM Noah-MP.5.0')
@@ -281,7 +300,7 @@ contains
       ! than through LIS_surfaceModel_setexport, whose dispatch needs
       ! "Running mode: GEOS coupling", a run mode NoahMP 5.0's f2t is not
       ! registered for. Each requested export is gridded from its LIS tile array
-      ! and passed to LIS_Transfer for redistribution to Surface tiles.
+      ! and passed to GeosLisTransfer for redistribution to Surface tiles.
       call MAPL_TimerOn(MAPL, "LIS_SET_EXPORT")
       call NoahMP50_setgeosexport(NEST)
       call MAPL_TimerOff(MAPL, "LIS_SET_EXPORT")
@@ -524,6 +543,8 @@ contains
       integer :: status
       character(len=ESMF_MAXSTR) :: comp_name
       type(MAPL_MetaComp), pointer :: MAPL
+      type(CouplingGeometryWrapper) :: wrap
+      type(ESMF_DistGrid) :: lis_grid_distgrid
 
       IAm = "Finalize"
       call ESMF_GridCompGet(gc, name=comp_name, _RC)
@@ -532,6 +553,21 @@ contains
       call MAPL_GetObjectFromGC(gc, MAPL, _RC)
 
       call MAPL_TimerOn(MAPL, "FINALIZE")
+
+      ! Destroy coupling geometry
+      ! NOTE: the separately created DistGrid must be destroyed explicitly
+      call ESMF_UserCompGetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
+      call ESMF_LocStreamDestroy(wrap%ptr%geos_esmf_locstream, _RC)
+      call ESMF_GridGet(wrap%ptr%lis_grid, distgrid=lis_grid_distgrid, _RC)
+      call ESMF_GridDestroy(wrap%ptr%lis_grid, _RC)
+      call ESMF_DistGridDestroy(lis_grid_distgrid, _RC)
+
+      ! Release the private state and store a null wrapper in the component
+      deallocate(wrap%ptr, _STAT)
+      nullify(wrap%ptr)
+      call ESMF_UserCompSetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
+
+      ! Release LIS export buffers and finalize LIS
       call LISGEOS_dealloc_states()
       call LIS_finalize()
       call MAPL_TimerOff(MAPL, "FINALIZE")
