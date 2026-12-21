@@ -14,6 +14,7 @@ module GEOS_UW_InterfaceMod
 
   use ESMF
   use MAPL
+  use GEOS_ConfigMod, only: jason_on, sh_sigma
   use UWSHCU   ! using module that contains uwshcu code
   use GEOSmoist_Process_Library
   use moist_dsl_workarounds
@@ -22,7 +23,7 @@ module GEOS_UW_InterfaceMod
 
   integer USE_TRACER_TRANSP_UW      ! transport tracers in UW
   real    :: SCLM_SHALLOW
-  logical :: JASON_UW, JASON_MFD_SC
+  logical :: JASON_UW
   logical :: REPORT_UW_NEGATIVES
   logical :: USE_EIS, USE_SIG
   logical :: USE_PYMOIST_UW = .false.
@@ -105,13 +106,7 @@ subroutine UW_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     call MAPL_Get ( MAPL, LM=LM, RC=STATUS )
     VERIFY_(STATUS)
 
-                JASON_UW = .FALSE.
-    if (LM==72) JASON_UW = .TRUE.
-    call MAPL_GetResource(MAPL, JASON_UW, 'JASON_UW:', default=JASON_UW, RC=STATUS) ; VERIFY_(STATUS)
-
-                JASON_MFD_SC = .FALSE.
-    if (LM==72) JASON_MFD_SC = .TRUE.
-    call MAPL_GetResource(MAPL, JASON_MFD_SC, 'JASON_MFD_SC:', default=JASON_MFD_SC, RC=STATUS) ; VERIFY_(STATUS)
+    JASON_UW = jason_on(MAPL, 'UW', LM)
 
     call MAPL_GetResource(MAPL, REPORT_UW_NEGATIVES, 'REPORT_UW_NEGATIVES:', default=.FALSE., RC=STATUS) ; VERIFY_(STATUS)
 
@@ -139,24 +134,24 @@ subroutine UW_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
       call MAPL_GetResource(MAPL, USE_EIS,                     'UW_USE_EIS:'      ,DEFAULT=.FALSE.,RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, USE_SIG,                     'UW_USE_SIG:'      ,DEFAULT=.FALSE.,RC=STATUS) ; VERIFY_(STATUS)
     else
-      call MAPL_GetResource(MAPL, SHLWPARAMS%WINDSRCAVG,       'WINDSRCAVG:'      ,DEFAULT=0,      RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%MIXSCALE,         'MIXSCALE:'        ,DEFAULT=0.0,    RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%CRIQC,            'CRIQC:'           ,DEFAULT=1.0e-3, RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%THLSRC_FAC,       'THLSRC_FAC:'      ,DEFAULT= 0.0,   RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%WINDSRCAVG,       'WINDSRCAVG:'      ,DEFAULT=1,      RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%MIXSCALE,         'MIXSCALE:'        ,DEFAULT=3000.0, RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%CRIQC,            'CRIQC:'           ,DEFAULT=3.0e-3, RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%THLSRC_FAC,       'THLSRC_FAC:'      ,DEFAULT= 1.0,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%QTSRC_FAC,        'QTSRC_FAC:'       ,DEFAULT= 0.0,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%QTSRCHGT,         'QTSRCHGT:'        ,DEFAULT= 0.0,   RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%RKFRE,            'RKFRE:'           ,DEFAULT= 1.0,   RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%RKFRE,            'RKFRE:'           ,DEFAULT= 0.5,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%RKFRE_HR,         'RKFRE_HR:'        ,DEFAULT= 0.75,  RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%RKM,              'RKM:'             ,DEFAULT= 12.0,  RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%RKM,              'RKM:'             ,DEFAULT=  8.0,  RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%RKM_HR,           'RKM_HR:'          ,DEFAULT= 12.0,  RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%RMAXFRAC,         'RMAXFRAC:'        ,DEFAULT= 0.1,   RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%RMAXFRAC,         'RMAXFRAC:'        ,DEFAULT= 0.25,  RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%RMAXFRAC_HR,      'RMAXFRAC_HR:'     ,DEFAULT= 0.1,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%FRC_RASN,         'FRC_RASN:'        ,DEFAULT= 0.0,   RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, SHLWPARAMS%RPEN,             'RPEN:'            ,DEFAULT= 3.0,   RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SHLWPARAMS%RPEN,             'RPEN:'            ,DEFAULT= 1.5,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SCLM_SHALLOW,                'SCLM_SHALLOW:'    ,DEFAULT= 1.0,   RC=STATUS) ; VERIFY_(STATUS)
       call MAPL_GetResource(MAPL, SHLWPARAMS%NITER_XC,         'NITER_XC:'        ,DEFAULT=2,      RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, USE_EIS,                     'UW_USE_EIS:'      ,DEFAULT=.FALSE.,RC=STATUS) ; VERIFY_(STATUS)
-      call MAPL_GetResource(MAPL, USE_SIG,                     'UW_USE_SIG:'      ,DEFAULT=.FALSE.,RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, USE_EIS,                     'UW_USE_EIS:'      ,DEFAULT=.TRUE., RC=STATUS) ; VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, USE_SIG,                     'UW_USE_SIG:'      ,DEFAULT=.TRUE., RC=STATUS) ; VERIFY_(STATUS)
     endif
     call MAPL_GetResource(MAPL, SHLWPARAMS%ITER_CIN,         'ITER_CIN:'        ,DEFAULT=2,      RC=STATUS) ; VERIFY_(STATUS)
     call MAPL_GetResource(MAPL, SHLWPARAMS%USE_CINCIN,       'USE_CINCIN:'      ,DEFAULT=1,      RC=STATUS) ; VERIFY_(STATUS)
@@ -484,7 +479,7 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
          ! Optional sigma dependence
          if (USE_SIG) then 
             DX  = SQRT(PTR2D(i,j))
-            SIG = SIGMA(DX)
+            SIG = sh_sigma(DX)
          else
             SIG = 1.0 
          endif
@@ -523,8 +518,8 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     ! 3. Combine condensates for input (not updated within UW) 
     !--------------------------------------------------------------
     !$OMP PARALLEL DO DEFAULT(NONE) &
-    !$OMP SHARED(IM, JM, LM, QLTOT, DQLDT_SC, QLLS, QLCN, &
-    !$OMP                    QITOT, DQIDT_SC, QILS, QICN) &
+    !$OMP SHARED(IM, JM, LM, QLTOT, QLLS, QLCN, &
+    !$OMP                    QITOT, QILS, QICN) &
     !$OMP PRIVATE(i, j, k)
     do k = 1, LM
        do j = 1, JM
@@ -532,9 +527,6 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
           do i = 1, IM
              QLTOT(i,j,k) = QLLS(i,j,k) + QLCN(i,j,k)
              QITOT(i,j,k) = QILS(i,j,k) + QICN(i,j,k)
-             ! Initialize tendencies
-             DQLDT_SC(i,j,k) = QLTOT(i,j,k)
-             DQIDT_SC(i,j,k) = QITOT(i,j,k)
           end do
        end do
     end do
@@ -575,15 +567,16 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
       ! 2. Fused 3D Loop for Detrainment and Conversions
       !--------------------------------------------------------------
       !$OMP PARALLEL DO DEFAULT(NONE) &
-      !$OMP SHARED(IM, JM, LM, JASON_MFD_SC, DETR_SC, UMF_SC, DP, MFD_SC, &
-      !$OMP        DCM_SC, DQADT_SC, SCLM_SHALLOW, MASS, QLENT_SC, QLDET_SC, QIENT_SC, QIDET_SC) &
+      !$OMP SHARED(IM, JM, LM, JASON_UW, DETR_SC, UMF_SC, DP, MFD_SC, &
+      !$OMP        DCM_SC, DQADT_SC, SCLM_SHALLOW, MASS, QLENT_SC, QLDET_SC, QIENT_SC, QIDET_SC, &
+      !$OMP        QLSUB_SC, QISUB_SC, DQLDT_SC, DQIDT_SC) &
       !$OMP PRIVATE(i, j, k)
       do k = 1, LM
          do j = 1, JM
             !DIR$ IVDEP 
             do i = 1, IM
                ! Calculate detrained mass flux
-               if (JASON_MFD_SC) then
+               if (JASON_UW) then
                   if (DETR_SC(i,j,k) /= MAPL_UNDEF) then
                      MFD_SC(i,j,k) = 0.5 * (UMF_SC(i,j,k) + UMF_SC(i,j,k-1)) * DETR_SC(i,j,k) * DP(i,j,k)
                   else
@@ -612,6 +605,10 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
                ! Scale the detrained fluxes before exporting
                QLDET_SC(i,j,k) = QLDET_SC(i,j,k) * MASS(i,j,k)
                QIDET_SC(i,j,k) = QIDET_SC(i,j,k) * MASS(i,j,k)
+
+               ! Held QL/QI tendencies: exactly what is applied to QLLS/QLCN/QILS/QICN
+               DQLDT_SC(i,j,k) = QLDET_SC(i,j,k)/MASS(i,j,k) + QLSUB_SC(i,j,k) + QLENT_SC(i,j,k)
+               DQIDT_SC(i,j,k) = QIDET_SC(i,j,k)/MASS(i,j,k) + QISUB_SC(i,j,k) + QIENT_SC(i,j,k)
             end do
          end do
       end do
@@ -675,7 +672,7 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
   !--------------------------------------------------------------
   !$OMP PARALLEL DO DEFAULT(NONE) &
   !$OMP SHARED(IM, JM, LM, Q, DQVDT_SC, MOIST_DT, T, DTDT_SC, U, DUDT_SC, V, DVDT_SC, &
-  !$OMP        CLCN, DQADT_SC, QLCN, QLDET_SC, DQLDT_SC, MASS, QICN, QIDET_SC, DQIDT_SC, &
+  !$OMP        CLCN, DQADT_SC, QLCN, QLDET_SC, MASS, QICN, QIDET_SC, &
   !$OMP        QLLS, QLSUB_SC, QLENT_SC, QILS, QISUB_SC, QIENT_SC) &
   !$OMP PRIVATE(i, j, k)
   do k = 1, LM
@@ -700,10 +697,6 @@ subroutine UW_Run (GC, IMPORT, EXPORT, CLOCK, RC)
            ! condensate entrained into shallow updraft. 
            QLLS(i,j,k) = QLLS(i,j,k) + (QLSUB_SC(i,j,k)+QLENT_SC(i,j,k))*MOIST_DT
            QILS(i,j,k) = QILS(i,j,k) + (QISUB_SC(i,j,k)+QIENT_SC(i,j,k))*MOIST_DT
-
-           ! Get export QL/QI tendencies
-           DQLDT_SC(i,j,k) = (QLLS(i,j,k) + QLCN(i,j,k) - DQLDT_SC(i,j,k)) / MOIST_DT
-           DQIDT_SC(i,j,k) = (QILS(i,j,k) + QICN(i,j,k) - DQIDT_SC(i,j,k)) / MOIST_DT
         end do
      end do
   end do

@@ -107,7 +107,7 @@ Increment bundles come from two helpers. `Bundle_IncrementMod` lives in the Chem
 | `SYNCUV`, `SYNCTQ` | `AGCM.rc` (default 1.0) | whether winds (`SYNCUV`), temperature and moisture (`SYNCTQ`) are handed forward between children. `SYNCTQ==1` also feeds Chemistry; `SYNCTQ>=1` terminates the Surface, Turbulence and Radiation `T`/`TH` imports, so Physics fills them (section 7). |
 | `DOPHYSICS` | `AGCM.rc` | if not 1, `Run` skips all children |
 | `DPEDT_PHYS` | `AGCM.rc` (default true) | dry-mass rescale (3.3) |
-| `HGT_SURFACE` | `AGCM.rc` (default 50; 0 if `LM==72`) | height of the near-surface level reduction; `PK` and `HGT` are allocated only when this is positive and `SYNC*` is on |
+| `HGT_SURFACE` | `AGCM.rc` (default 0 for every config) | height of the near-surface level reduction; `PK` and `HGT` are allocated only when this is positive and `SYNC*` is on |
 | `SPPT`, `SKEB` | `AGCM.rc` | stochastic physics; need `stoch_module` (`GMAO_stoch`) |
 | `SCM_NO_RAD` | `AGCM.rc` | single-column mode, drops the radiation heating term |
 | `USE_WAVES`, `USE_SEA_SPRAY`, `USE_OCEANOBIOGEOCHEM` | `AGCM.rc` | extra imports are terminated or connected |

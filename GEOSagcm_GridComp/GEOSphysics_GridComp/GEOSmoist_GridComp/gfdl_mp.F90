@@ -35,8 +35,9 @@
 
 module gfdl_mp_mod
 
-    use GEOSmoist_Process_Library, only: get_fac_eis, sigma, ice_fraction, LDRADIUS4
+    use GEOSmoist_Process_Library, only: get_fac_eis, ice_fraction, LDRADIUS4
     use MAPL, only: MAPL_AM_I_ROOT
+    use GEOS_ConfigMod, only: dp_sigma
 
     implicit none
 
@@ -230,7 +231,7 @@ module gfdl_mp_mod
     ! 3: Bypasses qi_gen; relies strictly on linear Temp-ramp (Computationally cheapest)
     ! 4: Combined threshold bounded by a minimum value multiplied by linear Temp-ramp
 
-    integer :: ifflag = 1 ! ice fall scheme
+    integer :: ifflag = 4 ! ice fall scheme
     ! 1: Deng and Mace (2008)
     ! 2: Heymsfield and Donner (1990)
     ! 3: Mishra et al (2014, JGR)
@@ -310,7 +311,7 @@ module gfdl_mp_mod
     logical :: z_slope_liq = .true. ! use linear mono slope for autocconversions
     logical :: z_slope_ice = .true. ! use linear mono slope for autocconversions
 
-    logical :: use_rhc_cevap = .false. ! cap of rh for cloud water evaporation
+    logical :: use_rhc_cevap = .true. ! cap of rh for cloud water evaporation
     logical :: use_rhc_revap = .true. ! cap of rh for rain evaporation
 
     logical :: use_enhanced_dry_evap = .true. ! Alternative minimum evaporation formula
@@ -333,6 +334,16 @@ module gfdl_mp_mod
     logical :: do_cond_timescale = .true. ! whether to apply a timescale to condensation
 
     logical :: do_hail = .false. ! use hail parameters instead of graupel
+
+    ! LUGH configuration (set in gfdl_mp_init): namelist defaults and code paths of the N31 tuning
+    logical :: lugh_mp = .false.
+
+    ! switches of the individual processes (.false. = process off)
+    logical :: do_pinst = .true. ! instant evaporation / sublimation / PSC cloud (pinst)
+    logical :: do_pcomp = .true. ! cloud water / ice compensation (pcomp)
+    logical :: do_pidep_pisub = .true. ! cloud ice deposition / sublimation
+    logical :: do_psdep_pssub = .true. ! snow deposition / sublimation
+    logical :: do_pgdep_pgsub = .true. ! graupel deposition / sublimation
 
     logical :: consv_checker = .false. ! turn on energy and water conservation checker
 
@@ -366,14 +377,14 @@ module gfdl_mp_mod
     real :: n0r_sig = 8.0 ! intercept parameter (significant) of rain (Lin et al. 1983) (1/m^4) (Marshall and Palmer 1948)
     real :: n0s_sig = 3.0 ! intercept parameter (significant) of snow (Lin et al. 1983) (1/m^4) (Gunn and Marshall 1958)
     real :: n0g_sig = 4.0 ! intercept parameter (significant) of graupel (Rutledge and Hobbs 1984) (1/m^4) (Houze et al. 1979)
-    real :: n0h_sig = 4.0 ! intercept parameter (significant) of hail (Lin et al. 1983) (1/m^4) (Federer and Waldvogel 1975)
+    real :: n0h_sig = 5.0 ! intercept parameter (significant) of hail (Lin et al. 1983) (1/m^4) (Federer and Waldvogel 1975)
 
     real :: n0w_exp = 66 ! intercept parameter (exponent) of cloud water (Lin et al. 1983) (1/m^4) (Martin et al. 1994)
     real :: n0i_exp = 10 ! intercept parameter (exponent) of cloud ice (Lin et al. 1983) (1/m^4) (McFarquhar et al. 2015)
     real :: n0r_exp = 6 ! intercept parameter (exponent) of rain (Lin et al. 1983) (1/m^4) (Marshall and Palmer 1948)
     real :: n0s_exp = 6 ! intercept parameter (exponent) of snow (Lin et al. 1983) (1/m^4) (Gunn and Marshall 1958)
     real :: n0g_exp = 6 ! intercept parameter (exponent) of graupel (Rutledge and Hobbs 1984) (1/m^4) (Houze et al. 1979)
-    real :: n0h_exp = 4 ! intercept parameter (exponent) of hail (Lin et al. 1983) (1/m^4) (Federer and Waldvogel 1975)
+    real :: n0h_exp = 5 ! intercept parameter (exponent) of hail (Lin et al. 1983) (1/m^4) (Federer and Waldvogel 1975)
 
     real :: muw = 11.0 ! shape parameter of cloud water in Gamma distribution (Martin et al. 1994)
     real :: mui = 1.0 ! shape parameter of cloud ice in Gamma distribution (McFarquhar et al. 2015)
@@ -387,14 +398,14 @@ module gfdl_mp_mod
     real :: alinr = 842.0 ! "a" in Lin et al. (1983) for rain (Liu and Orville 1969)
     real :: alins = 4.8 ! "a" in Lin et al. (1983) for snow (straka 2009)
     real :: aling = 1.0 ! "a" in Lin et al. (1983), similar to a, but for graupel (Pruppacher and Klett 2010)
-    real :: alinh = 1.0 ! "a" in Lin et al. (1983), similar to a, but for hail (Pruppacher and Klett 2010)
+    real :: alinh = 0.75 ! "a" in Lin et al. (1983), similar to a, but for hail (Pruppacher and Klett 2010)
 
     real :: blinw = 2.0 ! "b" in Lin et al. (1983) for cloud water (Ikawa and Saito 1990)
     real :: blini = 0.41 ! "b" in Lin et al. (1983) for cloud ice (Ikawa and Saita 1990)
     real :: blinr = 0.8 ! "b" in Lin et al. (1983) for rain (Liu and Orville 1969)
     real :: blins = 0.25 ! "b" in Lin et al. (1983) for snow (straka 2009)
     real :: bling = 0.5 ! "b" in Lin et al. (1983), similar to b, but for graupel (Pruppacher and Klett 2010)
-    real :: blinh = 0.5 ! "b" in Lin et al. (1983), similar to b, but for hail (Pruppacher and Klett 2010)
+    real :: blinh = 0.75 ! "b" in Lin et al. (1983), similar to b, but for hail (Pruppacher and Klett 2010)
 
     real :: tice_mlt = 273.16 ! can set ice melting temperature to 268 based on observation (Kay et al. 2016) (K)
 
@@ -412,7 +423,7 @@ module gfdl_mp_mod
     ! other timescales
     real :: tau_v2l  =   75.0 ! water vapor to cloud water condensation time scale (s)
     real :: tau_l2v  =  150.0 ! cloud water to water vapor evaporation time scale (s)
-    real :: tau_revp =  600.0 ! rain evaporation time scale (s)
+    real :: tau_revp =  300.0 ! rain evaporation time scale (s)
     real :: tau_frez =  600.0 ! cloud liquid freezing time scale (s)
     real :: tau_imlt =  600.0 ! cloud ice melting time scale (s)
     real :: tau_smlt =  900.0 ! snow melting time scale (s)
@@ -423,7 +434,7 @@ module gfdl_mp_mod
     real :: ccn_o = 90.0 ! ccn over ocean (1/cm^3)
     real :: ccn_l = 270.0 ! ccn over land (1/cm^3)
 
-    real :: rthreshu =  7.0e-6 ! unstable critical cloud drop radius (micro m)
+    real :: rthreshu = 10.0e-6 ! unstable critical cloud drop radius (micro m)
     real :: rthreshs = 12.0e-6 !   stable critical cloud drop radius (micro m)
 
     logical :: in_cloud_liq = .true. ! use in-cloud liquid
@@ -438,12 +449,20 @@ module gfdl_mp_mod
 
     real :: ql0_max = 2.0e-3 ! maximum cloud water value (autoconverted to rain) (kg/kg)
 
-    real :: psaut_qi_crt = 1.0e-4 ! cloud ice to snow autoconversion threshold (kg/m^3)
+    real :: psaut_qi_crt     = 0.5e-4 ! cloud ice to snow autoconversion threshold (kg/m^3)
+    real :: psaut_qi_crt_max = 2.0e-4 ! maximum of the pressure dependent autoconversion threshold (kg/m^3)
+
+    ! pressure dependent critical QI threshold tanh transition of the multiplier
+    real, parameter :: PSAUT_FACTOR_HIGH = 2.5    ! multiplier at upper levels (p < 300 hPa)
+    real, parameter :: PSAUT_FACTOR_LOW  = 0.8    ! multiplier at lower levels (p > 800 hPa)
+    real, parameter :: PSAUT_P_MID       = 450.0  ! transition center (hPa)
+    real, parameter :: PSAUT_P_WIDTH     = 100.0  ! transition width (hPa)
     real :: pwbf_qi_crt  = 0.8e-4 ! WBF liquid to ice freezing threshold (kg/m^3)
     real :: pgaut_qs_crt = 0.6e-3 ! snow to graupel autoconversion threshold (0.6e-3 in Purdue Lin scheme) (kg/m^3)
  
     integer :: c_paut_scheme = 1   ! choose autoconversion scheme
-    real    :: c_paut        = 0.5 ! cloud water to rain autoconversion efficiency
+    real    :: c_paut_s      = 0.25 ! stable regime cloud water to rain autoconversion efficiency
+    real    :: c_paut_u      = 0.75 ! unstable regime cloud water to rain autoconversion efficiency
 
     ! -----------------------------------------------------------------------
     ! collection efficiencies for accretion
@@ -453,14 +472,16 @@ module gfdl_mp_mod
     ! applied to the raw 3D geometric integral.
     logical :: do_3d_acc_cliq = .true.  ! perform the new 3d accretion for cloud water
     real :: c_psacw = 0.05 ! cloud water to snow (HEAVY aerodynamic reduction required)
-    real :: c_pgacw = 0.80 ! cloud water to graupel/hail (Punches through air)
+    real :: c_pgacw = 0.80 ! cloud water to graupel (Punches through air)
+    real :: c_phacw = 0.40 ! cloud water to hail (Punches through air)
     real :: c_pracw = 1.00 ! cloud water to rain 
     ! --- Cloud Ice (Frozen) 3D Accretion ---
     ! When .true., these coefficients account for both Aerodynamics AND "Bounce" 
     ! (Sticking Efficiency) applied to the raw 3D geometric integral.
     logical :: do_3d_acc_cice = .false. ! perform the new 3d accretion for cloud ice
-    real :: c_psaci = 0.05 ! cloud ice to snow accretion (Aerodynamics + Low sticking)
+    real :: c_psaci = 0.02 ! cloud ice to snow accretion (Aerodynamics + Low sticking)
     real :: c_pgaci = 0.01 ! cloud ice to graupel accretion (Aerodynamics + Very low sticking)
+    real :: c_phaci = 0.01 ! cloud ice to hail accretion (Aerodynamics + Very low sticking)
     real :: c_praci = 1.00 ! cloud ice to rain accretion (High sticking to liquid)
     ! --- Standard Macro-Particle Accretion ---
     ! Interactions between precipitation species (Unaffected by 3D cice/cliq flags)
@@ -481,7 +502,7 @@ module gfdl_mp_mod
     logical :: do_ice_pres_scaling = .false.  ! optional pressure scaling to accelerate ice settling in the upper troposphere
 
     real :: vw_fac = 1.0
-    real :: vi_fac_cnv = 1.15
+    real :: vi_fac_cnv = 1.0
     real :: vi_fac_lsc = 1.0
     real :: vs_fac = 1.0
     real :: vg_fac = 1.0
@@ -552,6 +573,9 @@ module gfdl_mp_mod
     ! but the lazy approach is to make them threadprivate here
     real :: cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type
     !$OMP THREADPRIVATE(cnv_fraction, fac_eis, cpaut, fac_rc, onemsig, srf_type)
+    ! per-level cloud liquid process sums over one call (kg/kg): 1 autoconversion, 2 accretion by rain, 3 instant evaporation, 4 evaporation, 5 condensation
+    real :: dg_proc (0:300, 5)
+    !$OMP THREADPRIVATE(dg_proc)
 
     real (kind = r8) :: lv00, li00, li20, cpaut0, ql_exponent, ccn_exponent 
     real (kind = r8) :: d1_vap, d1_ice, c1_vap, c1_liq, c1_ice
@@ -578,11 +602,11 @@ module gfdl_mp_mod
     namelist / gfdl_mp_nml / &
         t_min, t_sub, tau_r2g, tau_smlt, tau_gmlt, do_ice_pres_scaling, vi_fac_cnv, vi_fac_lsc, vw_min, vi_min, &
         vr_min, vs_min, vg_min, vh_min, ql_mlt, qa_tend, do_cf, cfflag, fix_negative, vw_max, vi_max, vs_max, &
-        vh_max, vg_max, vr_max, qs_mlt, ql0_max, psaut_qi_crt, pwbf_qi_crt, pgaut_qs_crt, ifflag, &
+        vh_max, vg_max, vr_max, qs_mlt, ql0_max, psaut_qi_crt_max, psaut_qi_crt, pwbf_qi_crt, pgaut_qs_crt, ifflag, &
         rh_inc, rh_inr, const_vw, const_vi, const_vs, const_vg, const_vr, rthreshu, rthreshs, &
-        ccn_l, ccn_o, igflag, c_paut_scheme, c_paut, tau_imlt, tau_v2l, tau_l2v, tau_i2s, &
+        ccn_l, ccn_o, igflag, c_paut_scheme, c_paut_s, c_paut_u, tau_imlt, tau_v2l, tau_l2v, tau_i2s, &
         tau_l2r, qi_lim, do_hail, inflag, c_psacw, c_psaci, c_pracs, &
-        c_psacr, c_pgacr, c_pgacs, c_pgacw, c_pgaci, z_slope_liq, z_slope_ice, &
+        c_psacr, c_pgacr, c_pgacs, c_pgacw, c_pgaci, c_phacw, c_phaci, z_slope_liq, z_slope_ice, &
         prog_ccn, c_pracw, c_praci, rad_snow, rad_graupel, rad_rain, cld_min, &
         prog_cin, sedflag, sed_fac, do_sedi_uv, do_sedi_w, do_sedi_heat, icloud_f, &
         irain_f, xr_a, xr_b, xr_c, ntimes, tau_revp, tice_mlt, do_cond_timescale, &
@@ -591,7 +615,8 @@ module gfdl_mp_mod
         rhc_revap, beta, liq_ice_combine, rewflag, reiflag, rerflag, resflag, &
         regflag, rewmin, rewmax, reimin, reimax, rermin, rermax, resmin, &
         resmax, regmin, regmax, fs2g_fac, fi2s_fac, fi2g_fac, do_sedi_melt_qi, do_sedi_melt_qs, do_sedi_melt_qg, &
-        radr_flag, rads_flag, radg_flag, do_wbf, do_psd_water_fall, do_psd_ice_fall, &
+        radr_flag, rads_flag, radg_flag, do_pinst, do_pcomp, do_pidep_pisub, do_psdep_pssub, do_pgdep_pgsub, do_wbf, &
+        do_psd_water_fall, do_psd_ice_fall, &
         n0w_sig, n0i_sig, n0r_sig, n0s_sig, n0g_sig, n0h_sig, n0w_exp, n0i_exp, &
         n0r_exp, n0s_exp, n0g_exp, n0h_exp, muw, mui, mur, mus, mug, muh, &
         alinw, alini, alinr, alins, aling, alinh, blinw, blini, blinr, blins, bling, blinh, &
@@ -606,7 +631,7 @@ contains
 ! GFDL cloud microphysics initialization
 ! =======================================================================
 
-subroutine gfdl_mp_init (hydrostatic,dtm)
+subroutine gfdl_mp_init (hydrostatic,dtm,lugh)
 
     implicit none
 
@@ -616,6 +641,7 @@ subroutine gfdl_mp_init (hydrostatic,dtm)
 
     logical, intent (in) :: hydrostatic
     real   , intent (in) :: dtm
+    logical, intent (in), optional :: lugh
 
     character (len = 64) :: fn_nml = 'input.nml'
 
@@ -630,6 +656,13 @@ subroutine gfdl_mp_init (hydrostatic,dtm)
     ! update default ntimes
 !!  ntimes = max (ntimes, ceiling (dtm / min (0.5*dtm, mp_time)))
     ntimes = max (ntimes, int (dtm / min (dtm, mp_time)))
+
+    ! -----------------------------------------------------------------------
+    ! LUGH configuration: namelist defaults (a namelist entry still overrides them)
+    ! -----------------------------------------------------------------------
+
+    lugh_mp = .false.
+    if (present(lugh)) lugh_mp = lugh
 
     ! -----------------------------------------------------------------------
     ! read namelist
@@ -700,7 +733,8 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
         water, rain, ice, snow, graupel, hydrostatic, is, ie, ks, ke, ktop, &
         qa_dt, &
         revap, rsubl, &
-        prefluxw, prefluxr, prefluxi, prefluxs, prefluxg)
+        prefluxw, prefluxr, prefluxi, prefluxs, prefluxg, &
+        dg1, dg2, dg3, dg4, dg5)
 
     implicit none
 
@@ -726,6 +760,7 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
     real, intent (out), dimension (is:ie, ks:ke) :: qa_dt
     real, intent (out), dimension (is:ie, ks:ke) :: revap, rsubl
     real, intent (out), dimension (is:ie, ks:ke) :: prefluxw, prefluxr, prefluxi, prefluxs, prefluxg
+    real, intent (out), dimension (is:ie, ks:ke) :: dg1, dg2, dg3, dg4, dg5
 
     real, intent (out), dimension (is:ie) :: water, rain, ice, snow, graupel
 
@@ -775,6 +810,12 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
     prefluxs = 0.0
     prefluxg = 0.0
 
+    dg1 = 0.0
+    dg2 = 0.0
+    dg3 = 0.0
+    dg4 = 0.0
+    dg5 = 0.0
+
     mppcw = 0.0
     mppew = 0.0
     mppe1 = 0.0
@@ -823,7 +864,7 @@ subroutine gfdl_mp_driver (qv, ql, qr, qi, qs, qg, qa, zet, qnl, qni, pt, wa, &
         mppds, mppdg, mppsi, mpps1, mppss, mppsg, mppfw, mppfr, mppmi, mppms, &
         mppmg, mppm1, mppm2, mppm3, mppar, mppas, mppag, mpprs, mpprg, mppxr, &
         mppxs, mppxg, last_step, do_inline_mp, .false., .true., &
-        use_cond, moist_kappa)
+        use_cond, moist_kappa, dg1, dg2, dg3, dg4, dg5)
 
 end subroutine gfdl_mp_driver
 
@@ -886,7 +927,7 @@ subroutine setup_mp
         ql_exponent  = 7.0 / 3.0
         ccn_exponent = -1.0 / 3.0
         aone   = (2.0 / 9.0) * ((3.0 / 4.0) ** (4.0 / 3.0)) / (pi ** (1.0 / 3.0))
-        cpaut0 = c_paut * aone * grav / visd
+        cpaut0 = aone * grav / visd
     case (2)
         ! Khairoutdinov and Kogan (2000) Formulation
         ! DOI: 10.1175/1520-0493(2000)128<0229:ANCPPI>2.0.CO;2
@@ -895,7 +936,7 @@ subroutine setup_mp
         ! Empirical KK2000 pre-factor in SI units. 
         ! NOTE: If your ccn input is in #/cm3, multiply this constant by 1.0e6**(-1.79) 
         ! inside your localized c_praut evaluation if necessary.
-        cpaut0 = c_paut * 1350.0
+        cpaut0 = 1350.0
     case default
         stop 'c_paut_scheme invalid'
     end select
@@ -1087,8 +1128,13 @@ subroutine setup_mp
     craci = craci * c_praci
     csacw = csacw * c_psacw
     csaci = csaci * c_psaci
-    cgacw = cgacw * c_pgacw
-    cgaci = cgaci * c_pgaci
+    if (do_hail) then
+        cgacw = cgacw * c_phacw
+        cgaci = cgaci * c_phaci
+    else
+        cgacw = cgacw * c_pgacw
+        cgaci = cgaci * c_pgaci
+    endif
 
     ! -----------------------------------------------------------------------
     ! accretion between cloud water, cloud ice, rain, snow, and graupel or hail, Lin et al. (1983)
@@ -1353,7 +1399,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         mppds, mppdg, mppsi, mpps1, mppss, mppsg, mppfw, mppfr, mppmi, mppms, &
         mppmg, mppm1, mppm2, mppm3, mppar, mppas, mppag, mpprs, mpprg, mppxr, &
         mppxs, mppxg, last_step, do_inline_mp, do_mp_fast, do_mp_full, &
-        use_cond, moist_kappa)
+        use_cond, moist_kappa, dg1, dg2, dg3, dg4, dg5)
 
     implicit none
 
@@ -1379,6 +1425,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
     real, intent (inout), dimension (:, :) :: revap, rsubl
     real, intent (inout), dimension (:, :) :: prefluxw, prefluxr, prefluxi, prefluxs, prefluxg
     real, intent (inout), dimension (:, :) :: qa_dt
+    real, intent (inout), optional, dimension (:, :) :: dg1, dg2, dg3, dg4, dg5
 
     real, intent (inout), dimension (:, :) :: q_con, cappa
 
@@ -1467,7 +1514,7 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         ! 1 minus sigma used to control resolution sensitive parameters
         ! -----------------------------------------------------------------------
         if (do_scale_dep) then
-          onemsig = 1.0 - sigma(sqrt(area(i)))
+          onemsig = 1.0 - dp_sigma(sqrt(area(i)))
         else
           onemsig = 1.0
         endif
@@ -1481,8 +1528,8 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         ! Adjust autoconversion rates and thresholds using decoupled regimes 
         ! -----------------------------------------------------------------------
         ! Autoconversion rate is controlled by EIS:
-        !   high EIS reduces the conversion efficiency.
-        cpaut = cpaut0 * (0.5 * fac_eis + 1.0 * (1.0 - fac_eis))
+        !   high EIS (stable) uses c_paut_s, low EIS (unstable) uses c_paut_u.
+        cpaut = cpaut0 * (c_paut_s * fac_eis + c_paut_u * (1.0 - fac_eis))
         ! Critical radius is controlled by CAPE-derived convective fraction:
         !   high convective fraction approaches rthreshu;
         !   low convective fraction approaches rthreshs.
@@ -1654,6 +1701,8 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
         ! fast microphysics loop
         ! -----------------------------------------------------------------------
 
+        dg_proc = 0.0
+
         if (do_mp_fast) then
 
             call mp_fast (ks, ke, tz, qaz, qvz, qlz, qrz, qiz, qsz, qgz, dtm, dp, den, &
@@ -1680,6 +1729,17 @@ subroutine mpdrv (hydrostatic, ua, va, wa, delp, pt, qv, ql, qr, qi, qs, qg, qa,
                 mppm2 (i), mppm3 (i), mppar (i), mppas (i), mppag (i), mpprs (i), &
                 mpprg (i), mppxr (i), mppxs (i), mppxg (i), convt, last_step)
 
+        endif
+
+        ! per-level cloud liquid process tendencies (kg/kg/s), positive = process magnitude
+        if (present (dg1)) then
+            do k = ks, ke
+                dg1 (i, k) = dg_proc (k, 1) / dtm
+                dg2 (i, k) = dg_proc (k, 2) / dtm
+                dg3 (i, k) = dg_proc (k, 3) / dtm
+                dg4 (i, k) = dg_proc (k, 4) / dtm
+                dg5 (i, k) = dg_proc (k, 5) / dtm
+            enddo
         endif
 
         ! -----------------------------------------------------------------------
@@ -3330,6 +3390,7 @@ subroutine pracw (ks, ke, dts, dp, tz, qa, qv, ql, qr, qi, qs, qg, den, denfac, 
             endif
             sink = min(ql(k), sink)
 
+            dg_proc (k, 2) = dg_proc (k, 2) + sink
             mppxr = mppxr + sink * dp (k) * convt
 
             call update_qq (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
@@ -3430,6 +3491,7 @@ subroutine praut (ks, ke, dts, dp, tz, qak, qvk, qlk, qrk, qik, qsk, qgk, den, c
                     sink = min(ql0_max, ql (k), sink) * qadum (k)
 
                     mppar = mppar + sink * dp (k) * convt
+                    dg_proc (k, 1) = dg_proc (k, 1) + sink
 
                     call update_qq (qak (k), qvk (k), qlk (k), qrk (k), qik (k), qsk (k), qgk (k), &
                         0., - sink, sink, 0., 0., 0., 'praut')
@@ -3466,6 +3528,7 @@ subroutine praut (ks, ke, dts, dp, tz, qak, qvk, qlk, qrk, qik, qsk, qgk, den, c
                     sink = min(ql0_max, ql (k), sink) * qadum (k)
 
                     mppar = mppar + sink * dp (k) * convt
+                    dg_proc (k, 1) = dg_proc (k, 1) + sink
 
                     call update_qq (qak (k), qvk (k), qlk (k), qrk (k), qik (k), qsk (k), qgk (k), &
                         0., - sink, sink, 0., 0., 0., 'praut')
@@ -3635,6 +3698,7 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
     real :: ql, qi, qim, qadum, newliq, newice
     real :: tmp, sink, fac_imlt, fac_imlt_loc, fac_frez, fac_frez_loc
     real :: critical_qi_factor
+    real :: pl, p_norm, qi_crt_factor
 
     ! -------------------------------------------------------------------------
     ! Scale-Aware Cloud Ice Threshold (critical_qi_factor)
@@ -3650,6 +3714,7 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
     !   2.0e-4 kg/m³. Grid-scale clouds get a larger ice bucket, allowing 
     !   resolved large-scale ascent to loft and suspend ice normally before
     !   autoconversion to snow occurs.
+    ! - Threshold is pressure and resolution dependent (see below).
     ! -------------------------------------------------------------------------
     critical_qi_factor = psaut_qi_crt * (0.1 + 1.9 * onemsig)
 
@@ -3692,6 +3757,14 @@ subroutine pimltfrz (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, cvm
                 lcpk (k), icpk (k), tcpk (k), tcp3 (k), 'pimltfrz')
 
         elseif (tz (k) <= tice .and. qlk (k) > qcmin) then
+
+            ! pressure and resolution dependent threshold, capped at psaut_qi_crt_max
+            pl = den(k) * rdgas * tz(k) * 0.01 ! pressure in hPa
+            p_norm = (pl - PSAUT_P_MID) / PSAUT_P_WIDTH
+            qi_crt_factor = PSAUT_FACTOR_LOW + 0.5 * (PSAUT_FACTOR_HIGH - PSAUT_FACTOR_LOW) * &
+                           (1.0 - tanh(p_norm))
+            qi_crt_factor = qi_crt_factor * (onemsig + 1.0)
+            critical_qi_factor = min(psaut_qi_crt_max, psaut_qi_crt * qi_crt_factor)
 
             ! Use In-Cloud condensates with scale-aware blending
             if (in_cloud_ice) then
@@ -4019,17 +4092,6 @@ subroutine pgmlt (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, den
 
     real :: tc, factor, sink, qden, dqdt, tin, dq, qsi
     real :: pgacw, pgacr
-    real :: oms_cgacw
-
-    ! -----------------------------------------------------------------------
-    ! Graupel Accretion of Cloud Water (cgacw) Resolution Penalty
-    ! -----------------------------------------------------------------------
-    ! Applies a massive 100x penalty (1.e-2) at coarse resolutions (onemsig=0).
-    ! This is physically required because true graupel is a convective phenomenon.
-    ! At 50km, large-scale graupel accretion is aggressively paralyzed to prevent 
-    ! it from artificially sweeping out all large-scale cloud liquid water (QL).
-    ! -----------------------------------------------------------------------
-    oms_cgacw = cgacw * (1.e-2*(1.0-onemsig) + onemsig)
 
     do k = ks, ke
 
@@ -4041,13 +4103,13 @@ subroutine pgmlt (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, den
             qden = qg (k) * den (k)
             if (ql (k) .gt. qcmin) then
                 if (do_3d_acc_cliq) then
-                    pgacw = acr3d (vtg (k), vtw (k), ql (k), qg (k), oms_cgacw, acco (:, 9), &
+                    pgacw = acr3d (vtg (k), vtw (k), ql (k), qg (k), cgacw, acco (:, 9), &
                         acc (17), acc (18), den (k))
                 else
                     if (do_hail) then
-                        factor = acr2d (qden, oms_cgacw, denfac (k), blinh, muh)
+                        factor = acr2d (qden, cgacw, denfac (k), blinh, muh)
                     else
-                        factor = acr2d (qden, oms_cgacw, denfac (k), bling, mug)
+                        factor = acr2d (qden, cgacw, denfac (k), bling, mug)
                     endif
                     pgacw = factor / (1. + dts * factor) * ql (k)
                 endif
@@ -4178,14 +4240,6 @@ subroutine psaut (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, den, d
     real :: di, qi, critical_qi_factor, qadum
     real :: pl, p_norm, p_factor, critical_qi_factor_local
 
-    ! -----------------------------------------------------------------------
-    ! Tunable parameters for pressure-dependent critical threshold
-    ! -----------------------------------------------------------------------
-    real, parameter :: PSAUT_FACTOR_HIGH = 5.0    ! Multiplier at upper levels
-    real, parameter :: PSAUT_FACTOR_LOW  = 1.0    ! Multiplier at lower levels
-    real, parameter :: PSAUT_P_MID       = 450.0  ! Transition center (hPa)
-    real, parameter :: PSAUT_P_WIDTH     = 100.0  ! Transition width (hPa)
-
     ! -------------------------------------------------------------------------
     ! Scale-Aware Cloud Ice Threshold (critical_qi_factor)
     ! -------------------------------------------------------------------------
@@ -4238,9 +4292,8 @@ subroutine psaut (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, den, d
             p_norm = (pl - PSAUT_P_MID) / PSAUT_P_WIDTH
             p_factor = PSAUT_FACTOR_LOW + 0.5 * (PSAUT_FACTOR_HIGH - PSAUT_FACTOR_LOW) * &
                        (1.0 - tanh(p_norm))
-            
-            ! Apply pressure-dependent multiplier to critical threshold
-            critical_qi_factor_local = min(critical_qi_factor * p_factor, psaut_qi_crt) 
+            p_factor = p_factor * (onemsig + 1.0)
+            critical_qi_factor_local = min(psaut_qi_crt_max, psaut_qi_crt * p_factor)
 
             ! Use In-Cloud condensates with scale-aware blending
             if (in_cloud_ice) then
@@ -4262,7 +4315,7 @@ subroutine psaut (ks, ke, dts, qak, qvk, qlk, qrk, qik, qsk, qgk, dp, tz, den, d
                 else
                     dq = qi - qim
                 endif
-                sink = fac_i2s * exp (0.025 * tc) * dq
+                sink = fac_i2s * exp (0.01 * tc) * dq
             endif
             sink = min (qi, sink) * qadum
             mppas = mppas + sink * dp (k) * convt
@@ -4519,7 +4572,7 @@ subroutine pgaut (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, den, mppag, c
             sink = 0
             qsm = pgaut_qs_crt / den (k)
             if (qs (k) .gt. qsm) then
-                factor = dts * 1.e-3 * exp (0.09 * tc)
+                factor = dts * 1.e-3 * exp (0.14 * tc)
                 sink = factor / (1. + factor) * (qs (k) - qsm)
             endif
 
@@ -4572,18 +4625,6 @@ subroutine pgacw_pgacr (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te
     real :: tc, factor, sink, qden
     real :: pgacw, pgacr
 
-    real :: oms_cgacw
-
-    ! -----------------------------------------------------------------------
-    ! Graupel Accretion of Cloud Water (cgacw) Resolution Penalty
-    ! -----------------------------------------------------------------------
-    ! Applies a massive 100x penalty (1.e-2) at coarse resolutions (onemsig=0).
-    ! This is physically required because true graupel is a convective phenomenon.
-    ! At 50km, large-scale graupel accretion is aggressively paralyzed to prevent 
-    ! it from artificially sweeping out all large-scale cloud liquid water (QL).
-    ! -----------------------------------------------------------------------
-    oms_cgacw = cgacw * (1.e-2*(1.0-onemsig) + onemsig)
-
     do k = ks, ke 
             
         if (tz (k) .lt. tice .and. qg (k) .gt. qpmin) then
@@ -4593,14 +4634,14 @@ subroutine pgacw_pgacr (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te
             pgacw = 0.
             if (ql (k) .gt. qcmin) then
                 if (do_3d_acc_cliq) then
-                    pgacw = dts * acr3d (vtg (k), vtw (k), ql (k), qg (k), oms_cgacw, acco (:, 9), &
+                    pgacw = dts * acr3d (vtg (k), vtw (k), ql (k), qg (k), cgacw, acco (:, 9), &
                         acc (17), acc (18), den (k))
                 else
                     qden = qg (k) * den (k)
                     if (do_hail) then
-                        factor = dts * acr2d (qden, oms_cgacw, denfac (k), blinh, muh)
+                        factor = dts * acr2d (qden, cgacw, denfac (k), blinh, muh)
                     else
-                        factor = dts * acr2d (qden, oms_cgacw, denfac (k), bling, mug)
+                        factor = dts * acr2d (qden, cgacw, denfac (k), bling, mug)
                     endif
                     pgacw = factor / (1. + factor) * ql (k)
                 endif
@@ -4705,31 +4746,27 @@ subroutine subgrid_z_proc (ks, ke, den, denfac, dts, h_var, tz, qa, qv, ql, qr, 
         call pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den, &
             lcpk, icpk, tcpk, tcp3, h_var, mppe1, mppd1, mpps1, convt)
 
-    endif
-
 #ifdef SKIP
-    ! WMP - something here causes large warm temperature spikes 
-    ! WMP - partial evap is moved into pinst call above
-    ! WMP - ignoring condensation for now
-    ! -----------------------------------------------------------------------
-    ! cloud water condensation and evaporation
-    ! -----------------------------------------------------------------------
+        ! WMP - something here causes large warm temperature spikes 
+        ! WMP - partial evap is moved into pinst call above
+        ! WMP - ignoring condensation for now
+        ! -----------------------------------------------------------------------
+        ! cloud water condensation and evaporation
+        ! -----------------------------------------------------------------------
 
-    if (delay_cond_evap) then
-        cond_evap = last_step
-    else
-        cond_evap = .true.
-    endif
+        if (delay_cond_evap) then
+            cond_evap = last_step
+        else
+            cond_evap = .true.
+        endif
 
-    if (cond_evap) then
-        do n = 1, nconds
-            call pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, &
-                te8, den, lcpk, icpk, tcpk, tcp3, mppcw, mppew, convt)
-        enddo
-    endif
+        if (cond_evap) then
+            do n = 1, nconds
+                call pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, &
+                    te8, den, lcpk, icpk, tcpk, tcp3, mppcw, mppew, convt)
+            enddo
+        endif
 #endif
-
-    if (.not. do_warm_rain_mp) then
 
         ! -----------------------------------------------------------------------
         ! enforce complete freezing below t_wfr
@@ -4809,10 +4846,14 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
     ! local variables
     ! -----------------------------------------------------------------------
 
+    real, parameter :: qi_scale_psc = 2.0e-6   ! Characteristic PSC ice mixing ratio (kg/kg)
+
     integer :: k
 
     real :: evap, subl, tin, qpz, rh, dqdt, qsw, qsi, rh_adj
-    real :: dq, factor, fac_l2v, rh_tem
+    real :: dq, factor, fac_l2v, rh_tem, non_cnv_fac
+
+    if (.not. do_pinst) return
 
     fac_l2v = 1. - exp (- dts / tau_l2v)
 
@@ -4823,19 +4864,23 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
         ! Triggers in the ultra-cold winter polar stratosphere before reaching t_min
         ! -----------------------------------------------------------------------
         if (tz(k) .lt. t_psc .and. tz(k) .ge. t_min) then
-            
-            ! Deposit water vapor down to your microphysical minimum
-            subl = dim (qv (k), qcmin)
+           
+            ! Non-convective partition factor (bound between 0.0 and 1.0)
+            non_cnv_fac = 1.0 - cnv_fraction
+            ! Exclude deep convective regions to isolate PSC formation
+            subl = dim (qv (k), qcmin) * non_cnv_fac
             mppd1 = mppd1 + subl * dp (k) * convt
 
             call update_qt (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
                  - subl, 0., 0., subl, 0., 0., te8 (k), cvm (k), tz (k), &
                 lcpk (k), icpk (k), tcpk (k), tcp3 (k), 'pinst')
 
-            ! Force maximum cloud fraction to mimic uniform stratospheric sheets
-            qa (k) = 1.0
-            ! Bypassing the cfmin cloud-clearing filter completely so the 
-            ! ultra-dry stratospheric air doesn't numerically delete the ice.
+            ! Physical lower bound on cloud fraction from the ice water content,
+            ! gated by non_cnv_fac to avoid overriding convective anvil cloud fractions
+            if (non_cnv_fac > 0.01) then
+                qa(k) = max(qa(k), min(1.0, (qi(k) / qi_scale_psc) * non_cnv_fac))
+                qa(k) = max(0.0, min(1.0, qa(k)))
+            end if
 
         elseif (tz (k) .lt. t_min) then
         ! -----------------------------------------------------------------------
@@ -4907,20 +4952,10 @@ subroutine pinst (ks, ke, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te8, dts, den
                 subl = 0.0
              endif
 
-            ! -------------------------------------------------------------------------
-            ! Resolution-Dependent Evaporation and Sublimation Shutoff
-            ! -------------------------------------------------------------------------
-            ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-            ! evaporation and sublimation inside the GFDL microphysics. 
-            ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-            ! the 50km grid box, which would over-expose it to dry air and artificially 
-            ! evaporate almost all falling rain before it hits the ground.
-            ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-            ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-            ! This onemsig switch safely prevents double-evaporation.
-            ! -------------------------------------------------------------------------
-             evap = evap*onemsig ! resolution dependent evap 0:1 coarse:fine
-             subl = subl*onemsig ! resolution dependent subl 0:1 coarse:fine
+             ! resolution dependent evap / subl: 0 at coarse, 1 at fine (onemsig_evap_mask bit 1)
+             evap = evap * onemsig
+             dg_proc (k, 3) = dg_proc (k, 3) + evap
+             subl = subl * onemsig
 
              mppe1 = mppe1 + evap * dp (k) * convt
              mpps1 = mpps1 + subl * dp (k) * convt
@@ -4993,20 +5028,9 @@ subroutine pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             if (use_rhc_cevap .and. rh_tem .ge. rhc_cevap) then
                 sink = 0.
             endif
-            ! -------------------------------------------------------------------------
-            ! Resolution-Dependent Evaporation and Sublimation Shutoff
-            ! -------------------------------------------------------------------------
-            ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-            ! evaporation and sublimation inside the GFDL microphysics. 
-            ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-            ! the 50km grid box, which would over-expose it to dry air and artificially 
-            ! evaporate almost all falling rain before it hits the ground.
-            ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-            ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-            ! This onemsig switch safely prevents double-evaporation.
-            ! -------------------------------------------------------------------------
-            sink = sink*onemsig ! resolution dependent evap 0:1 coarse:fine
+            sink = sink * onemsig ! resolution dependent cloud evaporation
             mppew = mppew + sink * dp (k) * convt
+            dg_proc (k, 4) = dg_proc (k, 4) + sink
         else
             if (do_cond_timescale) then
                 factor = min (1., fac_v2l * (rh_fac_cond * (- dq) / qsw))
@@ -5015,6 +5039,7 @@ subroutine pcond_pevap (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             endif
             sink = - min (qv (k), factor * (- dq) / (1. + tcp3 (k) * dqdt))
             mppcw = mppcw - sink * dp (k) * convt
+            dg_proc (k, 5) = dg_proc (k, 5) - sink
         endif
 
         call update_qt (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
@@ -5060,6 +5085,8 @@ subroutine pcomp (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, lcp
     integer :: k
 
     real :: sink, tc
+
+    if (.not. do_pcomp) return
                 
     do k = ks, ke
 
@@ -5174,9 +5201,9 @@ subroutine pwbf (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, dp, tz, cvm, te8, den,
                 explicit_wbf_rate = explicit_wbf_rate * c_wbf * q_ice_bulk
 
                 ! Resolution-dependent scaling using timescale damping
-                ! As onemsig → 0 (coarse resolution): damping factor → 0 (WBF disabled)
-                ! As onemsig → 1 (fine resolution): damping factor → 1 (WBF fully active)
-                explicit_wbf_rate = explicit_wbf_rate * (onemsig * dts / (tau_wbf + onemsig * dts))
+                ! As onemsig goes to 0 (coarse resolution): damping factor goes to 0 (WBF disabled)
+                ! As onemsig goes to 1 (fine resolution): damping factor goes to 1 (WBF fully active)
+                explicit_wbf_rate = explicit_wbf_rate * (dts / (tau_wbf + dts))
 
                 ! Calculate mass sink over the duration of the time step
                 sink = explicit_wbf_rate * dts
@@ -5314,7 +5341,9 @@ subroutine pidep_pisub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
 
     integer :: k
 
-    real :: sink, tin, dqdt, qsi, dq, pidep, tmp, tc, qi_gen, qi_crt, ramp_factor
+    real :: sink, tin, ifrac, dqdt, qsi, dq, pidep, tmp, tc, qi_gen, qi_crt, ramp_factor
+
+    if (.not. do_pidep_pisub) return
 
     do k = ks, ke
 
@@ -5370,48 +5399,43 @@ subroutine pidep_pisub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
             if (dq .gt. 0.) then
                 ! Ice Vapor Deposition (Growth Phase)
                 tc = tice - tz (k)
-                ! Calculate the temperature ramp factor used in most flags
-                ! (This saves recalculating it on every case line)
-                ramp_factor = min(qi_lim, 0.1 * tc) / den(k)
+                ! Use observational ice fraction for temperature ramp
+                ifrac = ice_fraction(tin, cnv_fraction, srf_type)
+                ramp_factor = min(qi_lim, ifrac) / max(den(k), 0.4)
+                if (tc > 40.0) ramp_factor = min(ramp_factor, 8.0)
                 select case (igflag)
                     case (1)
                         ! Requires qi_gen, no temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = 2.466e-7 * exp(0.133 * tc)
                         qi_crt = qi_gen / den(k)
                     case (2)
                         ! Requires qi_gen, uses temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = 2.466e-7 * exp(0.133 * tc)
                         qi_crt = qi_gen * ramp_factor
                     case (3)
                         ! Bypasses qi_gen entirely (computationally cheapest)
                         qi_crt = 1.82e-6 * ramp_factor
                     case (4)
                         ! Requires qi_gen, bounded by a minimum, uses temperature ramp
-                        qi_gen = 4.808e-7 * exp(0.133 * tc)
+                        qi_gen = 2.466e-7 * exp(0.133 * tc)
                         qi_crt = max(qi_gen, 1.82e-6) * ramp_factor
                     case default
                         ! Safe fallback just in case an invalid flag is passed
                         qi_crt = 1.82e-6 * ramp_factor
                 end select
-                sink = min (tmp, max (qi_crt - qi (k), pidep), tc / tcpk (k))
+                ! Add a density correction:
+                if (den(k) < 0.5) then  ! Upper troposphere
+                    qi_crt = qi_crt * (den(k) / 0.5)**2  ! Reduces threshold at low density
+                endif
+                qi_crt = min(qi_crt, 2.0e-5)  ! Prevent runaway growth at cold temps
+                ! Only deposit if below threshold
+                sink = min(tmp, pidep, max(0.0, qi_crt - qi(k)), tc / tcpk(k))
                 mppdi = mppdi + sink * dp (k) * convt
             else
                 ! Ice Sublimation (Evaporation Phase)
                 pidep = pidep * min (1., dim (tz (k), t_sub) * is_fac)
                 sink = max (pidep, tmp, - qi (k))
-                ! -------------------------------------------------------------------------
-                ! Resolution-Dependent Evaporation and Sublimation Shutoff
-                ! -------------------------------------------------------------------------
-                ! At coarse resolutions (onemsig=0), this explicitly zeroes out grid-scale
-                ! evaporation and sublimation inside the GFDL microphysics. 
-                ! Why? Coarse grid-scale microphysics assumes precipitation is uniform across 
-                ! the 50km grid box, which would over-expose it to dry air and artificially 
-                ! evaporate almost all falling rain before it hits the ground.
-                ! Instead, evaporation of sub-grid precipitation shafts is handled upstream 
-                ! by the macro-physics scheme (cldmacro using CCW_EVAP_EFF/CCI_EVAP_EFF).
-                ! This onemsig switch safely prevents double-evaporation.
-                ! -------------------------------------------------------------------------
-                sink = sink*onemsig ! resolution dependent subl 0:1 coarse:fine
+                sink = sink * onemsig ! resolution dependent ice sublimation (onemsig_evap_mask bit 4)
                 mppsi = mppsi - sink * dp (k) * convt
                 ! 3D ice sublimation export
                 rsubl (k) = rsubl (k) - sink * dp (k) * convt
@@ -5462,6 +5486,8 @@ subroutine psdep_pssub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
     integer :: k
 
     real :: sink, tin, dqdt, qsi, qden, t2, dq, pssub
+
+    if (.not. do_psdep_pssub) return
 
     do k = ks, ke
 
@@ -5531,6 +5557,8 @@ subroutine pgdep_pgsub (ks, ke, dts, qa, qv, ql, qr, qi, qs, qg, tz, dp, cvm, te
     integer :: k
 
     real :: sink, tin, dqdt, qsi, qden, t2, dq, pgsub
+
+    if (.not. do_pgdep_pgsub) return
 
     do k = ks, ke
 
@@ -6848,6 +6876,7 @@ subroutine praut_simp (ks, ke, dts, dp, tz, qa, qv, ql, qr, qi, qs, qg, mppar, c
 
             sink = fac_l2r * (ql (k) - ql0_max)
             mppar = mppar + sink * dp (k) * convt
+            dg_proc (k, 1) = dg_proc (k, 1) + sink
 
             call update_qq (qa (k), qv (k), ql (k), qr (k), qi (k), qs (k), qg (k), &
                 0., - sink, sink, 0., 0., 0., 'praut_simp')

@@ -41,8 +41,9 @@ module gfdl2_cloud_microphys_mod
   ! use fms_mod, only: write_version_number, open_namelist_file, &
   !                    check_nml_error, close_file, file_exist,  &
   !                    fms_init
-    use GEOSmoist_Process_Library, only: sigma, ice_fraction, LDRADIUS4
+    use GEOSmoist_Process_Library, only: ice_fraction, LDRADIUS4
     use MAPL, only: MAPL_AM_I_ROOT
+    use GEOS_ConfigMod, only: dp_sigma
 
     implicit none
 
@@ -650,7 +651,7 @@ subroutine mpdrv (hydrostatic, uin, vin, w, delp, pt, qv, ql, qr, qi, qs,     &
         endif
 
         ! 1 minus sigma used to control resolution sensitive parameters
-        onemsig = 1.0 - sigma(sqrt(area1(i)))
+        onemsig = 1.0 - dp_sigma(sqrt(area1(i)))
 
         ! -----------------------------------------------------------------------
         ! calculate cloud condensation nuclei (ccn)
