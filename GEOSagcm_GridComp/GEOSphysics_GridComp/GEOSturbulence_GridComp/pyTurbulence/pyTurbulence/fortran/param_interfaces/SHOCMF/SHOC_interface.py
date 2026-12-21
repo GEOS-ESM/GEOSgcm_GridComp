@@ -69,6 +69,7 @@ class SHOCGEOSInterface(UserCode):
 
         assert self._managed_state  # type: ignore[unreachable]
         self._managed_state.register_2D("input.SH", "SH", import_repository)
+        self._managed_state.register_2D("input.LOBUKHOV", "LOBUKHOV", export_repository, alloc=True)
         self._managed_state.register_K_interface("input.PLE", "PLE", import_repository)
         self._managed_state.register_K_interface("input.ZLE", "ZLE", import_repository)
         self._managed_state.register("input.U", "U", import_repository)
@@ -115,14 +116,12 @@ class SHOCGEOSInterface(UserCode):
         with TimedCUDAProfiler("SHOC", {}):
             with TimedCUDAProfiler("SHOC - State copy", {}):
                 self._managed_state.fortran_to_ndsl()
-                #self._managed_state.record("SHOC-In")
 
             with TimedCUDAProfiler("SHOC Numerics", {}):
                 self._shoc()
 
             with TimedCUDAProfiler("SHOC - State copy-back", {}):
                 self._managed_state.ndsl_to_fortran()
-                #self._managed_state.record("SHOC-Out")
 
     def finalize(self, mapl_state, import_state, export_state) -> None:
         assert self._managed_state

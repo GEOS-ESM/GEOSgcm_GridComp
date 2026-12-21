@@ -492,6 +492,7 @@ def eddy_length3(
     smixt1: FloatField,
     smixt2: FloatField,
     smixt3: FloatField,
+    lobukhov: FloatFieldIJ,
 ):
     """
     Calculate turbulent length scale: Part II
@@ -509,6 +510,7 @@ def eddy_length3(
         smixt1 [FloatField]: Surface length scale [m]
         smixt2 [FloatField]: Turbulent length scale [m]
         smixt3 [FloatField]: Stability length scale [m]
+        lobukhov [FloatFieldIJ]: Monin-Obukhov Length [m]
     """
     from __externals__ import k_end, LENOPT, LENFAC1, LENFAC2, LENFAC3
 
@@ -544,9 +546,20 @@ def eddy_length3(
 
     with computation(PARALLEL), interval(0,-1):
         if LENOPT < 4:
-            smixt1 = constants.vonk*zl*LENFAC1
+            if lobukhov > 0.1:
+                smixt1 = constants.vonk*zl*LENFAC1 / (1.+3.*zl/lobukhov)
+            elif lobukhov < -0.1:
+                smixt1 = constants.vonk*zl*LENFAC1 * (1.-10.*zl/lobukhov)**0.2
+            else:
+                smixt1 = constants.vonk*zl*LENFAC1
+            
             smixt2 = sqrt(l_par*400.*tkes)*LENFAC2
-            smixt3 = max(0.05,tkes)*LENFAC3/(sqrt(brunt2))
+
+            if zl < 0.75*dryzpbl or zl < 500.:
+                smixt3 = max(0.05,tkes)*2.*LENFAC3/(sqrt(brunt2))
+            else:
+                smixt3 = max(0.05,tkes)*LENFAC3/(sqrt(brunt2))
+                 
 
     with computation(PARALLEL), interval(0,-1):
         if LENOPT < 4:
@@ -561,10 +574,10 @@ def eddy_length3(
                 smixt = wrk1 + (smixt1-wrk1)*exp(-(zl/100.))
             else:
                 smixt = wrk1
+
         elif (LENOPT == 2):
             smixt = 3./(1./smixt1+1./smixt2+1./smixt3)
-        # elif LENOPT == 3:
-        #     smixt = sqrt(3./(1./smixt1**2+1./smixt2**2+1./smixt3**2))
+
         elif LENOPT == 3:
             if smixt1 <= 0. or smixt2 <= 0. or smixt3 <= 0.:
                 smixt = constants.min_eddy_length_scale
@@ -865,6 +878,7 @@ class RUN_SHOC(NDSLRuntime):
             quantity_factory (QuantityFactory): Factory for creating quantities.
             config (dataclass): Data class containing configuration dependent
             constants.
+            state (dataclass): Data class containing SHOC state variables.
         """
 
         super().__init__(stencil_factory)
@@ -990,10 +1004,6 @@ class RUN_SHOC(NDSLRuntime):
         doi: 10.1002/jame.200118. (further referred to as BK13)
 
         For NDSL-specific questions, email katrina.fandrich@nasa.gov
-        ##############################################################################
-
-        Arguments:
-            state: SHOCMFState
         """
 
         # Reset locals
@@ -1187,6 +1197,7 @@ class RUN_SHOC(NDSLRuntime):
             smixt1=self._locals.smixt1,
             smixt2=self._locals.smixt2,
             smixt3=self._locals.smixt3,
+            lobukhov=self._state.input.LOBUKHOV,
         )
 
         self._solve_tke(

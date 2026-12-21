@@ -19,7 +19,6 @@ module GEOS_TurbulenceGridCompMod
   use shoc
   use edmf_mod, only: run_edmf,mfparams
   use scm_surface, only : surface_layer, surface
-  use ieee_exceptions
 
 #ifdef _CUDA
   use cudafor
@@ -249,9 +248,6 @@ contains
     call ESMF_GridCompGet( GC, CONFIG=CF, NAME=COMP_NAME, RC=STATUS )
     VERIFY_(STATUS)
     Iam = trim(COMP_NAME) // Iam
-
-   print *, "STOPPING IEEE"
-   call ieee_set_halting_mode(ieee_all, .false.)
 
 ! Get my MAPL_Generic state
 !--------------------------
@@ -3016,6 +3012,7 @@ end if
                                             TKEBUOY,TKESHEAR,TKEDISS,TKEDISSx, &
                                             SL2, SL3, W2, W3, WSL, SLQT !, W3CANUTO, QT2DIAG,SL2DIAG,SLQTDIAG
      real, dimension(:,:), pointer       :: edmf_depth, lobukhov
+     real                                :: obukhov_denom
 
 ! EDMF variables
      real, dimension(:,:,:), pointer     :: edmf_dry_a,edmf_moist_a,edmf_frc, edmf_dry_w,edmf_moist_w, &
@@ -3326,8 +3323,6 @@ end if
             call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5,  RC=STATUS); VERIFY_(STATUS)
             call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2,    RC=STATUS); VERIFY_(STATUS)
             call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , RC=STATUS); VERIFY_(STATUS)
-            !call MAPL_pybridge_gcinit( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_In", MAPL, IMPORT, EXPORT )
-            !call MAPL_pybridge_gcinit( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_Out", MAPL, IMPORT, EXPORT )
          endif !ENDIF USE_PYTURB_SHOC
      else
        call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 1.0 , RC=STATUS); VERIFY_(STATUS)
@@ -3979,11 +3974,21 @@ end if
    ENDIF
    
    call MAPL_TimerOff(MAPL,"---MASSFLUX")
-
-   ! Uncomment this after talking to Nathan KMF 10/21/26
-   ! if (associated(lobukhov)) then
-   !    lobukhov = -ustar**3 * thv(:,:,LM) / (0.4*MAPL_GRAV*(sh+mapl_epsilon*thv(:,:,LM)*evap)/(MAPL_CP*rhoe(:,:,LM)))
-   ! end if
+   
+   if (associated(lobukhov)) then
+       do j = 1, JM
+         do i = 1, IM
+            obukhov_denom = 0.4*MAPL_GRAV*(sh(i,j)+mapl_epsilon*thv(i,j,LM)*evap(i,j)) / &
+                            (MAPL_CP*rhoe(i,j,LM))
+            if (obukhov_denom /= 0.0) then
+               lobukhov(i,j) = -ustar(i,j)**3 * thv(i,j,LM) / obukhov_denom
+            else
+               ! SHOC uses zero Obukhov length as the neutral sentinel.
+               lobukhov(i,j) = 0.0
+            end if
+         end do
+      end do
+   end if
    
 !!!=================================================================
 !!!===========================  SHOC  ==============================
@@ -4012,7 +4017,6 @@ end if
          call cpu_time(finish)
          if (rank == 0) print *, 'NDSL SHOC time taken (with interface) = ', finish - start, 's'
       else
-      !call MAPL_pybridge_gcrun_with_internal( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_In", MAPL, IMPORT, EXPORT, INTERNAL )
       call cpu_time(start)
       call RUN_SHOC( IM, JM, LM, LM+1, DT,  &
                   !== Inputs ==
@@ -4059,14 +4063,10 @@ end if
       KH(:,:,1:LM) = TKH(:,:,1:LM)
       call cpu_time(finish)
       if (rank == 0) print *, 'Fortran SHOC time taken = ', finish - start, 's'
-      !call MAPL_pybridge_gcrun_with_internal( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_Out", MAPL, IMPORT, EXPORT, INTERNAL )
       endif ! ENDIF USE_PYTURB_SHOC
 
       if (USE_PYTURB_SHOC) then
          call MAPL_pybridge_gcfinalize( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT )
-      !else
-         !call MAPL_pybridge_gcfinalize( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_In", MAPL, IMPORT, EXPORT )
-         !call MAPL_pybridge_gcfinalize( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface_NOOP_Out", MAPL, IMPORT, EXPORT )
       endif
 
       call MAPL_TimerOff (MAPL,name="---SHOC" ,RC=STATUS)

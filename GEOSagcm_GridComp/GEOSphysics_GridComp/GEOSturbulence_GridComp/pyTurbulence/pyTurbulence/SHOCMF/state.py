@@ -279,6 +279,15 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
+        LOBUKHOV: Quantity = dataclasses.field(
+            metadata={
+                "name": "LOBUKHOV",
+                "dims": [I_DIM, J_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
 
 
     @dataclasses.dataclass

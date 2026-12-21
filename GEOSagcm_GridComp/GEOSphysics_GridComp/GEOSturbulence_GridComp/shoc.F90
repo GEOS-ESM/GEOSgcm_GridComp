@@ -754,17 +754,14 @@ contains
              if ( shocparams%LENOPT .lt. 4 ) then
 
                  ! Surface length scale, following Olson et al 2026
-                !  if (lobukhov(i,j).gt.0.1) then
-                !     smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 / (1.+3.*zl(i,j,k)/lobukhov(i,j))
-                !  else if (lobukhov(i,j).lt.-0.1) then
-                !     smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 * (1.-10.*zl(i,j,k)/lobukhov(i,j))**0.2
-                !  else
-                !     smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1
-                !  end if
+                 if (lobukhov(i,j).gt.0.1) then
+                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 / (1.+3.*zl(i,j,k)/lobukhov(i,j))
+                 else if (lobukhov(i,j).lt.-0.1) then
+                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1 * (1.-10.*zl(i,j,k)/lobukhov(i,j))**0.2
+                 else
+                    smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1
+                 end if
 !                 smixt1(i,j,k) = sqrt(400.*tkes*vonk*zl(i,j,k))*shocparams%LENFAC1  ! original SHOC, includes TKE
-
-                 ! Original smixt1 code KMF 10/21/26
-                 smixt1(i,j,k) = vonk*zl(i,j,k)*shocparams%LENFAC1
 
                  ! Turbulent length scale
                  smixt2(i,j,k) = sqrt(l_par(i,j,k)*400.*tkes)*shocparams%LENFAC2
@@ -774,11 +771,11 @@ contains
                  ! but retain full sensitivity in free atmosphere. This is
                  ! a 'kludge' to increase TKE in stable BLs while suppressing
                  ! it in cumulus layers.
-!                 if ( zl(i,j,k).lt.0.75*dryzpbl(i,j) .or. zl(i,j,k).lt.500. ) then
-!                    smixt3(i,j,k) = max(0.05,tkes)*2.*shocparams%LENFAC3/(sqrt(brunt2(i,j,k)))
-!                 else
+                 if ( zl(i,j,k).lt.0.75*dryzpbl(i,j) .or. zl(i,j,k).lt.500. ) then
+                    smixt3(i,j,k) = max(0.05,tkes)*2.*shocparams%LENFAC3/(sqrt(brunt2(i,j,k)))
+                 else
                     smixt3(i,j,k) = max(0.05,tkes)*shocparams%LENFAC3/(sqrt(brunt2(i,j,k)))
-!                 end if
+                 end if
 
                  ! Limit component length scales to less than maximum
                  smixt1(i,j,k) = min(max_eddy_length_scale,smixt1(i,j,k))
