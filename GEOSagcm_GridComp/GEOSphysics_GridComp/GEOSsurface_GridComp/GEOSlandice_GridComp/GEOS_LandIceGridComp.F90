@@ -665,6 +665,16 @@ module GEOS_LandiceGridCompMod
   VERIFY_(STATUS)
 
   call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'snow_total_mass_change_due_to_repartition',   &
+    UNITS              = 'kg m-2 s-1'                ,&
+    SHORT_NAME         = 'WESNREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
+
+  call MAPL_AddExportSpec(GC,                    &
     LONG_NAME          = 'frozen_runoff_due_to_fixed_max_depth',   &
     UNITS              = 'kg m-2 s-1'                ,&
     SHORT_NAME         = 'WESNBOT'                   ,&
@@ -2682,6 +2692,7 @@ contains
    real, pointer, dimension(:  )  :: SD1PC
    real, pointer, dimension(:,:)  :: WEPERC
    real, pointer, dimension(:,:)  :: WEREP
+   real, pointer, dimension(:  )  :: WEREPT
    real, pointer, dimension(:  )  :: WEBOT
    real, pointer, dimension(:,:)  :: WEDENS
    real, pointer, dimension(:  )  :: EVAPOUT
@@ -2851,6 +2862,7 @@ contains
    real,    allocatable           :: WESNSC(:), SNDZSC(:), WESNPREC(:),   &
                                      SNDZPREC(:),  SNDZ1PERC(:)
    real,    allocatable           :: WESNPERC(:,:), WESNDENS(:,:), WESNREPAR(:,:)
+   real,    allocatable           :: WESNREPART(:)
    real,    allocatable           :: WESNBOT(:)
    real,    allocatable           :: LANDICELT(:)
    real,    allocatable           :: RCONSTIT(:,:,:)
@@ -3050,6 +3062,7 @@ end if
    call MAPL_GetPointer(EXPORT,WEPERC , 'WESNPERC' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEDENS , 'WESNDENS' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEREP  , 'WESNREPAR', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,WEREPT  , 'WESNREPART', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEBOT  , 'WESNBOT', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,QST    , 'QST'    , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,TST    , 'TST'    , RC=STATUS); VERIFY_(STATUS)
@@ -4021,6 +4034,10 @@ end if
 
     if(associated(WEREP )) then
        WEREP =  WESNREPAR / DT
+    end if
+
+    if(associated(WEREPT )) then
+       WEREPT =  sum(WESNREPAR,dim=2) / DT
     end if
 
     if(associated(WEBOT )) then

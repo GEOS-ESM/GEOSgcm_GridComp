@@ -1265,7 +1265,7 @@ contains
        tol_new(i)=bol_new(i-1)
        bol_new(i)=bol_new(i-1)+thickness(i)
     enddo
-    
+
     !**** Redistribute quantities
     
     !**** Step 1: Do top layer
@@ -1300,10 +1300,6 @@ contains
        
     enddo
 
-    ! force relayering to conserve snow mass (removes float32 "bottom sliver"):
-    ! residual accumulated in real(8), added to the bottom layer
-    s(N_snow,2) = s(N_snow,2) + real( sum(real(wesn,kind=8)) - sum(real(s(:,2),kind=8)), kind=kind(s) )
-    
     htsnn = s(:,1)
     wesn  = s(:,2)
     do k=1,N_Constit
