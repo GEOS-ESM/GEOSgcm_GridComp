@@ -13,24 +13,12 @@ module GeosLisTransfer
    implicit none
    private
 
-   public :: GeosTileField, LisGridField
    public :: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
    public :: create_lis_grid
    public :: convert_mapl_locstream_to_esmf
 
    ! LIS_GridComp runs a single LIS nest
    integer, parameter :: NEST = 1
-
-   type :: GeosTileField
-      type(MAPL_LocStream) :: locstream
-      character(len=:), allocatable :: name
-      real(real32), pointer :: values(:) => null()
-   end type GeosTileField
-
-   type :: LisGridField
-      character(len=:), allocatable :: name
-      real(real32), pointer :: values(:, :) => null()
-   end type LisGridField
 
 contains
 
@@ -158,20 +146,30 @@ contains
    end function create_lis_grid
 
    ! Placeholder: GEOS-tile-to-LIS-grid transfer is not implemented yet
-   subroutine transfer_geos_tile_to_lis_grid(geos_tile_field, lis_grid_field, communicator, rc)
-      type(GeosTileField), intent(in) :: geos_tile_field
-      type(LisGridField), intent(inout) :: lis_grid_field
+   subroutine transfer_geos_tile_to_lis_grid( &
+        geos_esmf_locstream, geos_tile_values, &
+        communicator, &
+        lis_grid, lis_grid_values, rc)
+      type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      real(real32), intent(in) :: geos_tile_values(:)
       integer, intent(in) :: communicator
+      type(ESMF_Grid), intent(in) :: lis_grid
+      real(real32), intent(out) :: lis_grid_values(:, :)
       integer, intent(out) :: rc
 
       _RETURN(_FAILURE)
    end subroutine transfer_geos_tile_to_lis_grid
 
    ! Placeholder: LIS-grid-to-GEOS-tile transfer is not implemented yet
-   subroutine transfer_lis_grid_to_geos_tile(lis_grid_field, geos_tile_field, communicator, rc)
-      type(LisGridField), intent(in) :: lis_grid_field
-      type(GeosTileField), intent(inout) :: geos_tile_field
+   subroutine transfer_lis_grid_to_geos_tile( &
+        lis_grid, lis_grid_values, &
+        communicator, &
+        geos_esmf_locstream, geos_tile_values, rc)
+      type(ESMF_Grid), intent(in) :: lis_grid
+      real(real32), intent(in) :: lis_grid_values(:, :)
       integer, intent(in) :: communicator
+      type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      real(real32), intent(out) :: geos_tile_values(:)
       integer, intent(out) :: rc
 
       _RETURN(_FAILURE)
