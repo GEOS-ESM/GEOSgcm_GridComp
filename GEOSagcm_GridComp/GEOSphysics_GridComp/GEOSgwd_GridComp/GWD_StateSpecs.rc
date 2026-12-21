@@ -73,6 +73,16 @@ category: EXPORT
  BKG_TAU_CNV |         | 1        | xy   | N    | background_stress_forcing_convective
  BKG_TAU_DRY |         | 1        | xy   | N    | background_stress_forcing_dry_frontal
  BKG_TAU_MST |         | 1        | xy   | N    | background_stress_forcing_mst_frontal
+ BKG_Q0      |         | K s-1    | xy   | N    | background_source_peak_heating_rate_used_for_stress
+ BKG_HDEPTH  |         | m        | xy   | N    | background_source_heating_depth_after_qbo_scaling
+ BKG_HDIDX   |         | 1        | xy   | N    | background_source_heating_depth_table_index
+ BKG_MMULT   |         | 1        | xy   | N    | background_source_frontal_moist_multiplier
+ BKG_SRCLEV  |         | 1        | xy   | N    | background_source_launch_level_index
+ BKG_CNVFLAG |         | 1        | xy   | N    | background_source_convective_regime_flag
+ BKG_CNV_TAUE |        | Pa       | xy   | N    | convective_source_stress_eastward_waves
+ BKG_CNV_TAUW |        | Pa       | xy   | N    | convective_source_stress_westward_waves
+ BKG_CNV_CE  |         | m s-1    | xy   | N    | convective_source_mean_phase_speed_eastward_waves
+ BKG_CNV_CW  |         | m s-1    | xy   | N    | convective_source_mean_phase_speed_westward_waves
  TAUGWX     |          | N m-2    | xy   | N    | surface_eastward_gravity_wave_stress
  TAUGWY     |          | N m-2    | xy   | N    | surface_northward_gravity_wave_stress
  TAUOROX    |          | N m-2    | xy   | N    | surface_eastward_orographic_gravity_wave_stress

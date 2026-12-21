@@ -13,7 +13,7 @@ module GEOS_GFDL_1M_InterfaceMod
   use ESMF
   use MAPL
   use GEOS_UtilsMod
-  use GEOS_ConfigMod, only: config_pdfshape, jason_on
+  use GEOS_ConfigMod, only: config_pdfshape, jason_on, lugh_on
   use GEOS_RadarMod
   use GEOSmoist_Process_Library
   use Aer_Actv_Single_Moment
@@ -46,11 +46,13 @@ module GEOS_GFDL_1M_InterfaceMod
   character(len=ESMF_MAXSTR)        :: COMP_NAME
 
   ! Local resource variables
+  real    :: RHC_MAX
   real    :: RHC_UNST_SFC, RHC_UNST_TOP, RHC_UNST_PMID, RHC_UNST_PWID
   real    :: RHC_STAB_SFC, RHC_STAB_TOP, RHC_STAB_PMID, RHC_STAB_PWID
+  real    :: TURNRHCRIT_TOP, TURNRHCRIT_SFC
+  real    :: MIN_RH_FREE, MAX_RH_CRIT, MIN_RH_UNSTABLE, MIN_RH_STABLE
   real    :: TAU_EVAP, CCW_EVAP_EFF
   real    :: TAU_SUBL, CCI_EVAP_EFF
-  real    :: LS_EVAP_EFF, LS_SUBL_EFF, EDMF_CN_FRAC
   real    :: ANV_ICEFALL
   real    :: LS_ICEFALL
   real    :: FAC_RL
@@ -63,8 +65,8 @@ module GEOS_GFDL_1M_InterfaceMod
   logical :: LPHYS_HYDROSTATIC
   logical :: LMELTFRZ_CLDMACRO
   logical :: LMELTFRZ_CLDMICRO
-  real    :: GFDL_MP_KLID
   real    :: GFDL_MP_PLID   ! hPa: GFDL-MP is off above the first layer with mid-pressure >= PLID (used if KLID is not set)
+  integer :: KLID
   logical :: KLID_REPORTED = .false.
 
   logical :: REPORT_GFDL_1M_NEGATIVES
@@ -283,8 +285,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     CHARACTER(len=ESMF_MAXSTR) :: errmsg
 
     call MAPL_Get(MAPL, LM=LM, RC=STATUS ); VERIFY_(STATUS)
-    LUGH_CLD = .not. jason_on(MAPL,'CLD',LM)
-    if (LUGH_CLD) call set_lugh_process_library()
+    LUGH_CLD = lugh_on(MAPL,'CLD',LM)
     call MAPL_Get(MAPL, RUNALARM=ALARM, RC=STATUS );VERIFY_(STATUS)
     call ESMF_AlarmGet(ALARM, RingInterval=TINT, RC=STATUS); VERIFY_(STATUS)
     call ESMF_TimeIntervalGet(TINT,   S_R8=DT_R8,RC=STATUS); VERIFY_(STATUS)
@@ -342,23 +343,40 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     ! -----------------------------------------------------------------------------------------
     ! MACROPHYSICS: CRITICAL RELATIVE HUMIDITY (RHCRIT) PROFILES
     ! -----------------------------------------------------------------------------------------
-    ! Controls the grid-mean relative humidity threshold required for sub-grid cloud formation 
-    ! and maintenance. A higher RHCRIT assumes a highly homogeneous grid box (requiring near 
-    ! 100% RH to form clouds), while a lower RHCRIT assumes high sub-grid moisture variance.
-    ! RHCRIT(p) is a blend, weighted by the EIS factor (EISFAC), of two tanh pressure profiles:
-    !   RHC(p) = TOP + (SFC - TOP) * 0.5*(1 + tanh((p - PMID)/PWID))
-    !   - RHC_UNST_*: unstable regime (EISFAC = 0), e.g. trade cumulus
-    !   - RHC_STAB_*: stable regime   (EISFAC = 1), e.g. stratocumulus
-    !   SFC  : RHCRIT near the surface;  TOP : RHCRIT aloft (trough)
-    !   PMID : pressure [hPa] of the transition;  PWID : half-width [hPa] of the transition
-    call MAPL_GetResource( MAPL, RHC_UNST_SFC , 'RHC_UNST_SFC:' , DEFAULT= 0.98 , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_UNST_TOP , 'RHC_UNST_TOP:' , DEFAULT= 0.80 , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_UNST_PMID, 'RHC_UNST_PMID:', DEFAULT= 825.0, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_UNST_PWID, 'RHC_UNST_PWID:', DEFAULT= 100.0, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_STAB_SFC , 'RHC_STAB_SFC:' , DEFAULT= 0.95 , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_STAB_TOP , 'RHC_STAB_TOP:' , DEFAULT= 0.80 , RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_STAB_PMID, 'RHC_STAB_PMID:', DEFAULT= 975.0, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, RHC_STAB_PWID, 'RHC_STAB_PWID:', DEFAULT= 25.0 , RC=STATUS); VERIFY_(STATUS)
+    if (LUGH_CLD) then
+        ! Controls the grid-mean relative humidity threshold required for sub-grid cloud formation 
+        ! and maintenance. A higher RHCRIT assumes a highly homogeneous grid box (requiring near 
+        ! 100% RH to form clouds), while a lower RHCRIT assumes high sub-grid moisture variance.
+        ! RHCRIT(p) is a blend, weighted by the EIS factor (EISFAC), of two tanh pressure profiles:
+        !   RHC(p) = TOP + (SFC - TOP) * 0.5*(1 + tanh((p - PMID)/PWID))
+        !   - RHC_UNST_*: unstable regime (EISFAC = 0), e.g. trade cumulus
+        !   - RHC_STAB_*: stable regime   (EISFAC = 1), e.g. stratocumulus
+        !   SFC  : RHCRIT near the surface;  TOP : RHCRIT aloft (trough)
+        !   PMID : pressure [hPa] of the transition;  PWID : half-width [hPa] of the transition
+        call MAPL_GetResource( MAPL, RHC_UNST_SFC , 'RHC_UNST_SFC:' , DEFAULT= 0.98 , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_UNST_TOP , 'RHC_UNST_TOP:' , DEFAULT= 0.80 , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_UNST_PMID, 'RHC_UNST_PMID:', DEFAULT= 825.0, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_UNST_PWID, 'RHC_UNST_PWID:', DEFAULT= 100.0, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_STAB_SFC , 'RHC_STAB_SFC:' , DEFAULT= 0.95 , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_STAB_TOP , 'RHC_STAB_TOP:' , DEFAULT= 0.80 , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_STAB_PMID, 'RHC_STAB_PMID:', DEFAULT= 975.0, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_STAB_PWID, 'RHC_STAB_PWID:', DEFAULT= 25.0 , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, RHC_MAX      , 'RHC_MAX:'      , DEFAULT= 0.999, RC=STATUS); VERIFY_(STATUS)
+     else
+        !   - TURNRHCRIT_SFC  : Height [m] of the boundary layer top. If <= 0.0, dynamically tracks 
+        !                       the prognostic PBL height (KPBLSC). If > 0.0, acts as a static height.
+        !   - MAX_RH_CRIT     : Absolute ceiling [fraction] applied near the surface (well-mixed BL).
+        !   - MIN_RH_UNSTABLE : Target RHCRIT at PBL top for unstable regimes (e.g., Trade Cumulus).
+        !   - MIN_RH_STABLE   : Target RHCRIT at PBL top for highly stable regimes (e.g., Stratocumulus).
+        !   - MIN_RH_FREE     : Absolute floor [fraction] reached in the heterogeneous free troposphere.
+        !   - TURNRHCRIT_TOP  : Height [m] at which the profile fully relaxes to the MIN_RH_FREE floor.
+        call MAPL_GetResource( MAPL, TURNRHCRIT_SFC  , 'TURNRHCRIT_SFC:'  , DEFAULT= -1.   , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, MAX_RH_CRIT     , 'MAX_RH_CRIT:'     , DEFAULT= 0.9900, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, MIN_RH_UNSTABLE , 'MIN_RH_UNSTABLE:' , DEFAULT= 0.9750, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, MIN_RH_STABLE   , 'MIN_RH_STABLE:'   , DEFAULT= 0.8250, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, MIN_RH_FREE     , 'MIN_RH_FREE:'     , DEFAULT= 0.7250, RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetResource( MAPL, TURNRHCRIT_TOP  , 'TURNRHCRIT_TOP:'  , DEFAULT= 3250. , RC=STATUS); VERIFY_(STATUS)
+    endif
     PDFSHAPE = nint(config_pdfshape(MAPL))
 
     ! -----------------------------------------------------------------------------------------
@@ -419,24 +437,15 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
                                  CCI_EVAP_EFF = 4.e-3
     call MAPL_GetResource( MAPL, CCI_EVAP_EFF, 'CCI_EVAP_EFF:', DEFAULT= CCI_EVAP_EFF, RC=STATUS); VERIFY_(STATUS)
 
-    ! Optional EVAP3/SUBL3 on the large-scale (LS) cloud, alongside the convective (CN) cloud (0 = off)
-    !   - LS_EVAP_EFF : Efficiency for LS Cloud Liquid Water.
-    !   - LS_SUBL_EFF : Efficiency for LS Cloud Ice.
-    call MAPL_GetResource( MAPL, LS_EVAP_EFF, 'LS_EVAP_EFF:', DEFAULT= 0.0, RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, LS_SUBL_EFF, 'LS_SUBL_EFF:', DEFAULT= 0.0, RC=STATUS); VERIFY_(STATUS)
-
-    ! Fraction of the new turbulence (EDMF) LS condensate (DQLDTTRB, DQIDTTRB) moved to the CN species (0 = off)
-    call MAPL_GetResource( MAPL, EDMF_CN_FRAC, 'EDMF_CN_FRAC:', DEFAULT= 0.0, RC=STATUS); VERIFY_(STATUS)
-
     ! -----------------------------------------------------------------------------------------
     ! CONVECTIVE CLOUD FRACTION (CAPE THRESHOLDS) [J/kg]
     ! -----------------------------------------------------------------------------------------
     ! Diagnoses macrophysical convective area fraction derived from Convective Available Potential 
     ! Energy (CAPE). Scales linearly from 0.0 at MIN to 1.0 at MAX.
     ! CNV_FRACTION_EXP : Exponent applied to the CAPE based fraction (1.0 = linear, < 0 = inverse power).
-    call MAPL_GetResource( MAPL, CNV_FRACTION_MIN, 'CNV_FRACTION_MIN:', DEFAULT= merge( 300.0,  500.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, CNV_FRACTION_MAX, 'CNV_FRACTION_MAX:', DEFAULT= merge(2000.0, 1500.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetResource( MAPL, CNV_FRACTION_EXP, 'CNV_FRACTION_EXP:', DEFAULT= merge(   0.7,    1.0, LUGH_CLD), RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, CNV_FRACTION_MIN, 'CNV_FRACTION_MIN:', DEFAULT=  300.0, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, CNV_FRACTION_MAX, 'CNV_FRACTION_MAX:', DEFAULT= 2000.0, RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, CNV_FRACTION_EXP, 'CNV_FRACTION_EXP:', DEFAULT=    0.7, RC=STATUS); VERIFY_(STATUS)
 
     ! -----------------------------------------------------------------------------------------
     ! MACROPHYSICS & PHASE SWITCHES
@@ -446,7 +455,7 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
     ! USE_BERGERON            : Activates macrophysical Wegener-Bergeron-Findeisen logic 
     !                           (e.g., modifying mixed-phase cloud fraction and phase overlap). 
     !                           Note: Microphysical WBF mass transfer is controlled separately.
-    call MAPL_GetResource( MAPL, ICE_FRACTION_POLYNOMIAL, Label="ICE_FRACTION_POLYNOMIAL:",  default=merge(RAW_MODIS_POLYNOMIAL, V12_ICE_POLYNOMIAL, LUGH_CLD), RC=STATUS) ; VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, ICE_FRACTION_POLYNOMIAL, Label="ICE_FRACTION_POLYNOMIAL:",  default=RAW_MODIS_POLYNOMIAL, RC=STATUS) ; VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, USE_AEROSOL_NN , 'USE_AEROSOL_NN:'  , DEFAULT=USE_AEROSOL_NN, RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, USE_BERGERON   , 'USE_BERGERON:'    , DEFAULT=.FALSE., RC=STATUS); VERIFY_(STATUS)
 
@@ -486,9 +495,8 @@ subroutine GFDL_1M_Initialize (MAPL, CF, CLOCK, IMPORT, EXPORT, RC)
       call WRITE_PARALLEL ("INITIALIZED aer_cloud_init")
     endif
 
-    call MAPL_GetResource( MAPL, GFDL_MP_KLID    , 'GFDL_MP_KLID:'    , DEFAULT= -999.0, RC=STATUS); VERIFY_(STATUS)
     ! raising PLID to 10 hPa to include polar stratospheric clouds.
-    call MAPL_GetResource( MAPL, GFDL_MP_PLID    , 'GFDL_MP_PLID:'    , DEFAULT= merge(-999.0, 10.0, jason_on(MAPL, 'CLD', LM)), RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, GFDL_MP_PLID    , 'GFDL_MP_PLID:'    , DEFAULT= 10.0, RC=STATUS); VERIFY_(STATUS)
 
 end subroutine GFDL_1M_Initialize
 
@@ -532,7 +540,6 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
                                             DUDTmic,  DVDTmic,  DTDTmic, DWDTmic
     real, allocatable, dimension(:,:,:) :: QHAIL_, QGRAUPEL_
     integer, allocatable, dimension(:,:):: KLCL
-    integer                             :: KLID
     real, allocatable, dimension(:,:,:) :: TMP3D
     real, allocatable, dimension(:,:,:) :: DGQ1, DGQ2, DGQ3, DGQ4, DGQ5
     real, allocatable, dimension(:,:)   :: TMP2D
@@ -579,11 +586,13 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     real    :: tmp_val, rand1
     real    :: w_unst, w_stab, rhc_unst, rhc_stab
     real    :: ALPHA, RHCRIT
-    real    :: xfer_l, xfer_i, xfer_cl, qv_pre
+    real    :: qv_pre
     real, pointer, dimension(:,:,:) :: DQLDTTRB, DQIDTTRB
     real    :: fraction_hail
 
+    real :: rhc_base, rhc_blend_ref
     real, allocatable :: facEIS_2d(:,:)
+    real, allocatable :: minrhcrit_2d(:,:), turnrhcrit_2d(:,:), min_rh_free_2d(:,:)
     real, allocatable :: qg_col(:), qh_col(:), prs_col(:), dbz_col(:)
 
     integer :: IM,JM,LM
@@ -720,9 +729,7 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
     U0       = U
     V0       = V
     KLCL     = FIND_KLCL( T, Q, PLmb, IM, JM, LM )
-    if (GFDL_MP_KLID > 0.0) then
-        KLID = GFDL_MP_KLID
-    else if (GFDL_MP_PLID > 0.0) then
+    if (GFDL_MP_PLID > 0.0) then
         KLID = LM
         do L = 1, LM
            if (minval(PLmb(:,:,L)) >= GFDL_MP_PLID) then
@@ -913,78 +920,95 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
           enddo
         endif
 
-      ! -----------------------------------------------------------------
-      ! Precalculate 2D arrays (Hoisted out of the L loop)
-      ! -----------------------------------------------------------------
-        allocate(facEIS_2d(IM,JM))
+        ! -----------------------------------------------------------------
+        ! Precalculate 2D arrays (Hoisted out of the L loop)
+        ! -----------------------------------------------------------------
+        if (LUGH_CLD) then
+          allocate(facEIS_2d(IM,JM))
 
-        !$OMP parallel do default(none) &
-        !$OMP shared(IM, JM, EIS, SRF_TYPE, facEIS_2d) &
-        !$OMP private(I, J)
-        do J=1,JM
-          do I=1,IM
-             facEIS_2d(I,J) = get_fac_eis(EIS(I,J),SRF_TYPE(I,J))
+          !$OMP parallel do default(none) &
+          !$OMP shared(IM, JM, EIS, SRF_TYPE, facEIS_2d) &
+          !$OMP private(I, J)
+          do J=1,JM
+            do I=1,IM
+              facEIS_2d(I,J) = get_fac_eis(EIS(I,J),SRF_TYPE(I,J))
+            enddo
           enddo
-        enddo
 
-        ! RHCRIT diagnostics: EIS factor, trough RHCRIT, trough floor, transition pressure
-        call MAPL_GetPointer(EXPORT, EISFAC2D , 'EISFAC' , RC=STATUS); VERIFY_(STATUS)
-        call MAPL_GetPointer(EXPORT, RHCMIN2D , 'RHCMIN' , RC=STATUS); VERIFY_(STATUS)
-        call MAPL_GetPointer(EXPORT, RHCFRE2D , 'RHCFRE' , RC=STATUS); VERIFY_(STATUS)
-        call MAPL_GetPointer(EXPORT, RHCTURN2D, 'RHCTURN', RC=STATUS); VERIFY_(STATUS)
-        if (associated(EISFAC2D )) EISFAC2D  = facEIS_2d
-        if (associated(RHCMIN2D )) RHCMIN2D  = (1.0 - facEIS_2d) * RHC_UNST_TOP  + facEIS_2d * RHC_STAB_TOP
-        if (associated(RHCFRE2D )) RHCFRE2D  = (1.0 - facEIS_2d) * RHC_UNST_TOP  + facEIS_2d * RHC_STAB_TOP
-        if (associated(RHCTURN2D)) RHCTURN2D = (1.0 - facEIS_2d) * RHC_UNST_PMID + facEIS_2d * RHC_STAB_PMID
+          ! RHCRIT diagnostics: EIS factor, trough RHCRIT, trough floor, transition pressure
+          call MAPL_GetPointer(EXPORT, EISFAC2D , 'EISFAC' , RC=STATUS); VERIFY_(STATUS)
+          call MAPL_GetPointer(EXPORT, RHCMIN2D , 'RHCMIN' , RC=STATUS); VERIFY_(STATUS)
+          call MAPL_GetPointer(EXPORT, RHCFRE2D , 'RHCFRE' , RC=STATUS); VERIFY_(STATUS)
+          call MAPL_GetPointer(EXPORT, RHCTURN2D, 'RHCTURN', RC=STATUS); VERIFY_(STATUS)
+          if (associated(EISFAC2D )) EISFAC2D  = facEIS_2d
+          if (associated(RHCMIN2D )) RHCMIN2D  = (1.0 - facEIS_2d) * RHC_UNST_TOP  + facEIS_2d * RHC_STAB_TOP
+          if (associated(RHCFRE2D )) RHCFRE2D  = (1.0 - facEIS_2d) * RHC_UNST_TOP  + facEIS_2d * RHC_STAB_TOP
+          if (associated(RHCTURN2D)) RHCTURN2D = (1.0 - facEIS_2d) * RHC_UNST_PMID + facEIS_2d * RHC_STAB_PMID
+        else
+          allocate(facEIS_2d(IM,JM), minrhcrit_2d(IM,JM), turnrhcrit_2d(IM,JM))
+          allocate(min_rh_free_2d(IM,JM))
+
+          !$OMP parallel do default(none) &
+          !$OMP shared(IM, JM, EIS, SRF_TYPE, MIN_RH_UNSTABLE, MIN_RH_STABLE, &
+          !$OMP        TURNRHCRIT_SFC, ZL0, KPBLSC, facEIS_2d, minrhcrit_2d, &
+          !$OMP        turnrhcrit_2d, min_rh_free_2d, MIN_RH_FREE) &
+          !$OMP private(I, J)
+          do J=1,JM
+            do I=1,IM
+              facEIS_2d(I,J) = get_fac_eis(EIS(I,J),SRF_TYPE(I,J))
+              minrhcrit_2d(I,J) = MIN_RH_UNSTABLE*(1.0-facEIS_2d(I,J)) + MIN_RH_STABLE*facEIS_2d(I,J)
+              minrhcrit_2d(I,J) = max(0.7, minrhcrit_2d(I,J))
+
+              min_rh_free_2d(I,J) = MIN(minrhcrit_2d(I,J), MIN_RH_FREE)
+
+              if (TURNRHCRIT_SFC <= 0.0) then
+                turnrhcrit_2d(I,J) = ZL0(I, J, NINT(KPBLSC(I,J)))
+              else
+                turnrhcrit_2d(I,J) = TURNRHCRIT_SFC
+              endif
+            enddo
+          enddo
+        endif
 
        ! evap/subl/pdf
         call MAPL_GetPointer(EXPORT, RHCRIT3D,  'RHCRIT', ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
          
-        !$OMP parallel do default(none) &
-        !$OMP shared(LM, JM, IM, Q, T, QLLS, QILS, CLLS, QLCN, QICN, CLCN, KLID, &
-        !$OMP        facEIS_2d, PLmb, RHC_UNST_SFC, RHC_UNST_TOP, RHC_UNST_PMID, RHC_UNST_PWID, &
-        !$OMP        RHC_STAB_SFC, RHC_STAB_TOP, RHC_STAB_PMID, RHC_STAB_PWID, &
-        !$OMP        RHCRIT3D, DT_MOIST, PDFSHAPE, CNV_FRC, SRF_TYPE, ZL0, NACTL, &
-        !$OMP        NACTI, WSL, WQT, SL2, QT2, SLQT, W3, W2, QT3, SL3, PDF_A, PDFITERS, &
-        !$OMP        WTHV2, WQL, USE_BERGERON, RHX, LMELTFRZ_CLDMACRO, CCW_EVAP_EFF, &
-        !$OMP        EVAPC, CCI_EVAP_EFF, SUBLC, QSliq, QSice, LS_EVAP_EFF, LS_SUBL_EFF, &
-        !$OMP        EDMF_CN_FRAC, DQLDTTRB, DQIDTTRB) &
-        !$OMP private(L, J, I, w_unst, w_stab, rhc_unst, rhc_stab, &
-        !$OMP         RHCRIT, ALPHA, xfer_l, xfer_i, xfer_cl, qv_pre)
-        do L=1,LM
-          do J=1,JM
+       !$OMP parallel do default(none) &
+       !$OMP shared(LUGH_CLD, LM, JM, IM, Q, T, QLLS, QILS, CLLS, QLCN, QICN, CLCN, KLID, &
+       !$OMP        facEIS_2d, minrhcrit_2d, turnrhcrit_2d, min_rh_free_2d, &
+       !$OMP        PLmb, ZL0, AREA, RHCRIT3D, &
+       !$OMP        RHC_MAX, RHC_UNST_SFC, RHC_UNST_TOP, RHC_UNST_PMID, RHC_UNST_PWID, &
+       !$OMP        RHC_STAB_SFC, RHC_STAB_TOP, RHC_STAB_PMID, RHC_STAB_PWID, &
+       !$OMP        TURNRHCRIT_TOP, MAX_RH_CRIT, &
+       !$OMP        DT_MOIST, PDFSHAPE, CNV_FRC, SRF_TYPE, NACTL, &
+       !$OMP        NACTI, WSL, WQT, SL2, QT2, SLQT, W3, W2, QT3, SL3, PDF_A, PDFITERS, &
+       !$OMP        WTHV2, WQL, USE_BERGERON, RHX, LMELTFRZ_CLDMACRO, CCW_EVAP_EFF, &
+       !$OMP        EVAPC, CCI_EVAP_EFF, SUBLC, QSliq, QSice, &
+       !$OMP        DQLDTTRB, DQIDTTRB) &
+       !$OMP private(L, J, I, rhc_base, rhc_blend_ref, RHCRIT, ALPHA, qv_pre)
+       do L=1,LM
+         do J=1,JM
            do I=1,IM
-           ! move the new turbulence (EDMF) LS condensate to CN, scaling the cloud fraction with the condensate moved
-             if (EDMF_CN_FRAC > 0.0 .and. associated(DQLDTTRB) .and. associated(DQIDTTRB)) then
-                xfer_l = min( EDMF_CN_FRAC*max(0.0,DQLDTTRB(I,J,L))*DT_MOIST, max(0.0,QLLS(I,J,L)) )
-                xfer_i = min( EDMF_CN_FRAC*max(0.0,DQIDTTRB(I,J,L))*DT_MOIST, max(0.0,QILS(I,J,L)) )
-                if ( (xfer_l + xfer_i) > 0.0 ) then
-                   xfer_cl = CLLS(I,J,L) * (xfer_l + xfer_i) / (QLLS(I,J,L) + QILS(I,J,L))
-                   QLLS(I,J,L) = QLLS(I,J,L) - xfer_l
-                   QLCN(I,J,L) = QLCN(I,J,L) + xfer_l
-                   QILS(I,J,L) = QILS(I,J,L) - xfer_i
-                   QICN(I,J,L) = QICN(I,J,L) + xfer_i
-                   CLLS(I,J,L) = CLLS(I,J,L) - xfer_cl
-                   CLCN(I,J,L) = CLCN(I,J,L) + xfer_cl
-                endif
-             endif
-           ! cleanup clouds before cldmacro
              call FIX_UP_CLOUDS( Q(I,J,L), T(I,J,L), QLLS(I,J,L), QILS(I,J,L), CLLS(I,J,L), &
-                                                     QLCN(I,J,L), QICN(I,J,L), CLCN(I,J,L), &
-                                                     REMOVE_CLOUDS=(L < KLID) )
+                                 QLCN(I,J,L), QICN(I,J,L), CLCN(I,J,L), &
+                                 REMOVE_CLOUDS=(L < KLID) )
+  
+             if (LUGH_CLD) then
+               call calc_rhcrit_lugh(facEIS_2d(I,J), PLmb(I,J,L), rhc_base)
+               rhc_blend_ref = RHC_MAX
+             else
+               call calc_rhcrit_height(facEIS_2d(I,J), minrhcrit_2d(I,J), turnrhcrit_2d(I,J), &
+                                       min_rh_free_2d(I,J), ZL0(I,J,L), rhc_base)
+               rhc_blend_ref = MAX_RH_CRIT
+             endif
+  
+             ! Scale-Aware Blending for RHCRIT (single copy)
+             RHCRIT = rhc_blend_ref + (rhc_base - rhc_blend_ref) * SQRT(SQRT(AREA(I,J)/1.e10))
 
-           ! -----------------------------------------------------------------
-           ! RHCRIT: pressure profiles blended by the EIS factor
-           !   unstable/stable tanh profiles (RHC_UNST_*, RHC_STAB_*) weighted by facEIS
-           ! -----------------------------------------------------------------
-             w_unst   = 0.5 * (1.0 + tanh((PLmb(I,J,L) - RHC_UNST_PMID) / RHC_UNST_PWID))
-             rhc_unst = RHC_UNST_TOP + (RHC_UNST_SFC - RHC_UNST_TOP) * w_unst
-             w_stab   = 0.5 * (1.0 + tanh((PLmb(I,J,L) - RHC_STAB_PMID) / RHC_STAB_PWID))
-             rhc_stab = RHC_STAB_TOP + (RHC_STAB_SFC - RHC_STAB_TOP) * w_stab
-             RHCRIT   = (1.0 - facEIS_2d(I,J)) * rhc_unst + facEIS_2d(I,J) * rhc_stab
-             ALPHA = max(0.0, min(0.3, (1.0-RHCRIT)))
            ! fill RHCRIT export
+             ALPHA = max(0.0, min(0.3, (1.0-RHCRIT)))
              if (associated(RHCRIT3D)) RHCRIT3D(I,J,L) = 1.0-ALPHA
+
            ! Do CLOUD MACRO below the pressure lid
              if (L >= KLID) then
            ! Put condensates in touch with the PDF
@@ -1068,43 +1092,6 @@ subroutine GFDL_1M_Run (GC, IMPORT, EXPORT, CLOCK, RC)
                   QSice(I,J,L)  , &
                 CNV_FRC(I,J)    )
              SUBLC(I,J,L) = ( Q(I,J,L) - SUBLC(I,J,L) ) / DT_MOIST
-             endif
-           ! evaporation / sublimation for LS (added to EVAPC and SUBLC)
-             if (LS_EVAP_EFF > 0.0) then
-             qv_pre = Q(I,J,L)
-             call EVAP3 (         &
-                  DT_MOIST      , &
-                  LS_EVAP_EFF   , &
-               RHCRIT3D(I,J,L)  , &
-                   PLmb(I,J,L)  , &
-                      T(I,J,L)  , &
-                      Q(I,J,L)  , &
-                   QLLS(I,J,L)  , &
-                   QILS(I,J,L)  , &
-                   CLLS(I,J,L)  , &
-                  NACTL(I,J,L)  , &
-                  NACTI(I,J,L)  , &
-                  QSliq(I,J,L)  , &
-                CNV_FRC(I,J)    )
-             EVAPC(I,J,L) = EVAPC(I,J,L) + ( Q(I,J,L) - qv_pre ) / DT_MOIST
-             endif
-             if (LS_SUBL_EFF > 0.0) then
-             qv_pre = Q(I,J,L)
-             call SUBL3 (        &
-                  DT_MOIST      , &
-                  LS_SUBL_EFF   , &
-               RHCRIT3D(I,J,L)  , &
-                   PLmb(I,J,L)  , &
-                      T(I,J,L)  , &
-                      Q(I,J,L)  , &
-                   QLLS(I,J,L)  , &
-                   QILS(I,J,L)  , &
-                   CLLS(I,J,L)  , &
-                  NACTL(I,J,L)  , &
-                  NACTI(I,J,L)  , &
-                  QSice(I,J,L)  , &
-                CNV_FRC(I,J)    )
-             SUBLC(I,J,L) = SUBLC(I,J,L) + ( Q(I,J,L) - qv_pre ) / DT_MOIST
              endif
              endif
            ! cleanup clouds after cldmacro
@@ -1729,5 +1716,40 @@ subroutine GFDL_1M_Finalize(gc, import, export, rc)
   endif
 
 end subroutine GFDL_1M_Finalize
+
+      subroutine calc_rhcrit_lugh(fac_eis, p_mb, rhcrit_out)
+        real, intent(in)  :: fac_eis, p_mb
+        real, intent(out) :: rhcrit_out
+        real :: w_unst, w_stab, rhc_unst, rhc_stab
+
+        w_unst     = 0.5 * (1.0 + tanh((p_mb - RHC_UNST_PMID) / RHC_UNST_PWID))
+        rhc_unst   = RHC_UNST_TOP + (RHC_UNST_SFC - RHC_UNST_TOP) * w_unst
+        w_stab     = 0.5 * (1.0 + tanh((p_mb - RHC_STAB_PMID) / RHC_STAB_PWID))
+        rhc_stab   = RHC_STAB_TOP + (RHC_STAB_SFC - RHC_STAB_TOP) * w_stab
+        rhcrit_out = (1.0 - fac_eis) * rhc_unst + fac_eis * rhc_stab
+      end subroutine calc_rhcrit_lugh
+
+      subroutine calc_rhcrit_height(fac_eis, min_rhc, turn_rhc, min_rh_free, z_l, rhcrit_out)
+        real, intent(in)  :: fac_eis, min_rhc, turn_rhc, min_rh_free, z_l
+        real, intent(out) :: rhcrit_out
+        real :: transition_thickness, start_height, upper_scale, x_norm
+
+        transition_thickness = 0.25 * turn_rhc
+        start_height         = turn_rhc - transition_thickness
+
+        if (z_l >= turn_rhc) then
+          if (z_l < TURNRHCRIT_TOP) then
+            upper_scale = (z_l - turn_rhc) / (TURNRHCRIT_TOP - turn_rhc)
+            rhcrit_out  = min_rhc - (min_rhc - min_rh_free) * upper_scale
+          else
+            rhcrit_out  = min_rh_free
+          endif
+        else if (z_l <= start_height) then
+          rhcrit_out = MAX_RH_CRIT
+        else
+          x_norm     = max(0.0, min(1.0, (turn_rhc - z_l) / transition_thickness))
+          rhcrit_out = min_rhc + (MAX_RH_CRIT - min_rhc) * (x_norm * x_norm * (3.0 - 2.0 * x_norm))
+        endif
+      end subroutine calc_rhcrit_height
 
 end module GEOS_GFDL_1M_InterfaceMod

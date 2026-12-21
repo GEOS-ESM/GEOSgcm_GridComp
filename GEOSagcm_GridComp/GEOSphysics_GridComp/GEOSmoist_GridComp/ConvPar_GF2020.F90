@@ -13,9 +13,10 @@ MODULE ConvPar_GF2020
 
   USE module_gate
   USE MAPL
-  use aer_cloud
+  USE GEOS_ConfigMod, only: sh_sigma, md_sigma, dp_sigma
+  USE aer_cloud
   USE ConvPar_GF_SharedParams
-  USE GEOSmoist_Process_Library, ONLY: sigma, SH_MD_DP, ICE_FRACTION, make_DropletNumber, make_IceNumber
+  USE GEOSmoist_Process_Library, ONLY: SH_MD_DP, ICE_FRACTION, make_DropletNumber, make_IceNumber
   USE GF2020_2M_MicrophysicsMod
 
   IMPLICIT NONE
@@ -1474,7 +1475,7 @@ CONTAINS
 
     CASE('mid')
        z_cloud_top_min = 2000.  ! Mid-level cloud
-       z_cloud_top_max = 5000.  ! Allow congestus to reach ~500 hPa to build missing mid-level liquid (ql)
+       z_cloud_top_max = 6000.  ! Allow congestus to reach ~500 hPa to build missing mid-level liquid (ql)
        depth_min       = 1000.  ! Noticeable mid-layer depth
        zkbmax          = 4500.  ! MUST be <= (z_cloud_top_max - depth_min)
        zcutdown        = 4000.  ! Shifted upward to fit the new, deeper congestus profile
@@ -1566,17 +1567,23 @@ CONTAINS
   enddo
 
   ! --- Scale Dependence Factor (sig)
-  if( USE_SCALE_DEP == 0 .or. trim(cumulus) == 'shallow' ) then
+  if( USE_SCALE_DEP == 0 ) then
      sig(:) = 1.0
   else
+     select case (trim(cumulus))
+     case ('shallow')
+        sig = sh_sigma(dx)
+     case ('mid')
+        sig = md_sigma(dx)
+     case ('deep')
+        sig = dp_sigma(dx)
+     end select
      do i = its, itf
-        sig(i) = 0.0
         if (stochastic_sig(i) < 0.0) then
            ierr(i)  = 1
            ierrc(i) = 'scale_dep renders convection insignificant'
         endif
         if(ierr(i) /= 0) cycle  !<-- Applied to ALL previous errors
-        sig(i) = sigma(dx(i))
         if (stochastic_sig(i) /= 1.0) then
            sig(i) = sig(i)**(stochastic_sig(i) * MAX(1.0, sig(i)))
         endif
@@ -8568,13 +8575,8 @@ ENDIF
          evap_bcb(i,k) = eff_c_conv(i) * alpha1 * q_deficit * &
                       ( sqrt(po_cup(i,k)/psur(i))/alpha2 * prec_flx(i,k+1)/eff_c_conv(i) )**alpha3
 
-         !--units here: kg[water]/kg[air}/sec * kg[air]/m3 * m = kg[water]/m2/sec
-         if(EVAP_BCB_LIMIT) then
-          !--Limit to ensure precip is non-negative
-          evap_bcb(i,k)= min(evap_bcb(i,k)*dp/g,0.9999*(xmb(i)*(pwo(i,k) + edto(i)*pwdo(i,k))+prec_flx(i,k+1)))
-         else
-          evap_bcb(i,k)= evap_bcb(i,k)*dp/g
-         endif
+         !--Limit to ensure precip is non-negative
+         evap_bcb(i,k)= min(evap_bcb(i,k)*dp/g,0.9999*(xmb(i)*(pwo(i,k) + edto(i)*pwdo(i,k))+prec_flx(i,k+1)))
 
         else
 

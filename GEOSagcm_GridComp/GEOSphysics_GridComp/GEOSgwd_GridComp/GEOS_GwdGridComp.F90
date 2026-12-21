@@ -31,11 +31,11 @@ module GEOS_GwdGridCompMod
 
    use ESMF
    use MAPL
-   use GEOS_ConfigMod, only: jason_on
+   use GEOS_ConfigMod, only: jason_on, gw_sigma
 
    use gw_rdg, only : gw_rdg_init
    use gw_oro, only : gw_oro_init
-   use gw_convect, only : gw_beres_init, BeresSourceDesc
+   use gw_convect, only : gw_beres_init, BeresSourceDesc, NGDIAG
    use gw_common, only: GWBand, gw_common_init, gw_newtonian_set
    use gw_drag_ncar, only: gw_intr_ncar
 
@@ -237,6 +237,7 @@ contains
       integer                    :: imsize,nn
       integer                    :: LM
       real                       :: sigma,STRETCH_FACTOR
+      real                       :: sigma_360
 
       real, pointer, dimension(:)      :: PREF
 
@@ -317,7 +318,8 @@ contains
       if(dateline.eq.'CF') imsize = imsize*4
       call MAPL_GetResource(MAPL,STRETCH_FACTOR,'AGCM.STRETCH_FACTOR:', default=1.0, _RC)
       imsize = imsize*CEILING(STRETCH_FACTOR)
-      sigma = 1.0-0.9839*exp(-0.09835*4.e7*0.9/imsize/3000.) ! Based on Arakawa 2011 sigma used in GF2020
+      sigma = gw_sigma(imsize)
+      sigma_360 = gw_sigma(1440) ! uniform C360 reference for the resolution scaling of the NCAR defaults
 
       ! Background Gravity wave drag
       ! ----------------------------
@@ -369,8 +371,8 @@ contains
       call MAPL_GetResource( MAPL, NCAR_CNV_TAU_TOP_ZERO, Label="NCAR_CNV_TAU_TOP_ZERO:", default=  30.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_FRT_TAU_TOP_ZERO, Label="NCAR_FRT_TAU_TOP_ZERO:", default=   5.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_ORO_TAU_TOP_ZERO, Label="NCAR_ORO_TAU_TOP_ZERO:", default=   5.0 , _RC)
-      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=(1.0 - 0.45*sigma), _RC)
-      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=real(CEILING(23.0*sigma)), _RC)
+      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=0.25, _RC)
+      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=20.0*sigma, _RC)
 
       call gw_common_init( NCAR_CNV_TAU_TOP_ZERO, NCAR_FRT_TAU_TOP_ZERO , NCAR_ORO_TAU_TOP_ZERO , 1 , &
            MAPL_GRAV , &
@@ -626,6 +628,7 @@ contains
 
       real, dimension(IM,JM)       :: BKG_TAU_TOT_TMP, BKG_TAU_CNV_TMP
       real, dimension(IM,JM)       :: BKG_TAU_DRY_TMP, BKG_TAU_MST_TMP
+      real, dimension(IM,JM,NGDIAG):: GDIAG_TMP
       real, dimension(IM,JM, LM)   :: TAUGWX_TOT_TMP, TAUGWY_TOT_TMP
       real, dimension(IM,JM, LM)   :: FEGW_TOT_TMP, FEPGW_TOT_TMP
       real, dimension(IM,JM, LM)   :: TAUGWX_EAST_TMP, TAUGWY_EAST_TMP
@@ -721,6 +724,7 @@ contains
                ! heating (HT_mi) in regions with even modest convective instability.
                TMP3D(:,:,L) = ((1.0-CNV_FRC)**4) * HT_mi(:,:,L)
             END DO
+            GDIAG_TMP = 0.0
             thread = MAPL_get_current_thread()
             workspace => self%workspaces(thread)
             call gw_intr_ncar(IM*JM,    LM,         DT,     self%NCAR_NRDG,   &
@@ -732,7 +736,7 @@ contains
                  ANIXY,     GBXAR_TMP,  KWVRDG,     EFFRDG, PREF,        &
                  PMID,      PDEL,       RPDEL,      PILN,   ZM,    LATS, &
                  PHIS,                                                   &
-                 BKG_TAU_TOT_TMP, BKG_TAU_CNV_TMP, BKG_TAU_DRY_TMP, BKG_TAU_MST_TMP, &
+                 BKG_TAU_TOT_TMP, BKG_TAU_CNV_TMP, BKG_TAU_DRY_TMP, BKG_TAU_MST_TMP, GDIAG_TMP, &
                  DUDT_GWD_NCAR,  DVDT_GWD_NCAR,   DTDT_GWD_NCAR,         &
                  DUDT_ORG_NCAR,  DVDT_ORG_NCAR,   DTDT_ORG_NCAR,         &
                  TAUXO_TMP_NCAR, TAUYO_TMP_NCAR,  &
@@ -752,6 +756,18 @@ contains
             if(associated(BKG_TAU_CNV)) BKG_TAU_CNV = BKG_TAU_CNV_TMP
             if(associated(BKG_TAU_DRY)) BKG_TAU_DRY = BKG_TAU_DRY_TMP
             if(associated(BKG_TAU_MST)) BKG_TAU_MST = BKG_TAU_MST_TMP
+
+            ! Background source diagnostics
+            if(associated(BKG_Q0))       BKG_Q0       = GDIAG_TMP(:,:,1)
+            if(associated(BKG_HDEPTH))   BKG_HDEPTH   = GDIAG_TMP(:,:,2)
+            if(associated(BKG_HDIDX))    BKG_HDIDX    = GDIAG_TMP(:,:,3)
+            if(associated(BKG_MMULT))    BKG_MMULT    = GDIAG_TMP(:,:,4)
+            if(associated(BKG_SRCLEV))   BKG_SRCLEV   = GDIAG_TMP(:,:,5)
+            if(associated(BKG_CNVFLAG))  BKG_CNVFLAG  = GDIAG_TMP(:,:,6)
+            if(associated(BKG_CNV_TAUE)) BKG_CNV_TAUE = GDIAG_TMP(:,:,7)
+            if(associated(BKG_CNV_TAUW)) BKG_CNV_TAUW = GDIAG_TMP(:,:,8)
+            if(associated(BKG_CNV_CE))   BKG_CNV_CE   = GDIAG_TMP(:,:,9)
+            if(associated(BKG_CNV_CW))   BKG_CNV_CW   = GDIAG_TMP(:,:,10)
 
             ! Total momentum and energy flux diagnostics
             if(associated(TAUGWX_TOT)) TAUGWX_TOT = TAUGWX_TOT_TMP

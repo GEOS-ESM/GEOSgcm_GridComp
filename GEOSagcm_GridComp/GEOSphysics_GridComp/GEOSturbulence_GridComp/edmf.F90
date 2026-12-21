@@ -78,6 +78,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
                     wqt2,                          & ! Surface evaporation (kg m-2 s-1)
                     frland,                        & ! Land fraction
                     pblh2,                         & ! PBL height (m)
+                    sigma2,                        & ! 2D Arakawa scale-awareness factor (0-1)
                                                      !==== Outputs - variables needed for solver ====================
                     ae3,                           & ! Environmental area fraction
                     aw3,                           & ! Area-weighted updraft vertical velocity (m s-1)
@@ -148,7 +149,8 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
                                                   WQT2,    &
                                                   PBLH2,   &
                                                   FRLAND,  &
-                                                  PHIS
+                                                  PHIS,    &
+                                                  SIGMA2
 
    ! Required outputs
    REAL,DIMENSION(ITS:ITE,JTS:JTE,KTS-1:KTE), INTENT(OUT) :: dry_a3,   &
@@ -201,7 +203,9 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
 
    REAL,DIMENSION(ITS:ITE,JTS:JTE,KTS:KTE) :: tmp3d, dmi
    REAL,DIMENSION(ITS:ITE,JTS:JTE,KTS:KTE) :: lhsrc3, qlsrc3, qisrc3   ! condensation heating and condensate sources in the updrafts
-   
+  
+   REAL :: sig
+ 
    INTEGER :: K,KTMP,I,IH,JH,NUP2
    REAL :: wthv,wstar,qstar,thstar, &
            sigmaW,sigmaQT,sigmaTH,  &
@@ -327,11 +331,16 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
          tmp = tmp+tke3(IH,JH,k)*(zw3(IH,JH,k-1)-zw3(IH,JH,k))
          k = k-1
       end do
-      tmp = tmp/tmp2  ! avg TKE
+      if (tmp2 > 0.0) then
+         tmp = tmp/tmp2  ! avg TKE
+      else
+         tmp = 0.0
+      end if
 
       ! Activate mass-flux only if positive surface buoyancy flux
       ! and mean TKE below 100m exceeds threshold (for stability)
-      IF (wthv > 0.0 .and. tmp>0.05 .and. phis(IH,JH).lt.3e4) then
+      sig = max(0.0, min(1.0, SIGMA2(IH,JH)))
+      IF (wthv > 0.0 .and. tmp>0.05 .and. phis(IH,JH).lt.3e4 .and. sig > 0.0) then
 
       nup2 = MFPARAMS%NUP
 
@@ -462,6 +471,8 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
             enddo
           enddo
         end if
+        ! Optional mild lateral-mixing boost for remaining subgrid plumes:
+        ! ENT = ENT * (1.0 + ENT_SIGMA_ALPHA * (1.0 - sig))
       else
         ENT=0.
       end if
@@ -515,7 +526,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
         wtv=wmin+(wmax-wmin)/(real(NUP2))*real(i)
 
         UPW(kts-1,I)=min(0.5*(wlv+wtv), 5.)
-        UPA(kts-1,I)=tmp2*(0.5*ERF(wtv*tmp)-0.5*ERF(wlv*tmp))
+        UPA(kts-1,I)=sig * tmp2*(0.5*ERF(wtv*tmp)-0.5*ERF(wlv*tmp))
 
         UPU(kts-1,I)=U(kts)
         UPV(kts-1,I)=V(kts)
@@ -529,10 +540,11 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       !
 
       mf = SUM(RHOE(kts-1)*UPA(kts-1,:)*UPW(kts-1,:))
-      factor = dp(kts)/(mf*MAPL_GRAV*dt)
-      !   print *,'factor=',factor
-      if (factor .lt. 1.0) then
-        UPW(kts-1,:) = UPW(kts-1,:)*factor
+      if (mf > 0.0) then
+        factor = dp(kts)/(mf*MAPL_GRAV*dt)
+        if (factor .lt. 1.0) then
+          UPW(kts-1,:) = UPW(kts-1,:)*factor
+        end if
       end if
 
       !
@@ -699,7 +711,7 @@ SUBROUTINE RUN_EDMF(its,ite, jts,jte, kts,kte, dt, & ! Index limits and timestep
       DO WHILE (ZW(K).lt.200. .and. SUM(UPW(K-1,:)).gt.0.)
          tmp = 0.25*SUM(UPA(K,:)*UPW(K,:)*UPW(K,:)+UPA(K-1,:)*UPW(K-1,:)*UPW(K-1,:))
          tmp2 = TKE3(IH,JH,KTE-K+KTS)
-         factor = min(factor,0.5*tmp2/tmp)
+         if (tmp > 0.0) factor = min(factor,0.5*tmp2/tmp)
          K = K+1
       END DO
       if (factor.lt.1.) then
