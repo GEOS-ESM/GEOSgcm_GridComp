@@ -27,7 +27,7 @@ module GEOS_MoistGridCompMod
   use GEOS_RAS_InterfaceMod
   use GEOS_GF_InterfaceMod
   use GEOS_UW_InterfaceMod
-  use GEOS_ConfigMod, only: lugh_on, config_cldmicr, config_shoc
+  use GEOS_ConfigMod, only: jason_on, krok_on, lugh_on, config_cldmicr, config_shoc
 
   use Aer_Actv_Single_Moment
   use Lightning_mod, only: HEMCO_FlashRate
@@ -159,8 +159,6 @@ contains
                adjustl(CONVPAR_OPTION)=="GF" .or. &
                adjustl(CONVPAR_OPTION)=="NONE"
     _ASSERT( LCONVPAR, 'Unsupported Deep Convection Option' )
-    call MAPL_GetResource( CF, SIGMA_DX , Label='SIGMA_DX:' , default=SIGMA_DX , RC=STATUS)
-    call MAPL_GetResource( CF, SIGMA_EXP, Label='SIGMA_EXP:', default=SIGMA_EXP, RC=STATUS)
     call MAPL_GetResource( CF, PDF_WQC_FULL, Label='PDF_WQC_FULL:', default=lugh_on(CF,'TRB'), RC=STATUS)
     call MAPL_GetResource( CF, PDF_CQ_QSAT,  Label='PDF_CQ_QSAT:',  default=lugh_on(CF,'TRB'), RC=STATUS)
 
@@ -5780,6 +5778,8 @@ contains
     type(ESMF_Alarm)         :: DBZ_RunAlarm
     type(ESMF_TimeInterval)  :: ringInterval
 
+    integer :: IM, JM, LM
+
     !=============================================================================
 
     ! Begin...
@@ -5796,6 +5796,16 @@ contains
 
     call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS )
     VERIFY_(STATUS)
+
+    call MAPL_Get( MAPL, IM=IM, JM=JM, LM=LM, RC=STATUS )
+    VERIFY_(STATUS)
+
+    ! Process Library setup
+    !-----------------------
+    JASON_PL = jason_on(MAPL,'CLD',LM)
+    KROK_PL = krok_on(MAPL,'CLD',LM)
+    LUGH_PL = lugh_on(MAPL,'CLD',LM)
+    _ASSERT( count([JASON_PL, KROK_PL, LUGH_PL]) == 1, 'Unsupported Process Library Option' )
 
     ! Call Generic Initialize for MOIST GC
     !----------------------------------------

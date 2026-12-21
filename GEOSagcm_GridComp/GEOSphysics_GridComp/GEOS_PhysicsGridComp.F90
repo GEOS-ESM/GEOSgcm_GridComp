@@ -18,7 +18,7 @@ module GEOS_PhysicsGridCompMod
   use ESMF
   use MAPL
   use stoch_module
-  use GEOS_ConfigMod, only: config_seq
+  use GEOS_ConfigMod, only: config_seq, config_hgt_surface
 
   use GEOS_SurfaceGridCompMod,    only : SurfSetServices      => SetServices
   use GEOS_MoistGridCompMod,      only : MoistSetServices     => SetServices
@@ -2422,8 +2422,6 @@ contains
     call MAPL_GetResource(STATE, DEBUG_SYNCTQ, Label="DEBUG_SYNCTQ:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DEBUG_PHYINC, Label="DEBUG_PHYINC:", DEFAULT= .false., _RC)
     call MAPL_GetResource(STATE, DOPHYSICS, 'DOPHYSICS:', DEFAULT= 1.0, _RC)
-    call MAPL_GetResource(STATE, HGT_SURFACE, Label="HGT_SURFACE:", DEFAULT= 0.0, RC=STATUS)
-    VERIFY_(STATUS)
 
 
 ! Pointers to Imports
@@ -2613,6 +2611,7 @@ contains
        call MAPL_GetPointer ( GEX(CHEM),  DOXDTCHM,  'OX_TEND', alloc=.true., _RC)
     end if
 
+    HGT_SURFACE = config_hgt_surface(STATE)
 !----------------------
 
     if ( DOPHYSICS.eq.1. ) then

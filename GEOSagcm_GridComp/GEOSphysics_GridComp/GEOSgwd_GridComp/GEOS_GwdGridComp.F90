@@ -31,7 +31,7 @@ module GEOS_GwdGridCompMod
 
    use ESMF
    use MAPL
-   use GEOS_ConfigMod, only: jason_on
+   use GEOS_ConfigMod, only: jason_on, gw_sigma
 
    use gw_rdg, only : gw_rdg_init
    use gw_oro, only : gw_oro_init
@@ -84,13 +84,6 @@ module GEOS_GwdGridCompMod
   logical :: DEBUG_GWD
 
 contains
-
-   pure function gwd_sigma(imsize) result(s)
-      ! Grid-scale parameter based on Arakawa 2011 (sigma used in GF2020), imsize = number of cells around the equator
-      integer, intent(in) :: imsize
-      real :: s
-      s = 1.0-0.9839*exp(-0.09835*4.e7*0.9/imsize/3000.)
-   end function gwd_sigma
 
    !BOP
    ! !IROUTINE: SetServices -- Sets ESMF services for this component
@@ -245,7 +238,6 @@ contains
       integer                    :: LM
       real                       :: sigma,STRETCH_FACTOR
       real                       :: sigma_360
-      real                       :: NCAR_HR_CF_EXPONENT
 
       real, pointer, dimension(:)      :: PREF
 
@@ -326,8 +318,8 @@ contains
       if(dateline.eq.'CF') imsize = imsize*4
       call MAPL_GetResource(MAPL,STRETCH_FACTOR,'AGCM.STRETCH_FACTOR:', default=1.0, _RC)
       imsize = imsize*CEILING(STRETCH_FACTOR)
-      sigma = gwd_sigma(imsize)
-      sigma_360 = gwd_sigma(1440) ! uniform C360 reference for the resolution scaling of the NCAR defaults
+      sigma = gw_sigma(imsize)
+      sigma_360 = gw_sigma(1440) ! uniform C360 reference for the resolution scaling of the NCAR defaults
 
       ! Background Gravity wave drag
       ! ----------------------------
@@ -379,11 +371,8 @@ contains
       call MAPL_GetResource( MAPL, NCAR_CNV_TAU_TOP_ZERO, Label="NCAR_CNV_TAU_TOP_ZERO:", default=  30.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_FRT_TAU_TOP_ZERO, Label="NCAR_FRT_TAU_TOP_ZERO:", default=   5.0 , _RC)
       call MAPL_GetResource( MAPL, NCAR_ORO_TAU_TOP_ZERO, Label="NCAR_ORO_TAU_TOP_ZERO:", default=   5.0 , _RC)
-      ! Both defaults are anchored at the uniform C360 values (0.745 and 14) and do not change with resolution unless
-      ! NCAR_HR_CF_EXPONENT is set; at C360 the ratio sigma/sigma_360 is exactly 1.0.
-      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=(1.0 - 0.45*sigma_360), _RC)
-      call MAPL_GetResource( MAPL, NCAR_HR_CF_EXPONENT, Label="NCAR_HR_CF_EXPONENT:", default=0.0, _RC)
-      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=14.0*(sigma/sigma_360)**NCAR_HR_CF_EXPONENT, _RC)
+      call MAPL_GetResource( MAPL, NCAR_QBO_HDEPTH_SCALING, Label="NCAR_QBO_HDEPTH_SCALING:", default=0.25, _RC)
+      call MAPL_GetResource( MAPL, NCAR_HR_CF, Label="NCAR_HR_CF:", default=20.0*sigma, _RC)
 
       call gw_common_init( NCAR_CNV_TAU_TOP_ZERO, NCAR_FRT_TAU_TOP_ZERO , NCAR_ORO_TAU_TOP_ZERO , 1 , &
            MAPL_GRAV , &
