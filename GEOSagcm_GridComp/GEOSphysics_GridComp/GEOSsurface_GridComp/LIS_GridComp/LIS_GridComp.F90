@@ -14,8 +14,7 @@ module LIS_GridComp
    ! (@LISF/lis/runmodes/retrospective/retrospective_runMod.F90) use -- and
    ! calls GeosLisTransfer to redistribute Surface tile Import/Export fields
    ! to/from LIS's grid, with LIS_grid2tile/LIS_tile2grid handling LIS tiles.
-   ! The redistribution routines are currently failure stubs; no ESMF/NUOPC
-   ! coupling layer is involved.
+   ! GEOS-to-LIS redistribution remains a failure stub; LIS-to-GEOS uses ESMF regridding.
    !
    ! This component assumes a single LIS nest (n=1). Surface tiles and the
    ! LIS grid have independent decompositions on the shared communicator.
@@ -24,8 +23,9 @@ module LIS_GridComp
    use ESMF
    use MAPL
    use MAPL_LocStreamMod, only: MAPL_LocStream
-   use GeosLisTransfer, only: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
+   use GeosLisTransfer, only: geos_to_lis, lis_to_geos
    use GeosLisTransfer, only: convert_mapl_locstream_to_esmf, create_lis_grid
+   use GeosLisTransfer, only: make_lis_to_geos_route
 
    use LIS_coreMod, only: LIS_rc, LIS_config_init, LIS_core_init, LIS_finalize
    use LIS_domainMod, only: LIS_domain_init
@@ -44,6 +44,7 @@ module LIS_GridComp
    ! Export buffers of LISF's GEOS coupling run mode
    ! (@LISF/lis/runmodes/geos_cpl_mode/LISGEOSGridCompMod.F90)
    use LISGEOSGridCompMod, only: LISGEOS_alloc_states, LISGEOS_dealloc_states, LISGEOS_export
+   use LISGEOSexport_module, only: LISGEOSexport
 
    use iso_fortran_env, only: real32
 
@@ -59,6 +60,7 @@ module LIS_GridComp
    type :: CouplingGeometry
       type(ESMF_LocStream) :: geos_esmf_locstream
       type(ESMF_Grid) :: lis_grid
+      type(ESMF_RouteHandle) :: route
    end type CouplingGeometry
 
    type :: CouplingGeometryWrapper
@@ -132,6 +134,9 @@ contains
       type(ESMF_Time) :: current_time
       type(MAPL_LocStream) :: locstream
       type(CouplingGeometryWrapper) :: wrap
+      type(ESMF_LocStream), pointer :: geos_esmf_locstream
+      type(ESMF_Grid), pointer :: lis_grid
+      type(ESMF_RouteHandle), pointer :: route
       integer :: year, month, day, hour, minute, second
       character(len=ESMF_MAXSTR) :: lis_config_file
 
@@ -174,9 +179,13 @@ contains
       ! Save GEOS and LIS coupling geometry after both domains are initialized
       allocate(wrap%ptr, _STAT)
       call ESMF_UserCompSetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
+      geos_esmf_locstream => wrap%ptr%geos_esmf_locstream
+      lis_grid => wrap%ptr%lis_grid
+      route => wrap%ptr%route
       call MAPL_Get(MAPL, locstream=locstream, _RC)
-      wrap%ptr%geos_esmf_locstream = convert_mapl_locstream_to_esmf(locstream, _RC)
-      wrap%ptr%lis_grid = create_lis_grid(_RC)
+      geos_esmf_locstream = convert_mapl_locstream_to_esmf(locstream, _RC)
+      lis_grid = create_lis_grid(_RC)
+      call make_lis_to_geos_route(route, lis_grid, geos_esmf_locstream, _RC)
 
       ! Exports are filled by NoahMP 5.0's GEOS export routine (see Run)
       _ASSERT(trim(LIS_rc%lsm) == trim(LIS_noahmp50Id), 'LIS_GridComp needs LSM Noah-MP.5.0')
@@ -229,9 +238,11 @@ contains
 
       type(MAPL_MetaComp), pointer :: MAPL
       type(CouplingGeometryWrapper) :: wrap
-      type(ESMF_VM) :: vm
       type(ESMF_Time) :: current_time
-      integer :: comm
+      type(ESMF_LocStream), pointer :: geos_esmf_locstream
+      type(ESMF_Grid), pointer :: lis_grid
+      type(ESMF_RouteHandle), pointer :: route
+      type(LISGEOSexport), pointer :: lis_export
       integer :: year, month, day, hour, minute, second
 
       real(kind=real32), pointer, dimension(:) :: TAIR, QAIR, SWD, LWD
@@ -255,8 +266,9 @@ contains
       call MAPL_TimerOn(MAPL, "RUN")
 
       call ESMF_UserCompGetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
-      call ESMF_VMGetCurrent(vm, _RC)
-      call ESMF_VMGet(vm, mpiCommunicator=comm, _RC)
+      geos_esmf_locstream => wrap%ptr%geos_esmf_locstream
+      lis_grid => wrap%ptr%lis_grid
+      route => wrap%ptr%route
 
       ! Sync LIS's clock to the current GEOS time.
       call ESMF_ClockGet(clock, currTime=current_time, _RC)
@@ -274,24 +286,15 @@ contains
       call MAPL_GetPointer(import, PRCP, 'PRCP', _RC)
       call MAPL_GetPointer(import, SNOWF_F, 'SNOWF_F', _RC)
 
-      call set_lis_forcing(TAIR, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Tair%varname(1), _RC)
-      call set_lis_forcing(QAIR, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Qair%varname(1), _RC)
-      call set_lis_forcing(SWD, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_SWdown%varname(1), _RC)
-      call set_lis_forcing(LWD, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_LWdown%varname(1), _RC)
-      call set_lis_forcing(U, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Wind_E%varname(1), _RC)
-      call set_lis_forcing(V, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Wind_N%varname(1), _RC)
-      call set_lis_forcing(PSURF, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Psurf%varname(1), _RC)
-      call set_lis_forcing(PRCP, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Rainf%varname(1), _RC)
-      call set_lis_forcing(SNOWF_F, wrap%ptr%geos_esmf_locstream, wrap%ptr%lis_grid, &
-           comm, LIS_FORC_Snowf%varname(1), _RC)
+      call set_lis_forcing(TAIR, geos_esmf_locstream, lis_grid, LIS_FORC_Tair%varname(1), _RC)
+      call set_lis_forcing(QAIR, geos_esmf_locstream, lis_grid, LIS_FORC_Qair%varname(1), _RC)
+      call set_lis_forcing(SWD, geos_esmf_locstream, lis_grid, LIS_FORC_SWdown%varname(1), _RC)
+      call set_lis_forcing(LWD, geos_esmf_locstream, lis_grid, LIS_FORC_LWdown%varname(1), _RC)
+      call set_lis_forcing(U, geos_esmf_locstream, lis_grid, LIS_FORC_Wind_E%varname(1), _RC)
+      call set_lis_forcing(V, geos_esmf_locstream, lis_grid, LIS_FORC_Wind_N%varname(1), _RC)
+      call set_lis_forcing(PSURF, geos_esmf_locstream, lis_grid, LIS_FORC_Psurf%varname(1), _RC)
+      call set_lis_forcing(PRCP, geos_esmf_locstream, lis_grid, LIS_FORC_Rainf%varname(1), _RC)
+      call set_lis_forcing(SNOWF_F, geos_esmf_locstream, lis_grid, LIS_FORC_Snowf%varname(1), _RC)
 
       ! Advance LIS one GEOS heartbeat: forcing-to-tile-space interpolation,
       ! then run the surface model(s) for this nest.
@@ -351,156 +354,120 @@ contains
       call MAPL_GetPointer(export, snocvr, 'SNOCVR', _RC)
       call MAPL_GetPointer(export, rhos, 'RHOS', _RC)
 
-      associate (lis_export => LISGEOS_export(NEST))
-         if (associated(qs)) then
-            call set_geos_export(lis_export%qs_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, qs, _RC)
-         end if
-         if (associated(qsb)) then
-            call set_geos_export(lis_export%qsb_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, qsb, _RC)
-         end if
-         if (associated(totalrunoff)) then
-            call set_geos_export(lis_export%totalrunoff_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, totalrunoff, _RC)
-         end if
-         if (associated(avgsurft)) then
-            call set_geos_export(lis_export%avgsurft_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, avgsurft, _RC)
-         end if
-         if (associated(avgsurfq)) then
-            call set_geos_export(lis_export%avgsurfq_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, avgsurfq, _RC)
-         end if
-         if (associated(snow)) then
-            call set_geos_export(lis_export%snow_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, snow, _RC)
-         end if
-         if (associated(tair_t2m)) then
-            call set_geos_export(lis_export%tair_t2m_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, tair_t2m, _RC)
-         end if
-         if (associated(qh)) then
-            call set_geos_export(lis_export%qh_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, qh, _RC)
-         end if
-         if (associated(z0)) then
-            call set_geos_export(lis_export%z0_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, z0, _RC)
-         end if
-         if (associated(ch_f)) then
-            call set_geos_export(lis_export%ch_f_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, ch_f, _RC)
-         end if
-         if (associated(cm_f)) then
-            call set_geos_export(lis_export%cm_f_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, cm_f, _RC)
-         end if
-         if (associated(evap)) then
-            call set_geos_export(lis_export%evap_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, evap, _RC)
-         end if
-         if (associated(zpd)) then
-            call set_geos_export(lis_export%zpd_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, zpd, _RC)
-         end if
-         if (associated(emiss)) then
-            call set_geos_export(lis_export%emiss_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, emiss, _RC)
-         end if
-         if (associated(albedovisdir)) then
-            call set_geos_export(lis_export%albedovisdir_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, albedovisdir, _RC)
-         end if
-         if (associated(albedovisdif)) then
-            call set_geos_export(lis_export%albedovisdif_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, albedovisdif, _RC)
-         end if
-         if (associated(albedonirdir)) then
-            call set_geos_export(lis_export%albedonirdir_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, albedonirdir, _RC)
-         end if
-         if (associated(albedonirdif)) then
-            call set_geos_export(lis_export%albedonirdif_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, albedonirdif, _RC)
-         end if
-         if (associated(ustarveg)) then
-            call set_geos_export(lis_export%ustarveg_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, ustarveg, _RC)
-         end if
-         if (associated(ustarbare)) then
-            call set_geos_export(lis_export%ustarbare_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, ustarbare, _RC)
-         end if
-         if (associated(ustar)) then
-            call set_geos_export(lis_export%ustar_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, ustar, _RC)
-         end if
-         if (associated(taux)) then
-            call set_geos_export(lis_export%taux_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, taux, _RC)
-         end if
-         if (associated(tauy)) then
-            call set_geos_export(lis_export%tauy_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, tauy, _RC)
-         end if
-         if (associated(lai)) then
-            call set_geos_export(lis_export%lai_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, lai, _RC)
-         end if
-         if (associated(sai)) then
-            call set_geos_export(lis_export%sai_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, sai, _RC)
-         end if
-         if (associated(vai)) then
-            call set_geos_export(lis_export%vai_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, vai, _RC)
-         end if
-         if (associated(greenness)) then
-            call set_geos_export(lis_export%greenness_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, greenness, _RC)
-         end if
-         if (associated(landcover)) then
-            call set_geos_export(lis_export%landcover_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, landcover, _RC)
-         end if
-         if (associated(qle)) then
-            call set_geos_export(lis_export%qle_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, qle, _RC)
-         end if
-         if (associated(canopint)) then
-            call set_geos_export(lis_export%canopint_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, canopint, _RC)
-         end if
-         if (associated(nee)) then
-            call set_geos_export(lis_export%nee_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, nee, _RC)
-         end if
-         if (associated(stc1)) then
-            call set_geos_export(lis_export%stc1_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, stc1, _RC)
-         end if
-         if (associated(smc1)) then
-            call set_geos_export(lis_export%smc1_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, smc1, _RC)
-         end if
-         if (associated(rootmoist)) then
-            call set_geos_export(lis_export%rootmoist_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, rootmoist, _RC)
-         end if
-         if (associated(snowh)) then
-            call set_geos_export(lis_export%snowh_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, snowh, _RC)
-         end if
-         if (associated(snocvr)) then
-            call set_geos_export(lis_export%snocvr_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, snocvr, _RC)
-         end if
-         if (associated(rhos)) then
-            call set_geos_export(lis_export%rhos_t, comm, wrap%ptr%geos_esmf_locstream, &
-                 wrap%ptr%lis_grid, rhos, _RC)
-         end if
-      end associate
+      ! Each guarded regrid is collective; export association must agree across PETs.
+      lis_export => LISGEOS_export(NEST)
+      if (associated(qs)) then
+         call set_geos_export(lis_export%qs_t, route, geos_esmf_locstream, lis_grid, qs, _RC)
+      end if
+      if (associated(qsb)) then
+         call set_geos_export(lis_export%qsb_t, route, geos_esmf_locstream, lis_grid, qsb, _RC)
+      end if
+      if (associated(totalrunoff)) then
+         call set_geos_export(lis_export%totalrunoff_t, route, geos_esmf_locstream, lis_grid, totalrunoff, _RC)
+      end if
+      if (associated(avgsurft)) then
+         call set_geos_export(lis_export%avgsurft_t, route, geos_esmf_locstream, lis_grid, avgsurft, _RC)
+      end if
+      if (associated(avgsurfq)) then
+         call set_geos_export(lis_export%avgsurfq_t, route, geos_esmf_locstream, lis_grid, avgsurfq, _RC)
+      end if
+      if (associated(snow)) then
+         call set_geos_export(lis_export%snow_t, route, geos_esmf_locstream, lis_grid, snow, _RC)
+      end if
+      if (associated(tair_t2m)) then
+         call set_geos_export(lis_export%tair_t2m_t, route, geos_esmf_locstream, lis_grid, tair_t2m, _RC)
+      end if
+      if (associated(qh)) then
+         call set_geos_export(lis_export%qh_t, route, geos_esmf_locstream, lis_grid, qh, _RC)
+      end if
+      if (associated(z0)) then
+         call set_geos_export(lis_export%z0_t, route, geos_esmf_locstream, lis_grid, z0, _RC)
+      end if
+      if (associated(ch_f)) then
+         call set_geos_export(lis_export%ch_f_t, route, geos_esmf_locstream, lis_grid, ch_f, _RC)
+      end if
+      if (associated(cm_f)) then
+         call set_geos_export(lis_export%cm_f_t, route, geos_esmf_locstream, lis_grid, cm_f, _RC)
+      end if
+      if (associated(evap)) then
+         call set_geos_export(lis_export%evap_t, route, geos_esmf_locstream, lis_grid, evap, _RC)
+      end if
+      if (associated(zpd)) then
+         call set_geos_export(lis_export%zpd_t, route, geos_esmf_locstream, lis_grid, zpd, _RC)
+      end if
+      if (associated(emiss)) then
+         call set_geos_export(lis_export%emiss_t, route, geos_esmf_locstream, lis_grid, emiss, _RC)
+      end if
+      if (associated(albedovisdir)) then
+         call set_geos_export(lis_export%albedovisdir_t, route, geos_esmf_locstream, lis_grid, albedovisdir, _RC)
+      end if
+      if (associated(albedovisdif)) then
+         call set_geos_export(lis_export%albedovisdif_t, route, geos_esmf_locstream, lis_grid, albedovisdif, _RC)
+      end if
+      if (associated(albedonirdir)) then
+         call set_geos_export(lis_export%albedonirdir_t, route, geos_esmf_locstream, lis_grid, albedonirdir, _RC)
+      end if
+      if (associated(albedonirdif)) then
+         call set_geos_export(lis_export%albedonirdif_t, route, geos_esmf_locstream, lis_grid, albedonirdif, _RC)
+      end if
+      if (associated(ustarveg)) then
+         call set_geos_export(lis_export%ustarveg_t, route, geos_esmf_locstream, lis_grid, ustarveg, _RC)
+      end if
+      if (associated(ustarbare)) then
+         call set_geos_export(lis_export%ustarbare_t, route, geos_esmf_locstream, lis_grid, ustarbare, _RC)
+      end if
+      if (associated(ustar)) then
+         call set_geos_export(lis_export%ustar_t, route, geos_esmf_locstream, lis_grid, ustar, _RC)
+      end if
+      if (associated(taux)) then
+         call set_geos_export(lis_export%taux_t, route, geos_esmf_locstream, lis_grid, taux, _RC)
+      end if
+      if (associated(tauy)) then
+         call set_geos_export(lis_export%tauy_t, route, geos_esmf_locstream, lis_grid, tauy, _RC)
+      end if
+      if (associated(lai)) then
+         call set_geos_export(lis_export%lai_t, route, geos_esmf_locstream, lis_grid, lai, _RC)
+      end if
+      if (associated(sai)) then
+         call set_geos_export(lis_export%sai_t, route, geos_esmf_locstream, lis_grid, sai, _RC)
+      end if
+      if (associated(vai)) then
+         call set_geos_export(lis_export%vai_t, route, geos_esmf_locstream, lis_grid, vai, _RC)
+      end if
+      if (associated(greenness)) then
+         call set_geos_export(lis_export%greenness_t, route, geos_esmf_locstream, lis_grid, greenness, _RC)
+      end if
+      if (associated(landcover)) then
+         call set_geos_export(lis_export%landcover_t, route, geos_esmf_locstream, lis_grid, landcover, _RC)
+      end if
+      if (associated(qle)) then
+         call set_geos_export(lis_export%qle_t, route, geos_esmf_locstream, lis_grid, qle, _RC)
+      end if
+      if (associated(canopint)) then
+         call set_geos_export(lis_export%canopint_t, route, geos_esmf_locstream, lis_grid, canopint, _RC)
+      end if
+      if (associated(nee)) then
+         call set_geos_export(lis_export%nee_t, route, geos_esmf_locstream, lis_grid, nee, _RC)
+      end if
+      if (associated(stc1)) then
+         call set_geos_export(lis_export%stc1_t, route, geos_esmf_locstream, lis_grid, stc1, _RC)
+      end if
+      if (associated(smc1)) then
+         call set_geos_export(lis_export%smc1_t, route, geos_esmf_locstream, lis_grid, smc1, _RC)
+      end if
+      if (associated(rootmoist)) then
+         call set_geos_export(lis_export%rootmoist_t, route, geos_esmf_locstream, lis_grid, rootmoist, _RC)
+      end if
+      if (associated(snowh)) then
+         call set_geos_export(lis_export%snowh_t, route, geos_esmf_locstream, lis_grid, snowh, _RC)
+      end if
+      if (associated(snocvr)) then
+         call set_geos_export(lis_export%snocvr_t, route, geos_esmf_locstream, lis_grid, snocvr, _RC)
+      end if
+      if (associated(rhos)) then
+         call set_geos_export(lis_export%rhos_t, route, geos_esmf_locstream, lis_grid, rhos, _RC)
+      end if
+      nullify(lis_export)
       ! SWD export: not filled; LISGEOS_export has no SWD member.
 
       call MAPL_TimerOff(MAPL, "RUN")
@@ -508,11 +475,10 @@ contains
       RETURN_(ESMF_SUCCESS)
    end subroutine Run
 
-   subroutine set_lis_forcing(geos_tile_values, geos_esmf_locstream, lis_grid, comm, lis_varname, rc)
+   subroutine set_lis_forcing(geos_tile_values, geos_esmf_locstream, lis_grid, lis_varname, rc)
       real(kind=real32), intent(in) :: geos_tile_values(:)
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
       type(ESMF_Grid), intent(in) :: lis_grid
-      integer, intent(in) :: comm
       character(len=*), intent(in) :: lis_varname
       integer, optional, intent(out) :: rc
       ! The intended output is the named forcing field in LIS_FORC_State(NEST)
@@ -525,8 +491,7 @@ contains
 
       ! Redistribute a GEOS tile field into values on the local LIS grid
       allocate(lis_grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
-      call transfer_geos_tile_to_lis_grid( &
-           geos_esmf_locstream, geos_tile_values, comm, lis_grid, lis_grid_values, _RC)
+      call geos_to_lis(geos_esmf_locstream, geos_tile_values, lis_grid, lis_grid_values, _RC)
 
       ! Map LIS grid values into the corresponding LIS forcing tile array.
       call ESMF_StateGet(LIS_FORC_State(NEST), trim(lis_varname), lis_tile_field, _RC)
@@ -537,16 +502,16 @@ contains
    end subroutine set_lis_forcing
 
    ! Grid and redistribute one LIS tile-space array into a GEOS export
-   subroutine set_geos_export(lis_tile_values, comm, geos_esmf_locstream, lis_grid, geos_tile_values, rc)
+   subroutine set_geos_export(lis_tile_values, route, geos_esmf_locstream, lis_grid, geos_tile_values, rc)
       real, intent(in) :: lis_tile_values(:)
-      integer, intent(in) :: comm
+      type(ESMF_RouteHandle), intent(inout) :: route
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
       type(ESMF_Grid), intent(in) :: lis_grid
-      real(kind=real32), intent(out) :: geos_tile_values(:)
+      real(kind=real32), target, intent(inout) :: geos_tile_values(:)
       integer, optional, intent(out) :: rc
 
       integer :: status
-      real(kind=real32), allocatable :: lis_grid_values(:, :)
+      real(kind=real32), allocatable, target :: lis_grid_values(:, :)
 
       allocate(lis_grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), _STAT)
 
@@ -554,8 +519,7 @@ contains
       call LIS_tile2grid(NEST, lis_grid_values, lis_tile_values) ! output to lis_grid_values
 
       ! Redistribute the LIS grid values to GEOS tiles
-      call transfer_lis_grid_to_geos_tile( &
-           lis_grid, lis_grid_values, comm, geos_esmf_locstream, geos_tile_values, _RC)
+      call lis_to_geos(route, lis_grid, lis_grid_values, geos_esmf_locstream, geos_tile_values, _RC)
 
       _RETURN(_SUCCESS)
    end subroutine set_geos_export
@@ -590,6 +554,7 @@ contains
       ! Destroy coupling geometry
       ! NOTE: the separately created DistGrid must be destroyed explicitly
       call ESMF_UserCompGetInternalState(gc, 'COUPLING_GEOMETRY', wrap, _RC)
+      call ESMF_FieldRegridRelease(wrap%ptr%route, _RC)
       call ESMF_LocStreamDestroy(wrap%ptr%geos_esmf_locstream, _RC)
       call ESMF_GridGet(wrap%ptr%lis_grid, distgrid=lis_grid_distgrid, _RC)
       call ESMF_GridDestroy(wrap%ptr%lis_grid, _RC)

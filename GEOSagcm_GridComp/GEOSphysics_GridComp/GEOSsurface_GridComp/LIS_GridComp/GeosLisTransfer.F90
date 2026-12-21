@@ -9,13 +9,15 @@ module GeosLisTransfer
    use LIS_coreMod, only: LIS_rc, LIS_domain, LIS_npes, LIS_localPet
    use LIS_coreMod, only: LIS_ews_ind, LIS_ewe_ind, LIS_nss_ind, LIS_nse_ind
    use LIS_coreMod, only: LIS_ews_halo_ind, LIS_nss_halo_ind
+   use LIS_coreMod, only: LIS_ewe_halo_ind, LIS_nse_halo_ind
 
    implicit none
    private
 
-   public :: transfer_geos_tile_to_lis_grid, transfer_lis_grid_to_geos_tile
+     public :: geos_to_lis, lis_to_geos
    public :: create_lis_grid
    public :: convert_mapl_locstream_to_esmf
+   public :: make_lis_to_geos_route
 
    ! LIS_GridComp runs a single LIS nest
    integer, parameter :: NEST = 1
@@ -145,34 +147,121 @@ contains
       _RETURN(_SUCCESS)
    end function create_lis_grid
 
+   ! Call collectively in the component VM; caller releases the route.
+   subroutine make_lis_to_geos_route(route, lis_grid, geos_esmf_locstream, rc)
+      type(ESMF_RouteHandle), intent(out) :: route
+      type(ESMF_Grid), intent(in) :: lis_grid
+      type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      integer, intent(out) :: rc
+
+      integer :: status, local_count
+      type(ESMF_Field) :: src_field, dst_field
+      real(real32), allocatable, target :: grid_values(:, :), tile_values(:)
+
+      call ESMF_LocStreamGetBounds(geos_esmf_locstream, localDE=0, exclusiveCount=local_count, _RC)
+      allocate(grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), tile_values(local_count), _STAT)
+      src_field = wrap_lis_grid_values(lis_grid, grid_values, _RC)
+      dst_field = wrap_geos_tile_values(geos_esmf_locstream, tile_values, _RC)
+
+      call ESMF_FieldRegridStore(src_field, dst_field, &
+           regridmethod=ESMF_REGRIDMETHOD_NEAREST_STOD, routehandle=route, _RC)
+
+      call ESMF_FieldDestroy(src_field, _RC)
+      call ESMF_FieldDestroy(dst_field, _RC)
+
+      _RETURN(_SUCCESS)
+   end subroutine make_lis_to_geos_route
+
    ! Placeholder: GEOS-tile-to-LIS-grid transfer is not implemented yet
-   subroutine transfer_geos_tile_to_lis_grid( &
+   subroutine geos_to_lis( &
         geos_esmf_locstream, geos_tile_values, &
-        communicator, &
         lis_grid, lis_grid_values, rc)
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
       real(real32), intent(in) :: geos_tile_values(:)
-      integer, intent(in) :: communicator
       type(ESMF_Grid), intent(in) :: lis_grid
       real(real32), intent(out) :: lis_grid_values(:, :)
       integer, intent(out) :: rc
 
       _RETURN(_FAILURE)
-   end subroutine transfer_geos_tile_to_lis_grid
+   end subroutine geos_to_lis
 
-   ! Placeholder: LIS-grid-to-GEOS-tile transfer is not implemented yet
-   subroutine transfer_lis_grid_to_geos_tile( &
+   ! Call collectively in the component VM
+   subroutine lis_to_geos(route, &
         lis_grid, lis_grid_values, &
-        communicator, &
         geos_esmf_locstream, geos_tile_values, rc)
+      type(ESMF_RouteHandle), intent(inout) :: route
       type(ESMF_Grid), intent(in) :: lis_grid
-      real(real32), intent(in) :: lis_grid_values(:, :)
-      integer, intent(in) :: communicator
+      real(real32), target, intent(in) :: lis_grid_values(:, :)
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
-      real(real32), intent(out) :: geos_tile_values(:)
+      real(real32), target, intent(inout) :: geos_tile_values(:)
       integer, intent(out) :: rc
 
-      _RETURN(_FAILURE)
-   end subroutine transfer_lis_grid_to_geos_tile
+      integer :: status
+      type(ESMF_Field) :: src_field, dst_field
+
+      ! TODO: Data is wrapped in Fields every transfer
+      ! Consider retaining Fields with valid backing storage
+      src_field = wrap_lis_grid_values(lis_grid, lis_grid_values, _RC)
+      dst_field = wrap_geos_tile_values(geos_esmf_locstream, geos_tile_values, _RC)
+
+      ! Actual regridding from LIS grid to GEOS tile
+      call ESMF_FieldRegrid(src_field, dst_field, route, _RC)
+
+      ! Clean up
+      call ESMF_FieldDestroy(src_field, _RC)
+      call ESMF_FieldDestroy(dst_field, _RC)
+
+      _RETURN(_SUCCESS)
+   end subroutine lis_to_geos
+
+   function wrap_lis_grid_values(lis_grid, grid_values, rc) result(field)
+      type(ESMF_Grid), intent(in) :: lis_grid
+      real(real32), target, intent(in) :: grid_values(:, :)
+      integer, intent(out) :: rc
+      type(ESMF_Field) :: field
+
+      integer :: status, pet
+      integer :: lower_width(2), upper_width(2)
+      integer :: expected_shape(2)
+
+      expected_shape = [LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)]
+      _ASSERT(all(shape(grid_values) == expected_shape), "LIS grid buffer size mismatch")
+      _ASSERT(is_contiguous(grid_values), "LIS grid buffer must be contiguous")
+
+      pet = LIS_localPet + 1 ! zero-based PET ID to one-based decomposition-array index
+
+      ! Halo cells around the owned rectangle: lower [west, south], upper [east, north]
+      lower_width = [ &
+           LIS_ews_ind(NEST, pet) - LIS_ews_halo_ind(NEST, pet), &
+           LIS_nss_ind(NEST, pet) - LIS_nss_halo_ind(NEST, pet)]
+      upper_width = [ &
+           LIS_ewe_halo_ind(NEST, pet) - LIS_ewe_ind(NEST, pet), &
+           LIS_nse_halo_ind(NEST, pet) - LIS_nse_ind(NEST, pet)]
+
+      ! Wrap the LIS grid values in an ESMF field
+      field = ESMF_FieldCreate(lis_grid, grid_values, ESMF_INDEX_DELOCAL, &
+           datacopyflag=ESMF_DATACOPY_REFERENCE, staggerloc=ESMF_STAGGERLOC_CENTER, &
+           totalLWidth=lower_width, totalUWidth=upper_width, _RC)
+
+      _RETURN(_SUCCESS)
+   end function wrap_lis_grid_values
+
+   function wrap_geos_tile_values(geos_esmf_locstream, tile_values, rc) result(field)
+      type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      real(real32), target, intent(in) :: tile_values(:)
+      integer, intent(out) :: rc
+      type(ESMF_Field) :: field
+
+      integer :: status, local_count
+
+      call ESMF_LocStreamGetBounds(geos_esmf_locstream, localDE=0, exclusiveCount=local_count, _RC)
+      _ASSERT(size(tile_values) == local_count, "GEOS tile buffer size mismatch")
+      _ASSERT(is_contiguous(tile_values), "GEOS tile buffer must be contiguous")
+
+      field = ESMF_FieldCreate(geos_esmf_locstream, tile_values, ESMF_INDEX_DELOCAL, &
+           datacopyflag=ESMF_DATACOPY_REFERENCE, _RC)
+
+      _RETURN(_SUCCESS)
+   end function wrap_geos_tile_values
 
 end module GeosLisTransfer
