@@ -25,8 +25,6 @@ module StieglitzSnow
   USE MAPL_BaseMod,      ONLY: MAPL_LANDICE
  
   USE SurfParams,        ONLY: WEMIN, AICEV, AICEN
-
-  USE, INTRINSIC :: iso_fortran_env, ONLY: REAL32
   
   implicit none
 
@@ -1041,7 +1039,7 @@ contains
        
        topthick = dzmax(1)
        do i=2,N_snow
-          thickdist(i-1) = 1.0/real(N_snow-1,kind=REAL32)
+          thickdist(i-1) = 1.0/real(N_snow-1,kind=4)
        enddo
        
     else
@@ -1265,7 +1263,7 @@ contains
        tol_new(i)=bol_new(i-1)
        bol_new(i)=bol_new(i-1)+thickness(i)
     enddo
-
+    
     !**** Redistribute quantities
     
     !**** Step 1: Do top layer
@@ -1299,7 +1297,7 @@ contains
        enddo
        
     enddo
-
+    
     htsnn = s(:,1)
     wesn  = s(:,2)
     do k=1,N_Constit
