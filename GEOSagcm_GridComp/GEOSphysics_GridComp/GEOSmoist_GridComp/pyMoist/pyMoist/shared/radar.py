@@ -12,7 +12,6 @@ from ndsl.dsl.gt4py import BACKWARD, FORWARD, PARALLEL, computation, exp, float3
 from ndsl.dsl.typing import Float, Float64, FloatField, FloatFieldIJ
 
 from pyMoist.constants import MAPL_TICE, MAPL_UNDEF
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.shared.constants import DBZ_VAR_INTERCP, LIQUID_SKIN_GRAUPEL, LIQUID_SKIN_HAIL, LIQUID_SKIN_SNOW, W_FULL, W_START
 from pyMoist.shared.interpolations import cs_interpolator, cs_prof
 
@@ -295,7 +294,18 @@ class RadarDiagnostics(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        atmos_t: Quantity,
+        atmos_w: Quantity,
+        mixing_ratio_graupel: Quantity,
+        mixing_ratio_rain: Quantity,
+        mixing_ratio_snow: Quantity,
+        mixing_ratio_vapor: Quantity,
+        radar_height_echo_top: Quantity | None,
+        radar_rain_number_concentration: Quantity | None,
+        radar_reflectivity_1km_agl: Quantity | None,
+        radar_reflectivity_max: Quantity | None,
+        radar_reflectivity_maximum_composite_10cm: Quantity | None,
+        radar_reflectivity_minus_10_c: Quantity | None,
         gfdl_1m_edge_height_above_surface: Quantity,
         gfdl_1m_layer_thickness: Quantity,
         gfdl_1m_p_mb: Quantity,
@@ -304,33 +314,33 @@ class RadarDiagnostics(NDSLRuntime):
     ):
         """Compute enabled generic radar products."""
 
-        if state.radar.reflectivity_maximum_composite_10cm is not None:
+        if radar_reflectivity_maximum_composite_10cm is not None:
             raise NotImplementedError("Support for field reflectivity_maximum_composite_10cm has not yet been implemented.")
 
-        if state.radar.rain_number_concentration is not None:
+        if radar_rain_number_concentration is not None:
             self._compute_rain_number_concentration(
-                rain=state.mixing_ratio.rain,
-                rain_number_concentration=state.radar.rain_number_concentration,
+                rain=mixing_ratio_rain,
+                rain_number_concentration=radar_rain_number_concentration,
             )
 
         self._compute_radar_reflectivity(
-            t=state.t,
+            t=atmos_t,
             p_mb=gfdl_1m_p_mb,
-            vapor=state.mixing_ratio.vapor,
-            rain=state.mixing_ratio.rain,
-            snow=state.mixing_ratio.snow,
-            graupel=state.mixing_ratio.graupel,
-            vertical_velocity=state.vertical_motion.velocity,
+            vapor=mixing_ratio_vapor,
+            rain=mixing_ratio_rain,
+            snow=mixing_ratio_snow,
+            graupel=mixing_ratio_graupel,
+            vertical_velocity=atmos_w,
             reflectivity_simulated=self._reflectivity,
         )
 
-        if state.radar.reflectivity_max is not None:
+        if radar_reflectivity_max is not None:
             self._compute_maximum_composite_reflectivity(
                 reflectivity=self._reflectivity,
-                reflectivity_max=state.radar.reflectivity_max,
+                reflectivity_max=radar_reflectivity_max,
             )
 
-        if state.radar.reflectivity_1km_agl is not None:
+        if radar_reflectivity_1km_agl is not None:
             self._cs_prof(
                 center_values=self._reflectivity,
                 layer_thickness=gfdl_1m_layer_thickness,
@@ -342,21 +352,21 @@ class RadarDiagnostics(NDSLRuntime):
                 reconstructed_edges=gfdl_1m_reflectivity,
                 edge_height=gfdl_1m_edge_height_above_surface,
                 target_height=Float(1000.0),
-                interpolated_value=state.radar.reflectivity_1km_agl,
+                interpolated_value=radar_reflectivity_1km_agl,
                 lower_bound=Float(-20.0),
             )
 
-        if state.radar.height_echo_top is not None:
+        if radar_height_echo_top is not None:
             self._compute_echo_top(
                 reflectivity=self._reflectivity,
                 edge_height_above_surface=gfdl_1m_edge_height_above_surface,
-                height_echo_top=state.radar.height_echo_top,
+                height_echo_top=radar_height_echo_top,
             )
 
-        if state.radar.reflectivity_minus_10_c is not None:
+        if radar_reflectivity_minus_10_c is not None:
             self._compute_minus_10c_reflectivity(
-                t=state.t,
+                t=atmos_t,
                 reflectivity=self._reflectivity,
                 edge_height_above_surface=gfdl_1m_edge_height_above_surface,
-                reflectivity_minus_10_c=state.radar.reflectivity_minus_10_c,
+                reflectivity_minus_10_c=radar_reflectivity_minus_10_c,
             )

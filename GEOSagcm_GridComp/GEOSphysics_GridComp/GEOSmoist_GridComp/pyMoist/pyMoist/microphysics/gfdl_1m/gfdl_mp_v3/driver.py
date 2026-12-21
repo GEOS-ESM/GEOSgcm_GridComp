@@ -42,8 +42,9 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     update_hydrometeors,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
+from pyMoist.microphysics.state import RadiationField
 from pyMoist.shared.atmos_recipes import compute_estimated_inversion_strength_factor, sigma
+from pyMoist.state import Concentration, Grid
 
 
 def calculate_base_total_energy(
@@ -1460,7 +1461,7 @@ class GFDLMPV3Driver(NDSLRuntime):
         CONV_FACTOR = Float(Float(86400.0) * RGRAV / gfdl_1m_config.DT)
 
         # initialize class specific locals
-        self._locals = GFDLMPV3Locals.make_locals(quantity_factory)
+        self._gfdl_mp_v3_locals = GFDLMPV3Locals.make_locals(quantity_factory)
 
         # make config and saturation tables visible at runtime
         self._mp_config = mp_config
@@ -1731,7 +1732,28 @@ class GFDLMPV3Driver(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        atmos_t: Quantity,
+        atmos_u: Quantity,
+        atmos_v: Quantity,
+        atmos_w: Quantity,
+        boundary_layer_estimated_inversion_strength: Quantity,
+        cloud_critical_relative_humidity_for_pdf: Quantity,
+        concentration: Concentration,
+        grid_data: Grid,
+        non_anvil_large_scale_evaporation: Quantity,
+        non_anvil_large_scale_graupel_precip_flux: Quantity,
+        non_anvil_large_scale_ice_precip_flux: Quantity,
+        non_anvil_large_scale_liquid_precip_flux: Quantity,
+        non_anvil_large_scale_rain_precip_flux: Quantity,
+        non_anvil_large_scale_snow_precip_flux: Quantity,
+        non_anvil_large_scale_sublimation: Quantity,
+        precipitation_at_surface_graupel: Quantity,
+        precipitation_at_surface_ice: Quantity,
+        precipitation_at_surface_rain: Quantity,
+        precipitation_at_surface_snow: Quantity,
+        precipitation_at_surface_water: Quantity,
+        radiation_field: RadiationField,
+        surface_surface_geopotential_height: Quantity,
         gfdl_1m_dcloud_fraction_dt: Quantity,
         gfdl_1m_dp: Quantity,
         gfdl_1m_layer_thickness_negative: Quantity,
@@ -1740,90 +1762,90 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         # reset mp locals to zero
         # -----------------------------------------------------------------------
-        self._set_value_2d(field=self._locals.mppcw, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppew, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppe1, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mpper, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppdi, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppd1, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppds, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppdg, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppsi, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mpps1, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppss, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppsg, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppfw, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppfr, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppar, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppas, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppag, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mpprs, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mpprg, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppxr, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppxs, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppxg, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppmi, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppms, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppmg, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppm1, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppm2, value=Float(0.0))
-        self._set_value_2d(field=self._locals.mppm3, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppcw, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppew, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppe1, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mpper, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppdi, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppd1, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppds, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppdg, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppsi, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mpps1, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppss, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppsg, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppfw, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppfr, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppar, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppas, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppag, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mpprs, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mpprg, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppxr, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppxs, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppxg, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppmi, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppms, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppmg, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppm1, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppm2, value=Float(0.0))
+        self._set_value_2d(field=self._gfdl_mp_v3_locals.mppm3, value=Float(0.0))
 
         # -----------------------------------------------------------------------
         # initialization of total energy difference
         # -----------------------------------------------------------------------
-        self._set_value_2d_64_bit(field=self._locals.total_energy.delta, value=Float64(0.0))
-        self._set_value(field=self._locals.tracer_dilution_adjustment, value=Float(1.0))
+        self._set_value_2d_64_bit(field=self._gfdl_mp_v3_locals.total_energy.delta, value=Float64(0.0))
+        self._set_value(field=self._gfdl_mp_v3_locals.tracer_dilution_adjustment, value=Float(1.0))
 
         # -----------------------------------------------------------------------
         # copy convection fraction and surface type, work with copy instead of the original
         # -----------------------------------------------------------------------
-        self._copy_2d(input=state.convection_fraction, output=self._locals.convection_fraction)
-        self._copy_2d(input=state.surface_type, output=self._locals.surface_type)
+        self._copy_2d(input=grid_data.convection_fraction, output=self._gfdl_mp_v3_locals.convection_fraction)
+        self._copy_2d(input=grid_data.surface_type, output=self._gfdl_mp_v3_locals.surface_type)
 
         # -----------------------------------------------------------------------
         # one minus sigma used to control resoluton sensitive parameters
         # -----------------------------------------------------------------------
-        self._compute_one_minus_sigma(one_minus_sigma=self._locals.one_minus_sigma, area=state.area)
+        self._compute_one_minus_sigma(one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma, area=grid_data.area)
 
         # -----------------------------------------------------------------------
         # Use estimated inversion strength to determine stable vs unstable areas
         # -----------------------------------------------------------------------
         self._eis_factor_and_rates(
-            estimated_inversion_strength=state.estimated_inversion_strength,
-            convection_fraction=self._locals.convection_fraction,
-            factor_eis=self._locals.factor_eis,
-            factor_rc=self._locals.factor_rc,
-            cpaut=self._locals.cpaut,
+            estimated_inversion_strength=boundary_layer_estimated_inversion_strength,
+            convection_fraction=self._gfdl_mp_v3_locals.convection_fraction,
+            factor_eis=self._gfdl_mp_v3_locals.factor_eis,
+            factor_rc=self._gfdl_mp_v3_locals.factor_rc,
+            cpaut=self._gfdl_mp_v3_locals.cpaut,
         )
 
         # -----------------------------------------------------------------------
         # conversion of temperature
         # -----------------------------------------------------------------------
         self._convert_temperature_start(
-            t_state=state.t,
-            t_local=self._locals.t,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
+            t_state=atmos_t,
+            t_local=self._gfdl_mp_v3_locals.t,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
         )
 
         # -----------------------------------------------------------------------
         # calculate base total energy
         # -----------------------------------------------------------------------
         self._calculate_base_total_energy(
-            t=self._locals.t,
+            t=self._gfdl_mp_v3_locals.t,
             dp=gfdl_1m_dp,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
-            total_energy=self._locals.total_energy.magnitude,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
+            total_energy=self._gfdl_mp_v3_locals.total_energy.magnitude,
         )
 
         # -----------------------------------------------------------------------
@@ -1831,28 +1853,28 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.CONSV_CHECKER:
             self._total_energy_and_water(
-                t_local=self._locals.t_local,
-                total_energy=self._locals.total_energy_beg_m,
-                total_water=self._locals.total_water_beg_m,
-                total_energy_b=self._locals.total_energy_b_beg_m,
-                total_water_b=self._locals.total_water_b_beg_m,
-                u=state.u,
-                v=state.v,
-                w=state.vertical_motion.velocity,
+                t_local=self._gfdl_mp_v3_locals.t_local,
+                total_energy=self._gfdl_mp_v3_locals.total_energy_beg_m,
+                total_water=self._gfdl_mp_v3_locals.total_water_beg_m,
+                total_energy_b=self._gfdl_mp_v3_locals.total_energy_b_beg_m,
+                total_water_b=self._gfdl_mp_v3_locals.total_water_b_beg_m,
+                u=atmos_u,
+                v=atmos_v,
+                w=atmos_w,
                 dp=gfdl_1m_dp,
-                cloud_vapor=state.radiation_field.vapor,
-                cloud_ice=state.radiation_field.ice,
-                cloud_liquid=state.radiation_field.liquid,
-                cloud_rain=state.radiation_field.rain,
-                cloud_snow=state.radiation_field.snow,
-                cloud_graupel=state.radiation_field.graupel,
+                cloud_vapor=radiation_field.vapor,
+                cloud_ice=radiation_field.ice,
+                cloud_liquid=radiation_field.liquid,
+                cloud_rain=radiation_field.rain,
+                cloud_snow=radiation_field.snow,
+                cloud_graupel=radiation_field.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
-                dtotal_energy=self._locals.total_energy.delta,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
+                dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 moist_q=True,
@@ -1863,41 +1885,41 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         # initialize radar reflectivity
         # -----------------------------------------------------------------------
-        self._set_value(field=self._locals.reflectivity, value=Float(-30.0))
+        self._set_value(field=self._gfdl_mp_v3_locals.reflectivity, value=Float(-30.0))
 
         # -----------------------------------------------------------------------
         # setup the local state - to be used throughout the rest of microphyscis
         # -----------------------------------------------------------------------
         self._pressure_derived_fields_mixing_ratio_conversion_copy_state(
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
-            cloud_fraction=state.radiation_field.cloud_fraction,
-            local_vapor=self._locals.mixing_ratio.vapor,
-            local_ice=self._locals.mixing_ratio.ice,
-            local_liquid=self._locals.mixing_ratio.liquid,
-            local_graupel=self._locals.mixing_ratio.graupel,
-            local_rain=self._locals.mixing_ratio.rain,
-            local_snow=self._locals.mixing_ratio.snow,
-            local_cloud_fraction=self._locals.cloud_fraction,
-            local_t=self._locals.t,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
+            cloud_fraction=radiation_field.cloud_fraction,
+            local_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+            local_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+            local_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+            local_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+            local_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+            local_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+            local_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+            local_t=self._gfdl_mp_v3_locals.t,
             dp=gfdl_1m_dp,
-            local_moist_dp_original=self._locals.moist_dp_original,
-            local_dry_dp=self._locals.dry_dp,
+            local_moist_dp_original=self._gfdl_mp_v3_locals.moist_dp_original,
+            local_dry_dp=self._gfdl_mp_v3_locals.dry_dp,
             dz=gfdl_1m_layer_thickness_negative,
-            local_dz=self._locals.dz,
-            local_density=self._locals.density,
-            local_density_factor=self._locals.density_factor,
-            local_p=self._locals.p,
-            u=state.u,
-            local_u=self._locals.u,
-            v=state.v,
-            local_v=self._locals.v,
-            w=state.vertical_motion.velocity,
-            local_w=self._locals.w,
+            local_dz=self._gfdl_mp_v3_locals.dz,
+            local_density=self._gfdl_mp_v3_locals.density,
+            local_density_factor=self._gfdl_mp_v3_locals.density_factor,
+            local_p=self._gfdl_mp_v3_locals.p,
+            u=atmos_u,
+            local_u=self._gfdl_mp_v3_locals.u,
+            v=atmos_v,
+            local_v=self._gfdl_mp_v3_locals.v,
+            w=atmos_w,
+            local_w=self._gfdl_mp_v3_locals.w,
         )
 
         # -----------------------------------------------------------------------
@@ -1905,28 +1927,28 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.CONSV_CHECKER:
             self._total_energy_and_water(
-                t_local=self._locals.t,
-                total_energy=self._locals.total_energy.beg_d,
-                total_water=self._locals.total_water.beg_d,
-                total_energy_b=self._locals.total_energy.b_beg_d,
-                total_water_b=self._locals.total_water.b_beg_d,
-                u=self._locals.u,
-                v=self._locals.v,
-                w=self._locals.w,
-                dp=self._locals.dry_dp,
-                cloud_vapor=self._locals.mixing_ratio.vapor,
-                cloud_ice=self._locals.mixing_ratio.ice,
-                cloud_liquid=self._locals.mixing_ratio.liquid,
-                cloud_rain=self._locals.mixing_ratio.rain,
-                cloud_snow=self._locals.mixing_ratio.snow,
-                cloud_graupel=self._locals.mixing_ratio.graupel,
+                t_local=self._gfdl_mp_v3_locals.t,
+                total_energy=self._gfdl_mp_v3_locals.total_energy.beg_d,
+                total_water=self._gfdl_mp_v3_locals.total_water.beg_d,
+                total_energy_b=self._gfdl_mp_v3_locals.total_energy.b_beg_d,
+                total_water_b=self._gfdl_mp_v3_locals.total_water.b_beg_d,
+                u=self._gfdl_mp_v3_locals.u,
+                v=self._gfdl_mp_v3_locals.v,
+                w=self._gfdl_mp_v3_locals.w,
+                dp=self._gfdl_mp_v3_locals.dry_dp,
+                cloud_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                cloud_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                cloud_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                cloud_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
-                dtotal_energy=self._locals.total_energy.delta,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
+                dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 moist_q=False,
@@ -1938,12 +1960,12 @@ class GFDLMPV3Driver(NDSLRuntime):
         # generate cloud condensation nuclei (CCN), cloud ice nuclei (CIN)
         # -----------------------------------------------------------------------
         self._generate_particle_nuclei(
-            ccn=self._locals.ccn,
-            cin=self._locals.cin,
-            concentration_liquid=state.concentration.liquid,
-            concentration_ice=state.concentration.ice,
-            density=self._locals.density,
-            surface_geopotential_height=state.surface_geopotential_height,
+            ccn=self._gfdl_mp_v3_locals.ccn,
+            cin=self._gfdl_mp_v3_locals.cin,
+            concentration_liquid=concentration.liquid,
+            concentration_ice=concentration.ice,
+            density=self._gfdl_mp_v3_locals.density,
+            surface_geopotential_height=surface_surface_geopotential_height,
         )
 
         # -----------------------------------------------------------------------
@@ -1951,24 +1973,24 @@ class GFDLMPV3Driver(NDSLRuntime):
         # total water subgrid deviation in horizontal direction
         # default area dependent form: use dx ~ 100 km as the base
         # -----------------------------------------------------------------------
-        self._horizontal_subgrid_variation(h_var=self._locals.h_var, critical_relative_humidity_for_pdf=state.critical_relative_humidity_for_pdf)
+        self._horizontal_subgrid_variation(h_var=self._gfdl_mp_v3_locals.h_var, critical_relative_humidity_for_pdf=cloud_critical_relative_humidity_for_pdf)
 
         # -----------------------------------------------------------------------
         # fix negative water species
         # -----------------------------------------------------------------------
         if self._mp_namelist.FIX_NEGATIVE:
             self._fix_negative_water_species(
-                t=self._locals.t,
-                dry_dp=self._locals.dry_dp,
-                vapor=self._locals.mixing_ratio.vapor,
-                ice=self._locals.mixing_ratio.ice,
-                liquid=self._locals.mixing_ratio.liquid,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                cloud_fraction=self._locals.cloud_fraction,
-                mppcw=self._locals.mppcw,
-                mppfr=self._locals.mppfr,
+                t=self._gfdl_mp_v3_locals.t,
+                dry_dp=self._gfdl_mp_v3_locals.dry_dp,
+                vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+                mppcw=self._gfdl_mp_v3_locals.mppcw,
+                mppfr=self._gfdl_mp_v3_locals.mppfr,
             )
 
         # -----------------------------------------------------------------------
@@ -1989,54 +2011,65 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_config.DO_MP_FULL:
             self._mp_full(
-                state=state,
-                ccn=self._locals.ccn,
-                cin=self._locals.cin,
-                cloud_fraction=self._locals.cloud_fraction,
-                convection_fraction=self._locals.convection_fraction,
-                cpaut=self._locals.cpaut,
-                density=self._locals.density,
-                density_factor=self._locals.density_factor,
-                dry_dp=self._locals.dry_dp,
-                dz=self._locals.dz,
-                factor_rc=self._locals.factor_rc,
-                h_var=self._locals.h_var,
-                mixing_ratio_graupel=self._locals.mixing_ratio.graupel,
-                mixing_ratio_ice=self._locals.mixing_ratio.ice,
-                mixing_ratio_liquid=self._locals.mixing_ratio.liquid,
-                mixing_ratio_rain=self._locals.mixing_ratio.rain,
-                mixing_ratio_snow=self._locals.mixing_ratio.snow,
-                mixing_ratio_vapor=self._locals.mixing_ratio.vapor,
-                mppag=self._locals.mppag,
-                mppar=self._locals.mppar,
-                mppas=self._locals.mppas,
-                mppd1=self._locals.mppd1,
-                mppdg=self._locals.mppdg,
-                mppdi=self._locals.mppdi,
-                mppds=self._locals.mppds,
-                mppe1=self._locals.mppe1,
-                mpper=self._locals.mpper,
-                mppfr=self._locals.mppfr,
-                mppfw=self._locals.mppfw,
-                mppmg=self._locals.mppmg,
-                mppmi=self._locals.mppmi,
-                mppms=self._locals.mppms,
-                mpprg=self._locals.mpprg,
-                mpprs=self._locals.mpprs,
-                mpps1=self._locals.mpps1,
-                mppsg=self._locals.mppsg,
-                mppsi=self._locals.mppsi,
-                mppss=self._locals.mppss,
-                mppxg=self._locals.mppxg,
-                mppxr=self._locals.mppxr,
-                mppxs=self._locals.mppxs,
-                one_minus_sigma=self._locals.one_minus_sigma,
-                surface_type=self._locals.surface_type,
-                t=self._locals.t,
-                total_energy_delta=self._locals.total_energy.delta,
-                u=self._locals.u,
-                v=self._locals.v,
-                w=self._locals.w,
+                non_anvil_large_scale_evaporation=non_anvil_large_scale_evaporation,
+                non_anvil_large_scale_graupel_precip_flux=non_anvil_large_scale_graupel_precip_flux,
+                non_anvil_large_scale_ice_precip_flux=non_anvil_large_scale_ice_precip_flux,
+                non_anvil_large_scale_liquid_precip_flux=non_anvil_large_scale_liquid_precip_flux,
+                non_anvil_large_scale_rain_precip_flux=non_anvil_large_scale_rain_precip_flux,
+                non_anvil_large_scale_snow_precip_flux=non_anvil_large_scale_snow_precip_flux,
+                non_anvil_large_scale_sublimation=non_anvil_large_scale_sublimation,
+                precipitation_at_surface_graupel=precipitation_at_surface_graupel,
+                precipitation_at_surface_ice=precipitation_at_surface_ice,
+                precipitation_at_surface_rain=precipitation_at_surface_rain,
+                precipitation_at_surface_snow=precipitation_at_surface_snow,
+                precipitation_at_surface_water=precipitation_at_surface_water,
+                ccn=self._gfdl_mp_v3_locals.ccn,
+                cin=self._gfdl_mp_v3_locals.cin,
+                cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+                convection_fraction=self._gfdl_mp_v3_locals.convection_fraction,
+                cpaut=self._gfdl_mp_v3_locals.cpaut,
+                density=self._gfdl_mp_v3_locals.density,
+                density_factor=self._gfdl_mp_v3_locals.density_factor,
+                dry_dp=self._gfdl_mp_v3_locals.dry_dp,
+                dz=self._gfdl_mp_v3_locals.dz,
+                factor_rc=self._gfdl_mp_v3_locals.factor_rc,
+                h_var=self._gfdl_mp_v3_locals.h_var,
+                mixing_ratio_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                mixing_ratio_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                mixing_ratio_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                mixing_ratio_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                mixing_ratio_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                mixing_ratio_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                mppag=self._gfdl_mp_v3_locals.mppag,
+                mppar=self._gfdl_mp_v3_locals.mppar,
+                mppas=self._gfdl_mp_v3_locals.mppas,
+                mppd1=self._gfdl_mp_v3_locals.mppd1,
+                mppdg=self._gfdl_mp_v3_locals.mppdg,
+                mppdi=self._gfdl_mp_v3_locals.mppdi,
+                mppds=self._gfdl_mp_v3_locals.mppds,
+                mppe1=self._gfdl_mp_v3_locals.mppe1,
+                mpper=self._gfdl_mp_v3_locals.mpper,
+                mppfr=self._gfdl_mp_v3_locals.mppfr,
+                mppfw=self._gfdl_mp_v3_locals.mppfw,
+                mppmg=self._gfdl_mp_v3_locals.mppmg,
+                mppmi=self._gfdl_mp_v3_locals.mppmi,
+                mppms=self._gfdl_mp_v3_locals.mppms,
+                mpprg=self._gfdl_mp_v3_locals.mpprg,
+                mpprs=self._gfdl_mp_v3_locals.mpprs,
+                mpps1=self._gfdl_mp_v3_locals.mpps1,
+                mppsg=self._gfdl_mp_v3_locals.mppsg,
+                mppsi=self._gfdl_mp_v3_locals.mppsi,
+                mppss=self._gfdl_mp_v3_locals.mppss,
+                mppxg=self._gfdl_mp_v3_locals.mppxg,
+                mppxr=self._gfdl_mp_v3_locals.mppxr,
+                mppxs=self._gfdl_mp_v3_locals.mppxs,
+                one_minus_sigma=self._gfdl_mp_v3_locals.one_minus_sigma,
+                surface_type=self._gfdl_mp_v3_locals.surface_type,
+                t=self._gfdl_mp_v3_locals.t,
+                total_energy_delta=self._gfdl_mp_v3_locals.total_energy.delta,
+                u=self._gfdl_mp_v3_locals.u,
+                v=self._gfdl_mp_v3_locals.v,
+                w=self._gfdl_mp_v3_locals.w,
             )
 
         # -----------------------------------------------------------------------
@@ -2044,18 +2077,18 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.DO_CF and self._mp_config.LAST_STEP:
             self._cloud_fraction(
-                t=self._locals.t,
-                p=self._locals.p,
-                density=self._locals.density,
-                vapor=self._locals.mixing_ratio.vapor,
-                ice=self._locals.mixing_ratio.ice,
-                liquid=self._locals.mixing_ratio.liquid,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                cloud_fraction=self._locals.cloud_fraction,
-                area=self._locals.area,
-                h_var=self._locals.h_var,
+                t=self._gfdl_mp_v3_locals.t,
+                p=self._gfdl_mp_v3_locals.p,
+                density=self._gfdl_mp_v3_locals.density,
+                vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+                area=self._gfdl_mp_v3_locals.area,
+                h_var=self._gfdl_mp_v3_locals.h_var,
                 table_0=self._table_0,
                 table_2=self._table_2,
                 dtable_0=self._dtable_0,
@@ -2067,13 +2100,13 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.DO_REF and self._mp_config.LAST_STEP:
             self._radar_reflectivity(
-                t=self._locals.t,
-                density=self._locals.density,
-                density_factor=self._locals.density_factor,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                dbz=self._locals.reflectivity,
+                t=self._gfdl_mp_v3_locals.t,
+                density=self._gfdl_mp_v3_locals.density,
+                density_factor=self._gfdl_mp_v3_locals.density_factor,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                dbz=self._gfdl_mp_v3_locals.reflectivity,
             )
 
         # =======================================================================
@@ -2097,28 +2130,28 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.DO_SEDI_UV and self._mp_namelist.DO_SEDI_HEAT:
             self._sedi_momentum_part_1(
-                t=self._locals.t,
-                vapor=self._locals.mixing_ratio.vapor,
-                ice=self._locals.mixing_ratio.ice,
-                liquid=self._locals.mixing_ratio.liquid,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                u=state.u,
-                local_u=self._locals.u,
-                v=state.v,
-                local_v=self._locals.v,
+                t=self._gfdl_mp_v3_locals.t,
+                vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                u=atmos_u,
+                local_u=self._gfdl_mp_v3_locals.u,
+                v=atmos_v,
+                local_v=self._gfdl_mp_v3_locals.v,
             )
             self._sedi_momentum_part_2(
-                t=self._locals.t,
-                vapor=self._locals.mixing_ratio.vapor,
-                ice=self._locals.mixing_ratio.ice,
-                liquid=self._locals.mixing_ratio.liquid,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                w=state.vertical_motion.velocity,
-                local_w=self._locals.w,
+                t=self._gfdl_mp_v3_locals.t,
+                vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                w=atmos_w,
+                local_w=self._gfdl_mp_v3_locals.w,
             )
 
         # -----------------------------------------------------------------------
@@ -2126,33 +2159,33 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.CONSV_CHECKER:
             self._total_energy_and_water(
-                t_local=self._locals.t,
-                total_energy=self._locals.total_energy.end_d,
-                total_water=self._locals.total_water.end_d,
-                total_energy_b=self._locals.total_energy.b_end_d,
-                total_water_b=self._locals.total_water.b_end_d,
-                u=self._locals.u,
-                v=self._locals.v,
-                w=self._locals.w,
-                dp=self._locals.dry_dp,
-                cloud_vapor=self._locals.mixing_ratio.vapor,
-                cloud_ice=self._locals.mixing_ratio.ice,
-                cloud_liquid=self._locals.mixing_ratio.liquid,
-                cloud_rain=self._locals.mixing_ratio.rain,
-                cloud_snow=self._locals.mixing_ratio.snow,
-                cloud_graupel=self._locals.mixing_ratio.graupel,
+                t_local=self._gfdl_mp_v3_locals.t,
+                total_energy=self._gfdl_mp_v3_locals.total_energy.end_d,
+                total_water=self._gfdl_mp_v3_locals.total_water.end_d,
+                total_energy_b=self._gfdl_mp_v3_locals.total_energy.b_end_d,
+                total_water_b=self._gfdl_mp_v3_locals.total_water.b_end_d,
+                u=self._gfdl_mp_v3_locals.u,
+                v=self._gfdl_mp_v3_locals.v,
+                w=self._gfdl_mp_v3_locals.w,
+                dp=self._gfdl_mp_v3_locals.dry_dp,
+                cloud_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                cloud_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                cloud_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                cloud_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
-                dtotal_energy=self._locals.total_energy.delta,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
+                dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 moist_q=False,
                 save_te_loss=True,
-                total_energy_loss=self._locals.total_energy.loss,
+                total_energy_loss=self._gfdl_mp_v3_locals.total_energy.loss,
             )
 
         # -----------------------------------------------------------------------
@@ -2160,84 +2193,84 @@ class GFDLMPV3Driver(NDSLRuntime):
         # -----------------------------------------------------------------------
         if self._mp_namelist.FIX_NEGATIVE:
             self._fix_negative_water_species(
-                t=self._locals.t,
-                dry_dp=self._locals.dry_dp,
-                vapor=self._locals.mixing_ratio.vapor,
-                ice=self._locals.mixing_ratio.ice,
-                liquid=self._locals.mixing_ratio.liquid,
-                graupel=self._locals.mixing_ratio.graupel,
-                rain=self._locals.mixing_ratio.rain,
-                snow=self._locals.mixing_ratio.snow,
-                cloud_fraction=self._locals.cloud_fraction,
-                mppcw=self._locals.mppcw,
-                mppfr=self._locals.mppfr,
+                t=self._gfdl_mp_v3_locals.t,
+                dry_dp=self._gfdl_mp_v3_locals.dry_dp,
+                vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+                rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
+                mppcw=self._gfdl_mp_v3_locals.mppcw,
+                mppfr=self._gfdl_mp_v3_locals.mppfr,
             )
 
         # -----------------------------------------------------------------------
         # update state fields
         # -----------------------------------------------------------------------
         self._restore_and_update_humidities(
-            t=self._locals.t,
-            dry_dp=self._locals.dry_dp,
-            moist_dp_end=self._locals.moist_dp_end,
-            moist_dp_original=self._locals.moist_dp_original,
-            vapor=state.radiation_field.vapor,
-            ice=state.radiation_field.ice,
-            liquid=state.radiation_field.liquid,
-            graupel=state.radiation_field.graupel,
-            rain=state.radiation_field.rain,
-            snow=state.radiation_field.snow,
-            cloud_fraction=state.radiation_field.cloud_fraction,
-            local_vapor=self._locals.mixing_ratio.vapor,
-            local_ice=self._locals.mixing_ratio.ice,
-            local_liquid=self._locals.mixing_ratio.liquid,
-            local_graupel=self._locals.mixing_ratio.graupel,
-            local_rain=self._locals.mixing_ratio.rain,
-            local_snow=self._locals.mixing_ratio.snow,
-            local_cloud_fraction=self._locals.cloud_fraction,
+            t=self._gfdl_mp_v3_locals.t,
+            dry_dp=self._gfdl_mp_v3_locals.dry_dp,
+            moist_dp_end=self._gfdl_mp_v3_locals.moist_dp_end,
+            moist_dp_original=self._gfdl_mp_v3_locals.moist_dp_original,
+            vapor=radiation_field.vapor,
+            ice=radiation_field.ice,
+            liquid=radiation_field.liquid,
+            graupel=radiation_field.graupel,
+            rain=radiation_field.rain,
+            snow=radiation_field.snow,
+            cloud_fraction=radiation_field.cloud_fraction,
+            local_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+            local_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+            local_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+            local_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+            local_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+            local_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+            local_cloud_fraction=self._gfdl_mp_v3_locals.cloud_fraction,
             output_reflectivity=gfdl_1m_reflectivity,
-            local_reflectivity=self._locals.reflectivity,
+            local_reflectivity=self._gfdl_mp_v3_locals.reflectivity,
             dcloud_fraction_dt=gfdl_1m_dcloud_fraction_dt,
-            local_condensate=self._locals.condensate,
-            local_kappa=self._locals.kappa,
-            local_total_liquid=self._locals.total_liquid,
-            local_total_solid=self._locals.total_solid,
+            local_condensate=self._gfdl_mp_v3_locals.condensate,
+            local_kappa=self._gfdl_mp_v3_locals.kappa,
+            local_total_liquid=self._gfdl_mp_v3_locals.total_liquid,
+            local_total_solid=self._gfdl_mp_v3_locals.total_solid,
         )
 
         if self._mp_namelist.DO_SEDI_UV:
-            self._copy(input=self._locals.u, output=state.u)
-            self._copy(input=self._locals.v, output=state.v)
+            self._copy(input=self._gfdl_mp_v3_locals.u, output=atmos_u)
+            self._copy(input=self._gfdl_mp_v3_locals.v, output=atmos_v)
 
         if self._mp_namelist.DO_SEDI_W:
-            self._copy(input=self._locals.w, output=state.vertical_motion.velocity)
+            self._copy(input=self._gfdl_mp_v3_locals.w, output=atmos_w)
 
         # -----------------------------------------------------------------------
         # total_energy_checker
         # -----------------------------------------------------------------------
         if self._mp_namelist.CONSV_CHECKER:
             self._total_energy_and_water(
-                t_local=self._locals.t,
-                total_energy=self._locals.total_energy.end_m,
-                total_water=self._locals.total_water.end_m,
-                total_energy_b=self._locals.total_energy.b_end_m,
-                total_water_b=self._locals.total_water.b_end_m,
-                u=self._locals.u,
-                v=self._locals.v,
-                w=self._locals.w,
-                dp=self._locals.moist_dp_end,
-                cloud_vapor=self._locals.mixing_ratio.vapor,
-                cloud_ice=self._locals.mixing_ratio.ice,
-                cloud_liquid=self._locals.mixing_ratio.liquid,
-                cloud_rain=self._locals.mixing_ratio.rain,
-                cloud_snow=self._locals.mixing_ratio.snow,
-                cloud_graupel=self._locals.mixing_ratio.graupel,
+                t_local=self._gfdl_mp_v3_locals.t,
+                total_energy=self._gfdl_mp_v3_locals.total_energy.end_m,
+                total_water=self._gfdl_mp_v3_locals.total_water.end_m,
+                total_energy_b=self._gfdl_mp_v3_locals.total_energy.b_end_m,
+                total_water_b=self._gfdl_mp_v3_locals.total_water.b_end_m,
+                u=self._gfdl_mp_v3_locals.u,
+                v=self._gfdl_mp_v3_locals.v,
+                w=self._gfdl_mp_v3_locals.w,
+                dp=self._gfdl_mp_v3_locals.moist_dp_end,
+                cloud_vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+                cloud_ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+                cloud_liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+                cloud_rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+                cloud_snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+                cloud_graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
                 vapor=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
-                precip_ice=state.precipitation_at_surface.ice,
-                precip_liquid=state.precipitation_at_surface.water,
-                precip_rain=state.precipitation_at_surface.rain,
-                precip_snow=state.precipitation_at_surface.snow,
-                precip_graupel=state.precipitation_at_surface.graupel,
-                dtotal_energy=self._locals.total_energy.delta,
+                precip_ice=precipitation_at_surface_ice,
+                precip_liquid=precipitation_at_surface_water,
+                precip_rain=precipitation_at_surface_rain,
+                precip_snow=precipitation_at_surface_snow,
+                precip_graupel=precipitation_at_surface_graupel,
+                dtotal_energy=self._gfdl_mp_v3_locals.total_energy.delta,
                 sen=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 stress=self._all_zeros_no_write_3d,  # NOTE this may break, since the same field is being passed multiple times
                 moist_q=True,
@@ -2249,32 +2282,32 @@ class GFDLMPV3Driver(NDSLRuntime):
         # calculate total energy loss or gain
         # -----------------------------------------------------------------------
         self._calculate_total_energy_change(
-            t=self._locals.t,
-            dp=self._locals.moist_dp_end,
-            vapor=self._locals.mixing_ratio.vapor,
-            ice=self._locals.mixing_ratio.ice,
-            liquid=self._locals.mixing_ratio.liquid,
-            graupel=self._locals.mixing_ratio.graupel,
-            rain=self._locals.mixing_ratio.rain,
-            snow=self._locals.mixing_ratio.snow,
-            total_energy=self._locals.total_energy.magnitude,
+            t=self._gfdl_mp_v3_locals.t,
+            dp=self._gfdl_mp_v3_locals.moist_dp_end,
+            vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+            ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+            liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+            graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+            rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+            snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+            total_energy=self._gfdl_mp_v3_locals.total_energy.magnitude,
         )
 
         # -----------------------------------------------------------------------
         # conversion of temperature
         # -----------------------------------------------------------------------
         self._convert_temperature_end(
-            t_state=state.t,
-            t_local=self._locals.t,
-            dz=self._locals.dz,
-            vapor=self._locals.mixing_ratio.vapor,
-            ice=self._locals.mixing_ratio.ice,
-            liquid=self._locals.mixing_ratio.liquid,
-            graupel=self._locals.mixing_ratio.graupel,
-            rain=self._locals.mixing_ratio.rain,
-            snow=self._locals.mixing_ratio.snow,
-            total_liquid=self._locals.total_liquid,
-            total_solid=self._locals.total_solid,
+            t_state=atmos_t,
+            t_local=self._gfdl_mp_v3_locals.t,
+            dz=self._gfdl_mp_v3_locals.dz,
+            vapor=self._gfdl_mp_v3_locals.mixing_ratio.vapor,
+            ice=self._gfdl_mp_v3_locals.mixing_ratio.ice,
+            liquid=self._gfdl_mp_v3_locals.mixing_ratio.liquid,
+            graupel=self._gfdl_mp_v3_locals.mixing_ratio.graupel,
+            rain=self._gfdl_mp_v3_locals.mixing_ratio.rain,
+            snow=self._gfdl_mp_v3_locals.mixing_ratio.snow,
+            total_liquid=self._gfdl_mp_v3_locals.total_liquid,
+            total_solid=self._gfdl_mp_v3_locals.total_solid,
         )
 
         # -----------------------------------------------------------------------

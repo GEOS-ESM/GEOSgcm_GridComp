@@ -1,15 +1,12 @@
-import dataclasses
-
-from ndsl import Local, LocalState, NDSLRuntime, Quantity, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, Quantity, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, computation, interval
 from ndsl.dsl.typing import Float, FloatField, Int, IntFieldIJ
-from ndsl.stencils.basic_operations import add, copy, set_value
+from ndsl.stencils.basic_operations import set_value
 from ndsl.stencils.basic_operations_2d import set_value_2d
 
 from pyMoist.constants import MAPL_GRAV
 from pyMoist.microphysics.gfdl_1m.config import GFDL1MConfig
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 from pyMoist.saturation_tables import (
     GlobalTable_saturation_tables,
     SaturationVaporPressureTable,
@@ -18,6 +15,7 @@ from pyMoist.saturation_tables import (
     saturation_specific_humidity_liquid_surface,
 )
 from pyMoist.shared.cloud_processes import find_lcl_level
+from pyMoist.state import MixingRatio
 
 
 def calculate_derived_states(
@@ -109,42 +107,11 @@ def set_value_2d_int(field: IntFieldIJ, value: Int) -> None:
         field = value
 
 
-def update_precipitation(
-    mixing_ratio: FloatField,
-    shallow_convection_values: FloatField,
-):
-    """Update precipitate mixing ratio
-
-    Args:
-        mixing_ratio (FloatField)
-        shallow_convection_values (FloatField)
-    """
-    from __externals__ import DT
-
-    with computation(PARALLEL), interval(...):
-        mixing_ratio = mixing_ratio + shallow_convection_values * DT
-
-
-@dataclasses.dataclass
-class GFDL1MSetupLocals(LocalState):
-    """Temporary workspace used while deriving GFDL 1M input fields."""
-
-    temporary_3d: Local = dataclasses.field(
-        metadata={
-            "name": "temporary_3d",
-            "dims": [I_DIM, J_DIM, K_DIM],
-            "units": "?",
-            "dtype": Float,
-        }
-    )
-
-
 class GFDL1MPreprocessing(NDSLRuntime):
     """Prepare derived fields and initialize outputs used by the GFDL 1M stages.
 
     Each call derives pressure, height, mass, saturation quantities, and the LCL;
-    initializes selected precipitation and macrophysics-tendency fields; and adds
-    shallow-convection precipitation when it is available.
+    and initializes selected precipitation fields.
     """
 
     def __init__(
@@ -181,23 +148,10 @@ class GFDL1MPreprocessing(NDSLRuntime):
         # # if GFDL_MP_KLID is non-negative (default value is -999), macrophysics will be restricted to start at that vertical level
         self.lid_level = max(0, int(config.GFDL_MP_KLID))
 
-        # initialize class specific locals
-        self._locals = GFDL1MSetupLocals.make_locals(quantity_factory)
-
         # construct stencils
-        self._add = stencil_factory.from_dims_halo(
-            func=add,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-        )
-
         self._calculate_derived_states = stencil_factory.from_dims_halo(
             func=calculate_derived_states,
             compute_dims=[I_DIM, J_DIM, K_INTERFACE_DIM],
-        )
-
-        self._copy = stencil_factory.from_dims_halo(
-            func=copy,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
         self._find_lcl_level = stencil_factory.from_dims_halo(
@@ -220,17 +174,30 @@ class GFDL1MPreprocessing(NDSLRuntime):
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
-        self._update_precipitation = stencil_factory.from_dims_halo(
-            func=update_precipitation,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={
-                "DT": config.DT,
-            },
-        )
-
     def __call__(
         self,
-        state: GFDL1MState,
+        atmos_p_interface: Quantity,
+        atmos_t: Quantity,
+        atmos_u: Quantity,
+        atmos_v: Quantity,
+        atmos_z_interface: Quantity,
+        mixing_ratio: MixingRatio,
+        precipitation_at_surface_anvil_precipitation: Quantity,
+        precipitation_at_surface_anvil_snow: Quantity,
+        precipitation_at_surface_deep_convective_precipitation: Quantity,
+        precipitation_at_surface_deep_convective_snow: Quantity,
+        precipitation_at_surface_shallow_convective_precipitation: Quantity,
+        precipitation_at_surface_shallow_convective_snow: Quantity,
+        tendencies_dcloud_fraction_dt_macro: Quantity,
+        tendencies_dgraupel_dt_macro: Quantity,
+        tendencies_dice_dt_macro: Quantity,
+        tendencies_dliquid_dt_macro: Quantity,
+        tendencies_drain_dt_macro: Quantity,
+        tendencies_dsnow_dt_macro: Quantity,
+        tendencies_dt_dt_macro: Quantity,
+        tendencies_du_dt_macro: Quantity,
+        tendencies_dv_dt_macro: Quantity,
+        tendencies_dvapor_dt_macro: Quantity,
         dp: Quantity,
         dsaturation_specific_humidity: Quantity,
         edge_height_above_surface: Quantity,
@@ -256,17 +223,17 @@ class GFDL1MPreprocessing(NDSLRuntime):
         )
 
         self._calculate_derived_states(
-            p_interface=state.p_interface,
+            p_interface=atmos_p_interface,
             p_interface_mb=p_interface_mb,
             p_mb=p_mb,
-            geopotential_height_interface=state.z_interface,
+            geopotential_height_interface=atmos_z_interface,
             edge_height_above_surface=edge_height_above_surface,
             layer_height_above_surface=layer_height_above_surface,
             layer_thickness=layer_thickness,
             dp=dp,
             mass=mass,
             mass_inverse=mass_inverse,
-            t=state.t,
+            t=atmos_t,
             esx=self._esx,
             sat=saturation_specific_humidity,
             dsat=dsaturation_specific_humidity,
@@ -276,50 +243,24 @@ class GFDL1MPreprocessing(NDSLRuntime):
             frz=self._frz,
             sat_liquid=saturation_specific_humidity_liquid,
             sat_ice=saturation_specific_humidity_ice,
-            u=state.u,
+            u=atmos_u,
             u_unmodified=u_unmodified,
-            v=state.v,
+            v=atmos_v,
             v_unmodified=v_unmodified,
         )
 
         self._find_lcl_level(
-            t=state.t,
+            t=atmos_t,
             p_mb=p_mb,
-            vapor=state.mixing_ratio.vapor,
+            vapor=mixing_ratio.vapor,
             esx=self._esx,
             lcl_level=lcl_level,
         )
 
         # set unused exports to zero
-        self._set_value_2d(field=state.precipitation_at_surface.shallow_convective_precipitation, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.deep_convective_precipitation, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.anvil_precipitation, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.shallow_convective_snow, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.deep_convective_snow, value=Float(0.0))
-        self._set_value_2d(field=state.precipitation_at_surface.anvil_snow, value=Float(0.0))
-
-        # pre-fill macrophysics exports
-        self._copy(input=state.u, output=state.tendencies.du_dt_macro)
-        self._copy(input=state.v, output=state.tendencies.dv_dt_macro)
-        self._copy(input=state.t, output=state.tendencies.dt_dt_macro)
-        self._copy(input=state.mixing_ratio.vapor, output=state.tendencies.dvapor_dt_macro)
-        self._add(summand_1=state.mixing_ratio.convective_liquid, summand_2=state.mixing_ratio.large_scale_liquid, sum=self._locals.temporary_3d)
-        self._copy(input=self._locals.temporary_3d, output=state.tendencies.dliquid_dt_macro)
-        self._add(summand_1=state.mixing_ratio.convective_ice, summand_2=state.mixing_ratio.large_scale_ice, sum=self._locals.temporary_3d)
-        self._copy(input=self._locals.temporary_3d, output=state.tendencies.dice_dt_macro)
-        self._add(summand_1=state.cloud_fraction.convective, summand_2=state.cloud_fraction.large_scale, sum=self._locals.temporary_3d)
-        self._copy(input=self._locals.temporary_3d, output=state.tendencies.dcloud_fraction_dt_macro)
-        self._copy(input=state.mixing_ratio.graupel, output=state.tendencies.dgraupel_dt_macro)
-        self._copy(input=state.mixing_ratio.rain, output=state.tendencies.drain_dt_macro)
-        self._copy(input=state.mixing_ratio.snow, output=state.tendencies.dsnow_dt_macro)
-        self._set_value(field=state.cloud_liquid_evaporation, value=Float(0.0))
-        self._set_value(field=state.cloud_ice_sublimation, value=Float(0.0))
-        self._set_value(field=state.hydrostatic_pdf_iterations, value=Float(0.0))
-        self._set_value(field=state.relative_humidity_after_pdf, value=Float(0.0))
-
-        # include shallow precip condensated if present
-        if state.shallow_convection_rain is not None:
-            self._update_precipitation(state.mixing_ratio.rain, state.shallow_convection_rain)
-
-        if state.shallow_convection_snow is not None:
-            self._update_precipitation(state.mixing_ratio.snow, state.shallow_convection_snow)
+        self._set_value_2d(field=precipitation_at_surface_shallow_convective_precipitation, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_deep_convective_precipitation, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_anvil_precipitation, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_shallow_convective_snow, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_deep_convective_snow, value=Float(0.0))
+        self._set_value_2d(field=precipitation_at_surface_anvil_snow, value=Float(0.0))

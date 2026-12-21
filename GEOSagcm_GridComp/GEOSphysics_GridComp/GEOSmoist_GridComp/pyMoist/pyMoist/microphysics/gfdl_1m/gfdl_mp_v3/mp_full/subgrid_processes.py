@@ -20,7 +20,6 @@ from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.shared import (
     p_wbf,
     update_hydrometeors_and_temperature,
 )
-from pyMoist.microphysics.gfdl_1m.state import GFDL1MState
 
 
 def p_instant(
@@ -535,7 +534,7 @@ class SubgridProcesses(NDSLRuntime):
 
     def __call__(
         self,
-        state: GFDL1MState,
+        non_anvil_large_scale_sublimation: Quantity,
         ccn: Quantity,
         cin: Quantity,
         cloud_fraction: Quantity,
@@ -707,7 +706,7 @@ class SubgridProcesses(NDSLRuntime):
                 snow=mixing_ratio_snow,
                 cloud_fraction=cloud_fraction,
                 cin=cin,
-                rsubl=state.non_anvil_large_scale.sublimation,
+                rsubl=non_anvil_large_scale_sublimation,
                 cvm=self._locals.cvm,
                 icpk=self._locals.icpk,
                 lcpk=self._locals.lcpk,
