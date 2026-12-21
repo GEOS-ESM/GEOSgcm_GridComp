@@ -10734,6 +10734,16 @@ module GEOS_SurfaceGridCompMod
          VERIFY_(STATUS)
       end if
 
+      if (associated(DISTERTILE) .and. type == LAKE) then
+         call FILLOUT_TILE(GEX(type), 'RUNOFF', DISTERTILE, XFORM, RC=STATUS)
+         VERIFY_(STATUS)        
+      endif
+
+      if (associated(DISTERTILE) .and. type == LANDICE) then
+         call FILLOUT_TILE(GEX(type), 'RUNOFF', DISTERTILE, XFORM, RC=STATUS)
+         VERIFY_(STATUS)        
+      endif
+
       if (associated(DISTERTILE) .and. type == ROUTE) then
          XFORM = SURF_INTERNAL_STATE%XFORM_OUT(LAND)
          call FILLOUT_TILE(GEX(LAND), 'DISTER', DISTERTILE, XFORM, RC=STATUS)
