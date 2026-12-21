@@ -3891,7 +3891,7 @@ end if
     if(associated(MELTWTR )) MELTWTR    = MELTWTR + MLT
     if(associated(SNOEXP))   SNOEXP     = SNO
     if(associated(PRECIPEXP)) PRECIPEXP = PRECIP
-    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*ASNOW
+    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*FR(:,SNOW)
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
