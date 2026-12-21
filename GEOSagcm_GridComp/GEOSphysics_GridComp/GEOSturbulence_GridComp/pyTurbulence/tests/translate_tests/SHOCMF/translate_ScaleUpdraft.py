@@ -27,9 +27,13 @@ class TranslateScaleUpdraft(TranslateFortranData2Py):
             "UPA": {},
             "UPW": {},
             "dp": {},
-            "dt": {},
             "rhoe": {},
             "nup2": {},
+            "wthv": {},
+            "tmp_solver": {},
+            "ztop": {},
+            "phis": {},
+
         }
 
         # FloatField Outputs
@@ -55,6 +59,7 @@ class TranslateScaleUpdraft(TranslateFortranData2Py):
         _scale_updraft = self.stencil_factory.from_dims_halo(
             func=scale_updraft,
             compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"dt":config.dt}, 
         )
 
         # Inputs
@@ -64,20 +69,31 @@ class TranslateScaleUpdraft(TranslateFortranData2Py):
         safe_assign_array(UPW.view[:], inputs["UPW"])
         dp = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(dp.view[:, :], inputs["dp"])
-        dt = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        safe_assign_array(dt.view[:, :], inputs["dt"])
         rhoe = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
         safe_assign_array(rhoe.view[:, :, :], inputs["rhoe"])
         nup2 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a", dtype=Int)
         safe_assign_array(nup2.view[:, :], inputs["nup2"])
 
+        wthv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
+        safe_assign_array(wthv.view[:, :], inputs["wthv"])
+        phis = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a",)
+        safe_assign_array(phis.view[:, :], inputs["phis"])
+        ztop = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a",)
+        safe_assign_array(ztop.view[:, :], inputs["ztop"])
+        tmp_solver = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a",)
+        safe_assign_array(tmp_solver.view[:, :], inputs["tmp_solver"])
+
+
         _scale_updraft(
             rhoe=rhoe,
             UPA=UPA,
             UPW=UPW,
-            dt=dt,
             dp=dp,
             nup2=nup2,
+            wthv=wthv,
+            ztop=ztop,
+            phis=phis,
+            tmp=tmp_solver,
         )
 
         return {

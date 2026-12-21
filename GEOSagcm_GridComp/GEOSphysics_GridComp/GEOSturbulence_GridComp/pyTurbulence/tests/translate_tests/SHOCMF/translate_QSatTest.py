@@ -25,25 +25,20 @@ class TranslateQSatTest(TranslateFortranData2Py):
 
         # FloatField Inputs
         self.in_vars["data_vars"] = {
-            "p": {},
-            "t": {},
+            "prsl": {},
+            "tabs": {},
         }
 
         # FloatField Outputs
         self.out_vars = {
-            "qsatliq_test": self.grid.compute_dict(),
-            "qsatice_test": self.grid.compute_dict(),
-            "qsat_test": self.grid.compute_dict(),
-            "dqsat_test": self.grid.compute_dict(),
-            "dtqw": self.grid.compute_dict(),
-            "dtqi": self.grid.compute_dict(),
+            "qsat_liq": self.grid.compute_dict(),
+            "dqsat_liq": self.grid.compute_dict(),
+            "qsat_ice": self.grid.compute_dict(),
+            "dqsat_ice": self.grid.compute_dict(),
         }
 
-    def extra_data_load(self, data_loader: DataLoader):
-        self.constants = data_loader.load("SHOCMF-constants")
 
     def compute(self, inputs):
-        config = SHOCMFConfiguration(**self.constants)
 
         _qsat_test = self.stencil_factory.from_dims_halo(
             func=qsat_test,
@@ -51,19 +46,17 @@ class TranslateQSatTest(TranslateFortranData2Py):
         )
 
         # Inputs
-        p_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        safe_assign_array(p_test.view[:, :], inputs["p"])
-        t_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        safe_assign_array(t_test.view[:, :], inputs["t"])
+        p_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(p_test.view[:, :], inputs["prsl"])
+        t_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(t_test.view[:, :], inputs["tabs"])
 
 
         # Outputs
-        qsat = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        dqsat= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        qsat_ice_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        qsat_liq_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        dqsat_ice_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
-        dqsat_liq_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM], units="n/a")
+        qsat_ice_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        qsat_liq_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        dqsat_ice_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        dqsat_liq_test = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
 
         formulation = Int(1) # Fix this later
 
@@ -72,30 +65,23 @@ class TranslateQSatTest(TranslateFortranData2Py):
         self.frz = saturation_vapor_pressure_table.frz
         self.esw = saturation_vapor_pressure_table.esw
         self.lqu = saturation_vapor_pressure_table.lqu
-        self.esx =  saturation_vapor_pressure_table.esx
    
         _qsat_test(
             t=t_test,
             p=p_test,
-            qsat=qsat,
-            dqsat=dqsat,
             qsat_liq=qsat_liq_test,
             qsat_ice=qsat_ice_test,
             dqsat_liq=dqsat_liq_test,
             dqsat_ice=dqsat_ice_test,
             ese=self.ese,
             esw=self.esw,
-            esx=self.esx,
             frz=self.frz,
             lqu=self.lqu,
-            formulation=formulation,
         )
 
         return {
-            "qsat_test": qsat.view[:],
-            "dqsat_test": dqsat.view[:],
-            "qsatliq_test": qsat_liq_test.view[:],
-            "qsatice_test": qsat_ice_test.view[:],
-            "dtqw": dqsat_liq_test.view[:],
-            "dtqi": dqsat_ice_test.view[:],
+            "dqsat_liq": dqsat_liq_test.view[:],
+            "qsat_liq": qsat_liq_test.view[:],
+            "dqsat_ice": dqsat_ice_test.view[:],
+            "qsat_ice": qsat_ice_test.view[:],
         }

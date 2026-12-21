@@ -13,7 +13,7 @@ from pyTurbulence.field_types import (
     FloatField_UpdraftProperties,
     IntField_UpdraftProperties,
 )
-from pyTurbulence.SHOCMF.types import IntFieldIJ_Seed
+from pyTurbulence.SHOCMF.types import IntFieldIJ_Seed, THE_SEED_SIZE
 from pyMoist.saturation_tables.tables.liquid_exact import liquid_exact
 from pyMoist.saturation_tables.tables.ice_exact import ice_exact
 from pyMoist.saturation_tables.formulation import SaturationFormulation
@@ -486,6 +486,9 @@ def surface_conditions(
     ztop: FloatFieldIJ,
     wqt: FloatFieldIJ,
     wthl: FloatFieldIJ,
+    sigmaW: FloatFieldIJ,
+    sigmaQT: FloatFieldIJ,
+    sigmaTH: FloatFieldIJ,
 ):
     from __externals__ import AlphaW, AlphaQT, AlphaTH, pwmin, pwmax
 
@@ -507,9 +510,9 @@ def surface_conditions(
                 qstar: FloatFieldIJ=max(0.,wqt)/wstar
                 thstar: FloatFieldIJ=max(0.,wthl)/wstar
 
-                sigmaW: FloatFieldIJ=AlphaW*wstar
-                sigmaQT: FloatFieldIJ=AlphaQT*qstar
-                sigmaTH: FloatFieldIJ=AlphaTH*thstar
+                sigmaW=AlphaW*wstar
+                sigmaQT=AlphaQT*qstar
+                sigmaTH=AlphaTH*thstar
 
                 wmin=sigmaW*pwmin
                 wmax=sigmaW*pwmax
@@ -576,29 +579,36 @@ def define_surface_properties(
     UPU: FloatField_UpdraftProperties,
     UPV: FloatField_UpdraftProperties,
     UPW: FloatField_UpdraftProperties,
+    tmp: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    ztop: FloatFieldIJ,
 ):
     from __externals__ import UPABUOYDEP
 
     with computation(FORWARD), interval(0,1):
-        idx: IntFieldIJ = 1
-        while idx <= nup2:
-            wlv: FloatFieldIJ=wmin+(wmax-wmin)/(float32(nup2))*(float32(idx)-1.)
-            wtv: FloatFieldIJ=wmin+(wmax-wmin)/(float32(nup2))*float32(idx)
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                idx = 1
+                while idx <= nup2:
+                    wlv: FloatFieldIJ=wmin+(wmax-wmin)/(float32(nup2))*(float32(idx)-1.)
+                    wtv: FloatFieldIJ=wmin+(wmax-wmin)/(float32(nup2))*float32(idx)
 
-            UPW[0,0,0][idx-1]=min(0.5*(wlv+wtv), 5.)
+                    UPW[0,0,0][idx-1]=min(0.5*(wlv+wtv), 5.)
 
-            if UPABUOYDEP!=0:
-                UPA[0,0,0][idx-1]=(0.5+0.5*tanh((wthv-0.02)/0.09))*(0.5*erf(wtv/(sqrt(2.)*sigmaW))-0.5*erf(wlv/(sqrt(2.)*sigmaW)))
-            else:
-                UPA[0,0,0][idx-1]=(0.5*erf(wtv/(sqrt(2.)*sigmaW))-0.5*erf(wlv/(sqrt(2.)*sigmaW)))
+                    if UPABUOYDEP!=0:
+                        UPA[0,0,0][idx-1]=(0.5+0.5*tanh((wthv-0.02)/0.09))*(0.5*erf(wtv/(sqrt(2.)*sigmaW))-0.5*erf(wlv/(sqrt(2.)*sigmaW)))
+                    else:
+                        UPA[0,0,0][idx-1]=(0.5*erf(wtv/(sqrt(2.)*sigmaW))-0.5*erf(wlv/(sqrt(2.)*sigmaW)))
 
-            UPU[0,0,0][idx-1]=u
-            UPV[0,0,0][idx-1]=v
+                    UPU[0,0,0][idx-1]=u
+                    UPV[0,0,0][idx-1]=v
 
-            UPQT[0,0,0][idx-1]=qt+0.32*UPW[0,0,0][idx-1]*sigmaQT/sigmaW
-            UPTHV[0,0,0][idx-1]=thv+0.58*UPW[0,0,0][idx-1]*sigmaTH/sigmaW
+                    UPQT[0,0,0][idx-1]=qt+0.32*UPW[0,0,0][idx-1]*sigmaQT/sigmaW
+                    UPTHV[0,0,0][idx-1]=thv+0.58*UPW[0,0,0][idx-1]*sigmaTH/sigmaW
 
-            idx = idx + 1
+                    idx = idx+1
+
+
 
 
 def scale_updraft(
@@ -607,25 +617,33 @@ def scale_updraft(
     UPW: FloatField_UpdraftProperties,
     dp: FloatField,
     nup2: IntFieldIJ,
+    wthv: FloatFieldIJ,
+    tmp: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    ztop: FloatFieldIJ,
 ):
     from __externals__ import dt
 
     with computation(FORWARD), interval(0,1):
-        idx=0
-        total: FloatFieldIJ=0
-        while idx < nup2:
-            total = total + rhoe*UPA[0,0,0][idx]*UPW[0,0,0][idx]
-            idx = idx+ 1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                idx=0
+                total: FloatFieldIJ=0
+                while idx < nup2:
+                    total = total + rhoe*UPA[0,0,0][idx]*UPW[0,0,0][idx]
+                    idx = idx+ 1
 
-        mf: FloatFieldIJ = total
+                mf: FloatFieldIJ = total
 
     with computation(FORWARD), interval(0,1):
-        factor: FloatFieldIJ = dp/(mf*constants.MAPL_GRAV*dt)
-        if factor < 1.0:
-            idx=0
-            while idx < nup2:
-                UPW[0,0,0][idx] = UPW[0,0,0][idx]*factor
-                idx = idx + 1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                factor: FloatFieldIJ = dp/(mf*constants.MAPL_GRAV*dt)
+                if factor < 1.0:
+                    idx=0
+                    while idx < nup2:
+                        UPW[0,0,0][idx] = UPW[0,0,0][idx]*factor
+                        idx = idx + 1
 
 
 def total_updraft_flux(
@@ -643,37 +661,48 @@ def total_updraft_flux(
     UPQI: FloatField_UpdraftProperties,
     UPTHL:FloatField_UpdraftProperties,
     esx: GlobalTable_saturation_tables,
+    tmp: FloatFieldIJ,
+    phis: FloatFieldIJ,
+    ztop: FloatFieldIJ,
 ):
     from __externals__ import ICERAMP
 
     with computation(FORWARD), interval(0,1):
-        QTsrfF: FloatFieldIJ = 0.
-        THVsrfF: FloatFieldIJ = 0.
-        idx=0
-        while idx < nup2:
-            QTsrfF  = QTsrfF +UPW[0,0,0][idx]*UPA[0,0,0][idx]*(UPQT[0,0,0][idx]-qt)
-            THVsrfF = THVsrfF+UPW[0,0,0][idx]*UPA[0,0,0][idx]*(UPTHV[0,0,0][idx]-thv)
-            idx = idx+1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                QTsrfF: FloatFieldIJ = 0.
+                THVsrfF: FloatFieldIJ = 0.
+                idx=0
+                while idx < nup2:
+                    QTsrfF  = QTsrfF +UPW[0,0,0][idx]*UPA[0,0,0][idx]*(UPQT[0,0,0][idx]-qt)
+                    THVsrfF = THVsrfF+UPW[0,0,0][idx]*UPA[0,0,0][idx]*(UPTHV[0,0,0][idx]-thv)
+                    idx = idx+1
 
     with computation(FORWARD), interval(0,1):
-        if THVsrfF > 0.9*wthv and THVsrfF > 0.1:
-            idx=0
-            while idx < nup2:
-                UPTHV[0,0,0][idx]=(UPTHV[0,0,0][idx]-thv)*0.9*wthv/THVsrfF+thv
-                idx = idx + 1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                if THVsrfF > 0.9*wthv and THVsrfF > 0.1:
+                    idx=0
+                    while idx < nup2:
+                        UPTHV[0,0,0][idx]=(UPTHV[0,0,0][idx]-thv)*0.9*wthv/THVsrfF+thv
+                        idx = idx + 1
 
     with computation(FORWARD), interval(0,1):
-        if QTsrfF > 0.9*wqt and wqt > 0.:
-            idx=0
-            while idx < nup2:
-                UPQT[0,0,0][idx]=(UPQT[0,0,0][idx]-qt)*0.9*wqt/QTsrfF+qt
-                idx = idx + 1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                if QTsrfF > 0.9*wqt and wqt > 0.:
+                    idx=0
+                    while idx < nup2:
+                        UPQT[0,0,0][idx]=(UPQT[0,0,0][idx]-qt)*0.9*wqt/QTsrfF+qt
+                        idx = idx + 1
 
     with computation(FORWARD), interval(0,1):
-        idx = 0
-        while idx < nup2:
-            UPTHL[0,0,0][idx],UPQL[0,0,0][idx],UPQI[0,0,0][idx] = condensation_edmfA(UPTHV[0,0,0][idx], UPQT[0,0,0][idx], p,ICERAMP, esx)
-            idx = idx + 1
+        if wthv > 0.0 and tmp>0.05 and phis < 3e4:
+            if ztop > 100.0:
+                idx = 0
+                while idx < nup2:
+                    UPTHL[0,0,0][idx],UPQL[0,0,0][idx],UPQI[0,0,0][idx] = condensation_edmfA(UPTHV[0,0,0][idx], UPQT[0,0,0][idx], p,ICERAMP, esx)
+                    idx = idx + 1
    
 
 def integrate_updrafts(
@@ -700,7 +729,6 @@ def integrate_updrafts(
     zw: FloatField,
     p: FloatField,
     esx: GlobalTable_saturation_tables,
-    testvar: FloatFieldIJ,
 ):
     from __externals__ import EntUFac, ICERAMP, PRCPCRIT, WB, WA, WC
     with computation(FORWARD), interval(1,2):
@@ -708,7 +736,7 @@ def integrate_updrafts(
         QCn: FloatFieldIJ = 0.0
         THVn: FloatFieldIJ = 0.0
         wf: FloatFieldIJ = 0.0
-    with computation(FORWARD), interval(1,None):
+    with computation(FORWARD), interval(1,3):
         idx = 0
         while idx < nup2:
             if UPW[0,0,-1][idx] > 0.:
@@ -721,11 +749,11 @@ def integrate_updrafts(
                 Vn: FloatFieldIJ   = v[0,0,-1]*(1-EntExpU)+UPV[0,0,-1][idx]*EntExpU
 
                 THVn,QCn,wf=condensation_edmf(QTn,THLn,p,ICERAMP,esx)
-                testvar=QCn
 
                 if PRCPCRIT > 0.:
                     QP: FloatFieldIJ = max(0.,QCn-PRCPCRIT)
                     QCn = QCn - QP
+                    UPW[0,0,0][idx] = QCn
                     QTn = QTn - QP
                     THLn = THLn + (constants.MAPL_ALHL*wf+(1.-wf)*constants.MAPL_ALHS)/constants.MAPL_CP*QP/exfh[0,0,0]
                     qr[0,0,-1] = qr[0,0,-1] + UPA[0,0,0][idx]*QP*wf
@@ -741,7 +769,7 @@ def integrate_updrafts(
                     Wn2: FloatFieldIJ=EntW*UPW[0,0,-1][idx]**2+(1.-EntW)*WA*B/WP
 
                 if Wn2>0.:
-                    UPW[0,0,0][idx]=sqrt(Wn2)
+                    #UPW[0,0,0][idx]=sqrt(Wn2)
                     UPTHV[0,0,0][idx]=THVn
                     UPTHL[0,0,0][idx]=THLn
                     UPQT[0,0,0][idx]=QTn
@@ -751,7 +779,7 @@ def integrate_updrafts(
                     UPV[0,0,0][idx]=Vn
                     UPA[0,0,0][idx]=UPA[0,0,-1][idx]
                 else:
-                    UPW[0,0,0][idx] = 0.
+                    #UPW[0,0,0][idx] = 0.
                     UPA[0,0,0][idx] = 0.
 
             idx = idx + 1
@@ -1309,7 +1337,10 @@ class RUN_EDMF(NDSLRuntime):
 
         self._config = config
         quantity_factory.add_data_dimensions(
-            {"number_of_properties": int(config.NUP)}
+            {
+                "number_of_properties": int(config.NUP),
+                "the_seed_size": THE_SEED_SIZE,
+            }
         )
         self._edmf_locals = EDMFLocals.make(self, quantity_factory)
         self.stencil_factory = stencil_factory
@@ -1347,55 +1378,63 @@ class RUN_EDMF(NDSLRuntime):
             },
         )
 
-        # self._compute_entrainment = self.stencil_factory.from_dims_halo(
-        #     func=compute_entrainment,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        # )
 
         self._flip_variables_k_dim = self.stencil_factory.from_dims_halo(
             func=flip_variables_k_dim,
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
+
         self._flip_variables_k_interface = self.stencil_factory.from_dims_halo(
             func=flip_variables_k_interface,
             compute_dims=[I_DIM, J_DIM, K_DIM],
             externals={"DISCRETE": config.DISCRETE},
         )
 
-        # self._surface_conditions = self.stencil_factory.from_dims_halo(
-        #     func=surface_conditions,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        #     externals={"AlphaW":config.AlphaW, "AlphaQT":config.AlphaQT, "AlphaTH": config.AlphaTH, "pwmin": config.pwmin, "pwmax":config.pwmax}
-        # )
+        self._compute_entrainment = self.stencil_factory.from_dims_halo(
+            func=compute_entrainment,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={
+                "ENTRAIN": config.ENTRAIN,
+                "ENT0": config.ENT0,
+                "STOCHFRAC": config.STOCHFRAC,
+            },
+        )
 
-        # self._identify_inversions = self.stencil_factory.from_dims_halo(
-        #     func=identify_inversions,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        #     externals={"WCTHRESH":config.WCTHRESH}
-        # )
+        self._surface_conditions = self.stencil_factory.from_dims_halo(
+            func=surface_conditions,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"AlphaW":config.AlphaW, "AlphaQT":config.AlphaQT, "AlphaTH": config.AlphaTH, "pwmin": config.pwmin, "pwmax":config.pwmax}
+        )
 
-        # self._define_surface_properties = self.stencil_factory.from_dims_halo(
-        #     func=define_surface_properties,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        #     externals={"UPABUOYDEP":config.UPABUOYDEP}
-        # )
+        self._identify_inversions = self.stencil_factory.from_dims_halo(
+            func=identify_inversions,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"WCTHRESH":config.WCTHRESH}
+        )
 
-        # self._scale_updraft = self.stencil_factory.from_dims_halo(
-        #     func=scale_updraft,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        # )
+        self._define_surface_properties = self.stencil_factory.from_dims_halo(
+            func=define_surface_properties,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"UPABUOYDEP":config.UPABUOYDEP}
+        )
 
-        # self._total_updraft_flux = self.stencil_factory.from_dims_halo(
-        #     func=total_updraft_flux,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        #     externals={"ICERAMP":config.ICERAMP}
-        # )
+        self._scale_updraft = self.stencil_factory.from_dims_halo(
+            func=scale_updraft,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"dt": config.dt},
+        )
 
-        # self._integrate_updrafts = self.stencil_factory.from_dims_halo(
-        #     func=integrate_updrafts,
-        #     compute_dims=[I_DIM, J_DIM, K_DIM],
-        #     externals={"EntUFac":config.EntUFac, "ICERAMP":config.ICERAMP, "PRCPCRIT":config.PRCPCRIT,"WB":config.WB,"WC":config.WC,"WA":config.WA}
-        # )
+        self._total_updraft_flux = self.stencil_factory.from_dims_halo(
+            func=total_updraft_flux,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"ICERAMP": config.ICERAMP},
+        )
+
+        self._integrate_updrafts = self.stencil_factory.from_dims_halo(
+            func=integrate_updrafts,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"EntUFac":config.EntUFac, "ICERAMP":config.ICERAMP, "PRCPCRIT":config.PRCPCRIT,"WB":config.WB,"WC":config.WC,"WA":config.WA}
+        )
 
         # self._update_entx = self.stencil_factory.from_dims_halo(
         #     func=update_entx,
@@ -1466,7 +1505,7 @@ class RUN_EDMF(NDSLRuntime):
     def __call__(
             self,
             
-        ):
+            ):
         """
         RUN_EDMF 
         For NDSL-specific questions, email katrina.fandrich@nasa.gov
@@ -1608,108 +1647,124 @@ class RUN_EDMF(NDSLRuntime):
             ql=self._edmf_locals.ql,
             qi3=self._state.input.QITOT,
             qi=self._edmf_locals.qi,
-            ui=self._locals.ui,
-            vi=self._locals.vi,
-            thli=self._locals.thli,
-            qvi=self._locals.qvi,
-            qli=self._locals.qli,
-            qii=self._locals.qii,
-            qti=self._locals.qti,
-            rhoe=self._locals.rhoe,
+            ui=self._edmf_locals.ui,
+            vi=self._edmf_locals.vi,
+            thli=self._edmf_locals.thli,
+            qvi=self._edmf_locals.qvi,
+            qli=self._edmf_locals.qli,
+            qii=self._edmf_locals.qii,
+            qti=self._edmf_locals.qti,
+            rhoe=self._edmf_locals.rhoe,
             zw3=self._state.input.ZL0,
-            zw=self._locals.zw,
-            p=self._locals.p,
+            zw=self._edmf_locals.zw,
+            p=self._edmf_locals.p,
             rhoe3=self._state.input.RHOE,
             pw3=self._state.input.PLE,
         )
 
-        # self._compute_entrainment(
-        #     nup2=,
-        #     L0=,
-        #     zw=,
-        #     thl=,
-        #     wthv=,
-        #     tmp_solver=,
-        #     phis=,
-        #     ztop=,
-        #     the_seed=,
-        #     ENTi=,
-        #     ENTf=,
-        #     ENT=,
-        # )
+        self._compute_entrainment(
+            nup2=self._edmf_locals.nup2,
+            L0=self._edmf_locals.L0,
+            zw=self._edmf_locals.zw,
+            thl=self._edmf_locals.thl,
+            wthv=self._edmf_locals.wthv,
+            tmp_solver=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+            the_seed=self._edmf_locals.the_seed,
+            ENTi=self._edmf_locals.ENTi,
+            ENTf=self._edmf_locals.ENTf,
+            ENT=self._edmf_locals.ENT,
+        )
 
-        #self._surface_conditions(
-        #     wmin=,
-        #     wmax=,
-        #     p=,
-        #     exfh=,
-        #     exf=,
-        #     wthv=,
-        #     pblh=,
-        #     tmp=,
-        #     phis=,
-        #     ztop=,
-        #     wqt=,
-        #     wthl=,
-        # )
+        self._surface_conditions(
+            wmin=self._edmf_locals.wmin,
+            wmax=self._edmf_locals.wmax,
+            p=self._edmf_locals.p,
+            exfh=self._edmf_locals.exfh,
+            exf=self._edmf_locals.exf,
+            wthv=self._edmf_locals.wthv,
+            pblh=self._edmf_locals.pblh,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+            wqt=self._edmf_locals.wqt,
+            wthl=self._edmf_locals.wthl,
+            sigmaW=self._edmf_locals.sigmaW,
+            sigmaQT=self._edmf_locals.sigmaQT,
+            sigmaTH=self._edmf_locals.sigmaTH,
+        )
 
-        # self._identify_inversions(  
-        #     wthv=,
-        #     tmp=,
-        #     tmp2=,
-        #     phis=,
-        #     ztop=,
-        #     zlo=,
-        #     t3=,
-        #     thv=,
-        #     wcfac=,
-        # )
+        self._identify_inversions(  
+            wthv=self._edmf_locals.wthv,
+            tmp=self._edmf_locals.tmp_solver,
+            tmp2=self._edmf_locals.tmp2,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+            zlo=self._edmf_locals.zlo,
+            t3=self._state.input.T,
+            thv=self._edmf_locals.thv,
+            wcfac=self._edmf_locals.wcfac,
+        )
 
-        # self._define_surface_properties(
-        #     nup2=,
-        #     qt=,
-        #     sigmaQT=,
-        #     sigmaTH=,
-        #     sigmaW=,
-        #     thv=,
-        #     u=,
-        #     v=,
-        #     wmax=,
-        #     wmin=,
-        #     wthv=,
-        #     UPA=,
-        #     UPQT=,
-        #     UPTHV=,
-        #     UPU=,
-        #     UPV=,
-        #     UPW=,
-        # )
+        self._define_surface_properties(
+            nup2=self._edmf_locals.nup2,
+            qt=self._edmf_locals.qt,
+            sigmaQT=self._edmf_locals.sigmaQT,
+            sigmaTH=self._edmf_locals.sigmaTH,
+            sigmaW=self._edmf_locals.sigmaW,
+            thv=self._edmf_locals.thv,
+            u=self._edmf_locals.u,
+            v=self._edmf_locals.v,
+            wmax=self._edmf_locals.wmax,
+            wmin=self._edmf_locals.wmin,
+            wthv=self._edmf_locals.wthv,
+            UPA=self._edmf_locals.UPA,
+            UPQT=self._edmf_locals.UPQT,
+            UPTHV=self._edmf_locals.UPTHV,
+            UPU=self._edmf_locals.UPU,
+            UPV=self._edmf_locals.UPV,
+            UPW=self._edmf_locals.UPW,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+        )
 
-        # self._scale_updraft(
-        #     rhoe=,
-        #     UPA=,
-        #     UPW=,
-        #     dt=,
-        #     dp=,
-        #     nup2=,
-        # )
+        self._scale_updraft(
+            rhoe=self._edmf_locals.rhoe,
+            UPA=self._edmf_locals.UPA,
+            UPW=self._edmf_locals.UPW,
+            dp=self._edmf_locals.dp,
+            nup2=self._edmf_locals.nup2,
+            wthv=self._edmf_locals.wthv,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+        )
 
-        # self._total_updraft_flux(
-        #     UPW=,
-        #     UPA=,
-        #     UPQT=,
-        #     UPTHV=,
-        #     nup2=,
-        #     wthv=,
-        #     wqt=,
-        #     qt=,
-        #     thv=,
-        #     p=,
-        #     UPQL=,
-        #     UPQI=,
-        #     UPTHL=,
-        #     esx=,
-        # )
+        self._total_updraft_flux(
+            UPW=self._edmf_locals.UPW,
+            UPA=self._edmf_locals.UPA,
+            UPQT=self._edmf_locals.UPQT,
+            UPTHV=self._edmf_locals.UPTHV,
+            nup2=self._edmf_locals.nup2,
+            wthv=self._edmf_locals.wthv,
+            wqt=self._edmf_locals.wqt,
+            qt=self._edmf_locals.qt,
+            thv=self._edmf_locals.thv,
+            p=self._edmf_locals.p,
+            UPQL=self._edmf_locals.UPQL,
+            UPQI=self._edmf_locals.UPQI,
+            UPTHL=self._edmf_locals.UPTHL,
+            esx=self._esx,
+            tmp=self._edmf_locals.tmp_solver,
+            phis=self._state.input.PHIS,
+            ztop=self._edmf_locals.ztop,
+        )
+
+        self._integrate_updrafts(
+
+        )
 
         #self._update_entx(
             # nup2: IntFieldIJ,

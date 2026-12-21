@@ -44,12 +44,11 @@ class TranslateRUN_EDMF(TranslateFortranData2Py):
 
         # FloatField Outputs
         self.out_vars = {
-            "UPA": self.grid.compute_dict(),
-            "UPQT": self.grid.compute_dict(),
             "UPTHV": self.grid.compute_dict(),
-            "UPU": self.grid.compute_dict(),
-            "UPV": self.grid.compute_dict(),
-            "UPW": self.grid.compute_dict(),
+            "UPQT": self.grid.compute_dict(),
+            "UPQL": self.grid.compute_dict(),
+            "UPQI": self.grid.compute_dict(),
+            "UPTHL": self.grid.compute_dict(),
         }
 
     def extra_data_load(self, data_loader: DataLoader):
@@ -92,26 +91,7 @@ class TranslateRUN_EDMF(TranslateFortranData2Py):
         state.input.ZPBL.field[:] = inputs["ZPBL"]
 
 
-        UPA = QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-                K_INTERFACE_DIM,
-                "number_of_properties",
-            ],
-            units="n/a",
-        )
-        UPQT= QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-                K_INTERFACE_DIM,
-                "number_of_properties",
-            ],
-            units="n/a",
-        )
+    
         UPTHV= QuantityFactory.zeros(
             self.quantity_factory,
             dims=[
@@ -122,52 +102,60 @@ class TranslateRUN_EDMF(TranslateFortranData2Py):
             ],
             units="n/a",
         )
-        UPU= QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-                K_INTERFACE_DIM,
-                "number_of_properties",
-            ],
-            units="n/a",
-        )
-        UPV= QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-                K_INTERFACE_DIM,
-                "number_of_properties",
-            ],
-            units="n/a",
-        )
-        UPW= QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-                K_INTERFACE_DIM,
-                "number_of_properties",
-            ],
-            units="n/a",
-        )
+        UPQT= QuantityFactory.zeros(
+                    self.quantity_factory,
+                    dims=[
+                        I_DIM,
+                        J_DIM,
+                        K_INTERFACE_DIM,
+                        "number_of_properties",
+                    ],
+                    units="n/a",
+                )
+        UPQL= QuantityFactory.zeros(
+                    self.quantity_factory,
+                    dims=[
+                        I_DIM,
+                        J_DIM,
+                        K_INTERFACE_DIM,
+                        "number_of_properties",
+                    ],
+                    units="n/a",
+                )
+        UPQI= QuantityFactory.zeros(
+                    self.quantity_factory,
+                    dims=[
+                        I_DIM,
+                        J_DIM,
+                        K_INTERFACE_DIM,
+                        "number_of_properties",
+                    ],
+                    units="n/a",
+                )
+        UPTHL= QuantityFactory.zeros(
+                    self.quantity_factory,
+                    dims=[
+                        I_DIM,
+                        J_DIM,
+                        K_INTERFACE_DIM,
+                        "number_of_properties",
+                    ],
+                    units="n/a",
+                )
 
 
         run_edmf(
-            UPA=UPA,
-            UPQT=UPQT,
             UPTHV=UPTHV,
-            UPU=UPU,
-            UPV=UPV,
-            UPW=UPW,
+            UPQT=UPQT,
+            UPQL=UPQL,
+            UPQI=UPQI,
+            UPTHL=UPTHL,
         )
 
         return {
-            "UPA": UPA.view[:],
-            "UPQT": UPQT.view[:],
             "UPTHV": UPTHV.view[:],
-            "UPU": UPU.view[:],
-            "UPV": UPV.view[:],
-            "UPW": UPW.view[:],
+            "UPQT": UPQT.view[:],
+            "UPQI": UPQI.view[:],
+            "UPTHL": UPTHL.view[:],
+            "UPQL": UPQL.view[:],
         }

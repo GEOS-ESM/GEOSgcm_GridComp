@@ -48,18 +48,17 @@ class TranslateIntegrateUpdrafts(TranslateFortranData2Py):
 
         # Outputs
         self.out_vars = {
-            "UPA": self.grid.compute_dict(),
-            "UPQI": self.grid.compute_dict(),
-            "UPQL": self.grid.compute_dict(),
-            "UPQT": self.grid.compute_dict(),
-            "UPTHL": self.grid.compute_dict(),
-            "UPTHV": self.grid.compute_dict(),
-            "UPU": self.grid.compute_dict(),
-            "UPV": self.grid.compute_dict(),
-            "UPW": self.grid.compute_dict(),
-            "qr": self.grid.compute_dict(),
-            "qs": self.grid.compute_dict(),
-            "testvar": self.grid.compute_dict(),
+            "UPA_out": self.grid.compute_dict(),
+            "UPQI_out": self.grid.compute_dict(),
+            "UPQL_out": self.grid.compute_dict(),
+            "UPQT_out": self.grid.compute_dict(),
+            "UPTHL_out": self.grid.compute_dict(),
+            "UPTHV_out": self.grid.compute_dict(),
+            "UPU_out": self.grid.compute_dict(),
+            "UPV_out": self.grid.compute_dict(),
+            "UPW_out": self.grid.compute_dict(),
+            "qr_out": self.grid.compute_dict(),
+            "qs_out": self.grid.compute_dict(),
         }
 
     def extra_data_load(self, data_loader: DataLoader):
@@ -290,14 +289,6 @@ class TranslateIntegrateUpdrafts(TranslateFortranData2Py):
             ],
             units="n/a",
         )
-        testvar = QuantityFactory.zeros(
-            self.quantity_factory,
-            dims=[
-                I_DIM,
-                J_DIM,
-            ],
-            units="n/a",
-        )
 
         _integrate_updrafts(
             ENT=ENT,
@@ -323,20 +314,18 @@ class TranslateIntegrateUpdrafts(TranslateFortranData2Py):
             zw=zw,
             esx=self.esx,
             p=p,
-            testvar=testvar,
         )
 
         return {
-            "UPA": UPA.view[:],
-            "UPQI": UPQI.view[:],
-            "UPQL": UPQL.view[:],
-            "UPQT": UPQT.view[:],
-            "UPTHL": UPTHL.view[:],
-            "UPTHV": UPTHV.view[:],
-            "UPU": UPU.view[:],
-            "UPV": UPV.view[:],
-            "UPW": UPW.view[:],
-            "qr": qr.view[:],
-            "qs": qs.view[:],
-            "testvar": testvar.view[:],
+            "UPA_out": UPA.view[:],
+            "UPQI_out": UPQI.view[:],
+            "UPQL_out": UPQL.view[:],
+            "UPQT_out": UPQT.view[:],
+            "UPTHL_out": UPTHL.view[:],
+            "UPTHV_out": UPTHV.view[:],
+            "UPU_out": UPU.view[:],
+            "UPV_out": UPV.view[:],
+            "UPW_out": UPW.view[:],
+            "qr_out": qr.view[:],
+            "qs_out": qs.view[:],
         }
