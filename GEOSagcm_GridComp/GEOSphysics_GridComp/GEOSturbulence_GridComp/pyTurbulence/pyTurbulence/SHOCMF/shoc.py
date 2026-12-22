@@ -212,8 +212,8 @@ def setup_derived_inputs(
         wrk = 1.0 / prsl
         qv = max(qwv, 0.0)
         thv = tabs * (1.0 + constants.epsv * qv - qcl - qci)
-        qpl = 0.0  # comment or remove when using with prognostic rain/snow
-        qpi = 0.0  # comment or remove when using with prognostic rain/snow
+        qpl = 0.0 
+        qpi = 0.0  
         total_water = qcl + qci + qv
         prespot = (constants.MAPL_P00 * wrk) ** constants.kapa
         bet = constants.ggr / (tabs * prespot)
