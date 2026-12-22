@@ -3,7 +3,6 @@
 import numpy as np
 from ndsl.dsl.typing import Float, Int
 
-
 _f32 = np.float32
 _f64 = np.float64
 
@@ -139,38 +138,38 @@ N_MODES = 14
 
 
 # Constants used in SHOCMF
-ggr =  MAPL_GRAV
+ggr = MAPL_GRAV
 cp = MAPL_CP
 rgas = MAPL_RGAS
 rv = MAPL_RVAP
-lcond  = MAPL_ALHL
+lcond = MAPL_ALHL
 lfus = MAPL_ALHS
-pi = MAPL_PI 
+pi = MAPL_PI
 
-lsub = lcond+lfus
-fac_cond = lcond/cp
-fac_fus = lfus/cp
-fac_sub = lsub/cp
-ggri = Float(1.0)/ggr
-kapa = rgas/cp
-gocp = ggr/cp
-rog = rgas*ggri
-tkef1=Float(0.5)
-tkef2=Float(1.0)-tkef1
-tkhmax=Float(1000.0)
-epsv=Float(1.)/MAPL_EPSILON-Float(1.)
+lsub = lcond + lfus
+fac_cond = lcond / cp
+fac_fus = lfus / cp
+fac_sub = lsub / cp
+ggri = Float(1.0) / ggr
+kapa = rgas / cp
+gocp = ggr / cp
+rog = rgas * ggri
+tkef1 = Float(0.5)
+tkef2 = Float(1.0) - tkef1
+tkhmax = Float(1000.0)
+epsv = Float(1.0) / MAPL_EPSILON - Float(1.0)
 
-min_tke=Float(1e-3)
-max_tke=Float(10.)
+min_tke = Float(1e-3)
+max_tke = Float(10.0)
 vonk = Float(0.4)
-max_eddy_length_scale = Float(2000.)
-min_eddy_length_scale  = Float(40.)
-max_eddy_dissipation_time_scale = Float(2000.)
+max_eddy_length_scale = Float(2000.0)
+min_eddy_length_scale = Float(40.0)
+max_eddy_dissipation_time_scale = Float(2000.0)
 pt19 = Float(0.19)
 pt51 = Float(0.51)
-bruntmin = Float(1E-7)
+bruntmin = Float(1e-7)
 pblhmin = Float(100.0)
-nitr=Int(6)
-Cs=Float(0.15)
-wstarmin=Float(1.0e-3)
-NUP2=Int(10)
+nitr = Int(6)
+Cs = Float(0.15)
+wstarmin = Float(1.0e-3)
+NUP2 = Int(10)

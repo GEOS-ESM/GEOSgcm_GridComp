@@ -53,24 +53,15 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        ZLE: Quantity = dataclasses.field(
-                    metadata={
-                        "name": "ZLE",
-                        "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
-                        "units": "",
-                        "intent": "?",
-                        "dtype": Float,
-                    }
-                )
         PLE: Quantity = dataclasses.field(
-                            metadata={
-                                "name": "PLE",
-                                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
-                                "units": "",
-                                "intent": "?",
-                                "dtype": Float,
-                            }
-                        )
+            metadata={
+                "name": "PLE",
+                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
+                "units": "",
+                "intent": "?",
+                "dtype": Float,
+            }
+        )
         RHOE: Quantity = dataclasses.field(
             metadata={
                 "name": "RHOE",
@@ -111,15 +102,6 @@ class SHOCMFState(State):
             metadata={
                 "name": "OMEGA",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
-                "intent": "?",
-                "dtype": Float,
-            }
-        )
-        PLE: Quantity = dataclasses.field(
-            metadata={
-                "name": "PLE",
-                "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
                 "units": "m",
                 "intent": "?",
                 "dtype": Float,
@@ -188,7 +170,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-   
+
         SH: Quantity = dataclasses.field(
             metadata={
                 "name": "SH",
@@ -289,7 +271,6 @@ class SHOCMFState(State):
             }
         )
 
-
     @dataclasses.dataclass
     class Input_Output:
         TKESHOC: Quantity = dataclasses.field(
@@ -310,7 +291,6 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-     
 
     @dataclasses.dataclass
     class Output:

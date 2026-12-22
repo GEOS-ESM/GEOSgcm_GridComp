@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import flip_and_export
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import flip_and_export
 
 
 class TranslateFlipAndExport(TranslateFortranData2Py):
@@ -53,13 +52,13 @@ class TranslateFlipAndExport(TranslateFortranData2Py):
         isotropy = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(isotropy.view[:, :, :], inputs["isotropy"])
         prnum = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
-        safe_assign_array(prnum.view[:, :,:], inputs["prnum"])
+        safe_assign_array(prnum.view[:, :, :], inputs["prnum"])
         tke = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(tke.view[:, :, :], inputs["tke"])
         tkesbdiss = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(tkesbdiss.view[:, :, :], inputs["tkesbdiss"])
         tkh = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(tkh.view[:, :,:], inputs["tkh"]) 
+        safe_assign_array(tkh.view[:, :, :], inputs["tkh"])
 
         # Outputs
         tke_inv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")

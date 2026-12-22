@@ -3,7 +3,6 @@ from ndsl import QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
 from pyTurbulence.SHOCMF.shoc import invert_inputs
 
 
@@ -109,7 +108,7 @@ class TranslateInvertInputs(TranslateFortranData2Py):
         wthv_mf = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         wthv_sec = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         zl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-   
+
         _invert_inputs(
             zl=zl,
             phil_inv=phil_inv,
@@ -150,7 +149,7 @@ class TranslateInvertInputs(TranslateFortranData2Py):
             "qcl": qcl.view[:],
             "qwv": qwv.view[:],
             "tabs": tabs.view[:],
-            "tke": tke.view[:], 
+            "tke": tke.view[:],
             "tkh": tkh.view[:],
             "u": u.view[:],
             "v": v.view[:],

@@ -1,9 +1,8 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
 from pyTurbulence.SHOCMF.shoc import setup_derived_inputs
 
 
@@ -57,13 +56,12 @@ class TranslateSetupDerivedInputs(TranslateFortranData2Py):
         safe_assign_array(qci.view[:, :, :], inputs["qci"])
         qcl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(qcl.view[:, :, :], inputs["qcl"])
-        qwv= QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        qwv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(qwv.view[:, :, :], inputs["qwv"])
         tabs = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(tabs.view[:, :, :], inputs["tabs"])
         zl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(zl.view[:, :, :], inputs["zl"])
-       
 
         # Outputs
         bet = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
@@ -74,7 +72,7 @@ class TranslateSetupDerivedInputs(TranslateFortranData2Py):
         qv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         total_water = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         thv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-    
+
         _setup_derived_inputs(
             prsl=prsl,
             bet=bet,

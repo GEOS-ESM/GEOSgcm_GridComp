@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import environmental_tke
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import environmental_tke
 
 
 class TranslateEnvironmentalTke(TranslateFortranData2Py):
@@ -44,9 +43,7 @@ class TranslateEnvironmentalTke(TranslateFortranData2Py):
         config = SHOCMFConfiguration(**self.constants)
 
         _environmental_tke = self.stencil_factory.from_dims_halo(
-            func=environmental_tke,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"shoc_lambda":config.shoc_lambda, "Ck": config.Ck}
+            func=environmental_tke, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"shoc_lambda": config.shoc_lambda, "Ck": config.Ck}
         )
 
         # Inputs
@@ -64,10 +61,10 @@ class TranslateEnvironmentalTke(TranslateFortranData2Py):
         safe_assign_array(brunt_edge.view[:, :, :], inputs["brunt_edge"])
         tkh = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(tkh.view[:, :, :], inputs["tkh"])
-        
+
         # Outputs
         isotropy = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        
+
         _environmental_tke(
             tscale1=tscale1,
             zl=zl,

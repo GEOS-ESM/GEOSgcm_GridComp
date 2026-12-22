@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import setup_preliminary_inputs
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import setup_preliminary_inputs
 
 
 class TranslateSetupPreliminaryInputs(TranslateFortranData2Py):
@@ -71,15 +70,14 @@ class TranslateSetupPreliminaryInputs(TranslateFortranData2Py):
         ZLE = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
         safe_assign_array(ZLE.view[:, :, :], inputs["ZLE"])
 
-
         # Outputs
         PLO = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        QA = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM,K_DIM], units="n/a")
-        QI = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM,K_DIM], units="n/a")
-        QL = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM,K_DIM], units="n/a")
-        Z = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM,K_DIM], units="n/a")
-        ZL0 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM,K_INTERFACE_DIM], units="n/a")
-   
+        QA = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        QI = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        QL = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        Z = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        ZL0 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
+
         _setup_preliminary_inputs(
             ZLE=ZLE,
             ZL0=ZL0,

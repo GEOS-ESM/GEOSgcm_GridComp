@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import tke_shear_prod
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import tke_shear_prod
 
 
 class TranslateTkeShearProd(TranslateFortranData2Py):
@@ -27,7 +26,6 @@ class TranslateTkeShearProd(TranslateFortranData2Py):
             "v": {},
         }
 
-
         # FloatField Outputs
         self.out_vars = {
             "def2": self.grid.compute_dict(),
@@ -38,7 +36,7 @@ class TranslateTkeShearProd(TranslateFortranData2Py):
 
     def compute(self, inputs):
         config = SHOCMFConfiguration(**self.constants)
-        
+
         _tke_shear_prod = self.stencil_factory.from_dims_halo(
             func=tke_shear_prod,
             compute_dims=[I_DIM, J_DIM, K_DIM],
@@ -54,7 +52,7 @@ class TranslateTkeShearProd(TranslateFortranData2Py):
 
         # Outputs
         def2 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-   
+
         _tke_shear_prod(
             def2=def2,
             adzi=adzi,

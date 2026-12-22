@@ -1,12 +1,9 @@
 from f90nml import Namelist
-from ndsl import StencilFactory, QuantityFactory
+from ndsl import StencilFactory
 from ndsl.stencils.testing.savepoint import DataLoader
-from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
-from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import RUN_SHOC
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import RUN_SHOC
 from pyTurbulence.SHOCMF.state import SHOCMFState
 
 
@@ -55,7 +52,6 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
             "TKH": self.grid.compute_dict(),
             "RI": self.grid.compute_dict(),
             "BRUNTSHOC": self.grid.compute_dict(),
-            "KM": self.grid.compute_dict(),
             "KH": self.grid.compute_dict(),
         }
 
@@ -96,13 +92,12 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
         state.input.WTHV2.field[:] = inputs["WTHV2"]
         state.input.ZLE.field[:] = inputs["ZLE"]
         state.output.ISOTROPY.field[:] = inputs["ISOTROPY_IN"]
-        
+
         # In/outs
         state.input_output.TKESHOC.field[:] = inputs["TKESHOC_IN"]
         state.input_output.TKH.field[:] = inputs["TKH_IN"]
 
-        run_shoc(
-        )
+        run_shoc()
 
         return {
             "ISOTROPY": state.output.ISOTROPY.view[:],

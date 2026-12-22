@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
+from ndsl.constants import I_DIM, J_DIM, K_DIM
 from ndsl.stencils.testing.savepoint import DataLoader
-from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import reset_tke
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import reset_tke
 
 
 class TranslateResetTke(TranslateFortranData2Py):
@@ -52,7 +51,7 @@ class TranslateResetTke(TranslateFortranData2Py):
         tkesbdiss = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         tkesbshear = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         tkesbbuoy = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-   
+
         _reset_tke(
             tke=tke,
             tkesbdiss=tkesbdiss,

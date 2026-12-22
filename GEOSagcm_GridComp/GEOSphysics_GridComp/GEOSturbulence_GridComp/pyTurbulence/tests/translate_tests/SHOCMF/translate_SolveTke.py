@@ -1,12 +1,11 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import solve_tke
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
+from pyTurbulence.SHOCMF.shoc import solve_tke
 
 
 class TranslateSolveTke(TranslateFortranData2Py):
@@ -54,7 +53,7 @@ class TranslateSolveTke(TranslateFortranData2Py):
         _solve_tke = self.stencil_factory.from_dims_halo(
             func=solve_tke,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"BUOYOPT":config.BUOYOPT,"dtn":config.dtn, "CeFAC":config.CeFAC, "CesFAC":config.CesFAC, "Ck":config.Ck}
+            externals={"BUOYOPT": config.BUOYOPT, "dtn": config.dtn, "CeFAC": config.CeFAC, "CesFAC": config.CesFAC, "Ck": config.Ck},
         )
 
         # Inputs
@@ -82,7 +81,6 @@ class TranslateSolveTke(TranslateFortranData2Py):
         safe_assign_array(wthv_sec.view[:, :, :], inputs["wthv_sec"])
         zl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(zl.view[:, :, :], inputs["zl"])
- 
 
         # Outputs
         tkesbbuoy = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")

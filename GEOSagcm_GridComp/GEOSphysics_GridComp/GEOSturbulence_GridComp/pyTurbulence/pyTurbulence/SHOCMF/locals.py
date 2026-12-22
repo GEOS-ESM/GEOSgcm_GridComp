@@ -108,7 +108,7 @@ class SHOCMFLocals:
         isotropy = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         QL = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         QI = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        QA= runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        QA = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         Z = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         PLO = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
 

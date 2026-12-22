@@ -3,7 +3,6 @@ from ndsl import QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
 from pyTurbulence.SHOCMF.shoc import define_vertical_grid_increments
 
 
@@ -46,7 +45,7 @@ class TranslateDefineVerticalGridIncrements(TranslateFortranData2Py):
         # Outputs
         adzi = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
         adzl = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-   
+
         _define_vertical_grid_increments(
             adzi=adzi,
             zl=zl,

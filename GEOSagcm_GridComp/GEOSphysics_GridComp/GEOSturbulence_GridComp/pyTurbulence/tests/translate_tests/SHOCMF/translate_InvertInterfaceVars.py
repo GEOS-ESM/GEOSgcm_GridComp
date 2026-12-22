@@ -1,9 +1,8 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.constants import I_DIM, J_DIM, K_INTERFACE_DIM
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
 from pyTurbulence.SHOCMF.shoc import invert_interface_vars
 
 
@@ -41,7 +40,7 @@ class TranslateInvertInterfaceVars(TranslateFortranData2Py):
 
         # Outputs
         zi = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
-   
+
         _invert_interface_vars(
             zi=zi,
             phii_inv=phii_inv,

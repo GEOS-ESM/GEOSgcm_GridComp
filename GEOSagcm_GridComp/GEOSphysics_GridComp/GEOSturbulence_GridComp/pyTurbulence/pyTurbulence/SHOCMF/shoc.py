@@ -1,15 +1,14 @@
-from ndsl import Local, NDSLRuntime, OptimizationConfig, QuantityFactory, StencilFactory
+import pyTurbulence.constants as constants
+from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, K, computation, exp, interval, sqrt, tanh
-from ndsl.dsl.typing import FloatField, FloatFieldIJ, Int, Float
+from ndsl.dsl.typing import Float, FloatField, FloatFieldIJ
 from ndsl.stencils.basic_operations import set_value
-
+from pyMoist.saturation_tables import GlobalTable_saturation_tables, get_saturation_vapor_pressure_table
+from pyMoist.saturation_tables.saturation_specific_humidity_functions import saturation_specific_humidity_frozen_surface, saturation_specific_humidity_liquid_surface
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
 from pyTurbulence.SHOCMF.locals import SHOCMFLocals
 from pyTurbulence.SHOCMF.state import SHOCMFState
-import pyTurbulence.constants as constants
-from pyMoist.saturation_tables import GlobalTable_saturation_tables,get_saturation_vapor_pressure_table
-from pyMoist.saturation_tables.saturation_specific_humidity_functions import saturation_specific_humidity_frozen_surface,saturation_specific_humidity_liquid_surface
 
 
 def setup_preliminary_inputs(
@@ -18,7 +17,7 @@ def setup_preliminary_inputs(
     QLTOT: FloatField,
     QRTOT: FloatField,
     QL: FloatField,
-    QI:FloatField,
+    QI: FloatField,
     QITOT: FloatField,
     QSTOT: FloatField,
     QGTOT: FloatField,
@@ -49,21 +48,22 @@ def setup_preliminary_inputs(
     """
     from __externals__ import k_end
 
-    with computation(FORWARD), interval(0,1):
-        ZL0 = ZLE - ZLE.at(K=k_end+1)
+    with computation(FORWARD), interval(0, 1):
+        ZL0 = ZLE - ZLE.at(K=k_end + 1)
 
     with computation(FORWARD), interval(...):
-        ZL0[0,0,1] = ZLE[0,0,1] - ZLE.at(K=k_end+1)
+        ZL0[0, 0, 1] = ZLE[0, 0, 1] - ZLE.at(K=k_end + 1)
 
-    with computation(FORWARD), interval(-1,None):
-        ZL0[0,0,1] = ZLE - ZLE.at(K=k_end)
+    with computation(FORWARD), interval(-1, None):
+        ZL0[0, 0, 1] = ZLE - ZLE.at(K=k_end)
 
-    with computation(PARALLEL), interval(...): 
-        QL  = QLTOT+QRTOT
-        QI  = QITOT+QSTOT+QGTOT
-        QA  = FCLD
-        Z   = 0.5*(ZL0+ZL0[0,0,1])
-        PLO = 0.5*(PLE+PLE[0,0,1])
+    with computation(PARALLEL), interval(...):
+        QL = QLTOT + QRTOT
+        QI = QITOT + QSTOT + QGTOT
+        QA = FCLD
+        Z = 0.5 * (ZL0 + ZL0[0, 0, 1])
+        PLO = 0.5 * (PLE + PLE[0, 0, 1])
+
 
 def invert_interface_vars(
     zi: FloatField,
@@ -79,8 +79,9 @@ def invert_interface_vars(
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
-        kinv = k_end-K
-        zi = phii_inv.at(K=kinv)-phii_inv.at(K=k_end)
+        kinv = k_end - K
+        zi = phii_inv.at(K=kinv) - phii_inv.at(K=k_end)
+
 
 def invert_inputs(
     zl: FloatField,
@@ -150,11 +151,11 @@ def invert_inputs(
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
-        tkh_tmp = tkh_inv[0,0,1]
+        tkh_tmp = tkh_inv[0, 0, 1]
 
     with computation(PARALLEL), interval(...):
-        kinv = k_end-K
-        zl = phil_inv.at(K=kinv)-phii_inv.at(K=k_end+1)
+        kinv = k_end - K
+        zl = phil_inv.at(K=kinv) - phii_inv.at(K=k_end + 1)
         tkh = tkh_tmp.at(K=kinv)
         prsl = prsl_inv.at(K=kinv)
         u = u_inv.at(K=kinv)
@@ -167,8 +168,8 @@ def invert_inputs(
         cld_sgs = cld_sgs_inv.at(K=kinv)
         tke = tke_inv.at(K=kinv)
         wthv_sec = wthv_sec_inv.at(K=kinv)
-        wthv_mf  = wthv_mf_inv.at(K=kinv)
-    
+        wthv_mf = wthv_mf_inv.at(K=kinv)
+
 
 def setup_derived_inputs(
     prsl: FloatField,
@@ -210,17 +211,18 @@ def setup_derived_inputs(
     with computation(PARALLEL), interval(...):
         wrk = 1.0 / prsl
         qv = max(qwv, 0.0)
-        thv = tabs * (1.0+constants.epsv*qv-qcl-qci)
+        thv = tabs * (1.0 + constants.epsv * qv - qcl - qci)
         qpl = 0.0  # comment or remove when using with prognostic rain/snow
         qpi = 0.0  # comment or remove when using with prognostic rain/snow
         total_water = qcl + qci + qv
-        prespot = (constants.MAPL_P00*wrk) ** constants.kapa        
-        bet = constants.ggr/(tabs*prespot)    
-        thv = thv*prespot       
+        prespot = (constants.MAPL_P00 * wrk) ** constants.kapa
+        bet = constants.ggr / (tabs * prespot)
+        thv = thv * prespot
 
         gamaz = constants.gocp * zl
 
-        hl = tabs + gamaz - constants.fac_cond*(qcl+qpl) - constants.fac_fus *(qci+qpi)
+        hl = tabs + gamaz - constants.fac_cond * (qcl + qpl) - constants.fac_fus * (qci + qpi)
+
 
 def define_vertical_grid_increments(
     adzi: FloatField,
@@ -239,16 +241,17 @@ def define_vertical_grid_increments(
     """
     from __externals__ import k_end
 
-    with computation(FORWARD), interval(1,None):
-        adzi = (zl - zl[0,0,-1])
-        adzl[0,0,-1] = (zi - zi[0,0,-1])
+    with computation(FORWARD), interval(1, None):
+        adzi = zl - zl[0, 0, -1]
+        adzl[0, 0, -1] = zi - zi[0, 0, -1]
 
-    with computation(FORWARD), interval(0,1):
-        adzi   = zl-zi
+    with computation(FORWARD), interval(0, 1):
+        adzi = zl - zi
 
-    with computation(FORWARD), interval(-1,None):
-        adzi[0,0,1]  = zi[0,0,1]-zl.at(K=k_end)
+    with computation(FORWARD), interval(-1, None):
+        adzi[0, 0, 1] = zi[0, 0, 1] - zl.at(K=k_end)
         adzl = adzi
+
 
 def tke_shear_prod(
     def2: FloatField,
@@ -269,28 +272,29 @@ def tke_shear_prod(
     with computation(PARALLEL), interval(...):
         def2 = 0.0
 
-    with computation(FORWARD), interval(0,1):
-        rdzw_up = 1.0/adzi[0,0,1]
-        wrku1 = (u[0,0,1]-u)*rdzw_up
-        wrkv1 = (v[0,0,1]-v)*rdzw_up
-        def2 = wrku1*wrku1 + wrkv1*wrkv1
+    with computation(FORWARD), interval(0, 1):
+        rdzw_up = 1.0 / adzi[0, 0, 1]
+        wrku1 = (u[0, 0, 1] - u) * rdzw_up
+        wrkv1 = (v[0, 0, 1] - v) * rdzw_up
+        def2 = wrku1 * wrku1 + wrkv1 * wrkv1
         txd: FloatFieldIJ = rdzw_up
 
-    with computation(FORWARD), interval(1,-1):
-        rdzw_up = 1./adzi[0,0,1]
+    with computation(FORWARD), interval(1, -1):
+        rdzw_up = 1.0 / adzi[0, 0, 1]
         rdzw_dn = txd
-        wrku1 = (u[0,0,1]-u)*rdzw_up
-        wrku2 = (u-u[0,0,-1])*rdzw_dn
-        wrkv1 = (v[0,0,1]-v)*rdzw_up
-        wrkv2 = (v-v[0,0,-1])*rdzw_dn
-        def2 = 0.5 * ((wrku1*wrku1) + (wrku2*wrku2) + (wrkv1*wrkv1) + (wrkv2*wrkv2))
+        wrku1 = (u[0, 0, 1] - u) * rdzw_up
+        wrku2 = (u - u[0, 0, -1]) * rdzw_dn
+        wrkv1 = (v[0, 0, 1] - v) * rdzw_up
+        wrkv2 = (v - v[0, 0, -1]) * rdzw_dn
+        def2 = 0.5 * ((wrku1 * wrku1) + (wrku2 * wrku2) + (wrkv1 * wrkv1) + (wrkv2 * wrkv2))
         txd = rdzw_up
 
-    with computation(FORWARD), interval(-1,None):
+    with computation(FORWARD), interval(-1, None):
         rdzw_dn = txd
-        wrku2 = (u-u[0,0,-1])*rdzw_dn
-        wrkv2 = (v-v[0,0,-1])*rdzw_dn
-        def2 = (wrku2*wrku2) + (wrkv2*wrkv2)
+        wrku2 = (u - u[0, 0, -1]) * rdzw_dn
+        wrkv2 = (v - v[0, 0, -1]) * rdzw_dn
+        def2 = (wrku2 * wrku2) + (wrkv2 * wrkv2)
+
 
 def calc_numbers(
     u: FloatField,
@@ -309,37 +313,38 @@ def calc_numbers(
         v [FloatField]: Meridional velocity [m/s]
         adzi [FloatField]: Level thickness (i.e. zl(k)-zl(k-1)) - defined at interface [m]
         RI [FloatField]: Local Richardson number
-        prnum [FloatField]: Prandtl number 
+        prnum [FloatField]: Prandtl number
         thv [FloatField]: ?
         tke_mf [FloatField]: MF vertical velocity on edges [m/s]
     """
-    from __externals__ import k_end, PRNUMBER
+    from __externals__ import PRNUMBER, k_end
 
-    with computation(PARALLEL), interval(0,-1):
-        DU = (u - u[0,0,1])**2 + (v - v[0,0,1])**2
-        DU = max( sqrt(DU) / adzi, 0.005 )
+    with computation(PARALLEL), interval(0, -1):
+        DU = (u - u[0, 0, 1]) ** 2 + (v - v[0, 0, 1]) ** 2
+        DU = max(sqrt(DU) / adzi, 0.005)
 
     with computation(PARALLEL), interval(...):
         RI = 0.0
 
     with computation(FORWARD), interval(...):
-        RI[0,0,1] = 0.0
+        RI[0, 0, 1] = 0.0
 
-    with computation(FORWARD), interval(0,-1):
-        RI[0,0,1] = constants.ggr*( (thv[0,0,1] - thv) / adzi ) / ( 0.5*( thv+thv[0,0,1] ) * (DU**2) )
-    
+    with computation(FORWARD), interval(0, -1):
+        RI[0, 0, 1] = constants.ggr * ((thv[0, 0, 1] - thv) / adzi) / (0.5 * (thv + thv[0, 0, 1]) * (DU**2))
+
     with computation(FORWARD), interval(...):
         kinv = k_end + 1 - K
         if PRNUMBER < 0.0:
             if RI <= 0.0 or tke_mf.at(K=kinv) > 1e-4:
-                prnum = -1.*PRNUMBER
-                prnum[0,0,1] = -1.*PRNUMBER
+                prnum = -1.0 * PRNUMBER
+                prnum[0, 0, 1] = -1.0 * PRNUMBER
             else:
-                prnum = -1.*PRNUMBER+2.1*min(10.,RI)
-                prnum[0,0,1] = -1.*PRNUMBER+2.1*min(10.,RI[0,0,1])
+                prnum = -1.0 * PRNUMBER + 2.1 * min(10.0, RI)
+                prnum[0, 0, 1] = -1.0 * PRNUMBER + 2.1 * min(10.0, RI[0, 0, 1])
         else:
             prnum = PRNUMBER
-            prnum[0,0,1] = PRNUMBER
+            prnum[0, 0, 1] = PRNUMBER
+
 
 def reset_tke(
     tke: FloatField,
@@ -357,11 +362,11 @@ def reset_tke(
         tkesbbuoy [FloatField]: TKE tendency from buoyancy
     """
     with computation(PARALLEL), interval(...):
-        tke = max(constants.min_tke,tke)
-        tkesbdiss = 0.
-        tkesbshear = 0.
-        tkesbbuoy  = 0.
- 
+        tke = max(constants.min_tke, tke)
+        tkesbdiss = 0.0
+        tkesbshear = 0.0
+        tkesbbuoy = 0.0
+
 
 def eddy_length2(
     adzi: FloatField,
@@ -420,66 +425,95 @@ def eddy_length2(
         kb = 0
         kc = 1
 
-    with computation(FORWARD), interval(0,1):
+    with computation(FORWARD), interval(0, 1):
         thedz = adzi.at(K=kc)
 
-    with computation(PARALLEL), interval(1,-1):
-        thedz = adzi[0,0,1] + adzi
-        betdze = 0.5*(bet-bet[0,0,-1]) / adzi
-    
-    with computation(PARALLEL), interval(-1,None):
+    with computation(PARALLEL), interval(1, -1):
+        thedz = adzi[0, 0, 1] + adzi
+        betdze = 0.5 * (bet - bet[0, 0, -1]) / adzi
+
+    with computation(PARALLEL), interval(-1, None):
         thedz = adzi
-        betdze = 0.5*(bet-bet.at(K=k_end-1)) / adzi
+        betdze = 0.5 * (bet - bet.at(K=k_end - 1)) / adzi
 
     with computation(PARALLEL), interval(...):
         betdz = bet / thedz
         wrk = qcl + qci
-        omn = qcl / (wrk+1.e-20)
-        lstarn = constants.fac_cond + (1.-omn)*constants.fac_fus
-        qsat_liq, dqsat_liq = saturation_specific_humidity_liquid_surface(esw,lqu,tabs,prsl)
-        qsat_ice, dqsat_ice = saturation_specific_humidity_frozen_surface(ese,frz,tabs,prsl)
-        qsatt = omn  * qsat_liq + (1.-omn) * qsat_ice
-        dqsat =  omn * dqsat_liq + (1.-omn) * dqsat_ice
-        bbb = (1. + constants.epsv*qsatt-wrk-qpl-qpi + 1.61*tabs*dqsat) / (1.+lstarn*dqsat)
+        omn = qcl / (wrk + 1.0e-20)
+        lstarn = constants.fac_cond + (1.0 - omn) * constants.fac_fus
+        qsat_liq, dqsat_liq = saturation_specific_humidity_liquid_surface(esw, lqu, tabs, prsl)
+        qsat_ice, dqsat_ice = saturation_specific_humidity_frozen_surface(ese, frz, tabs, prsl)
+        qsatt = omn * qsat_liq + (1.0 - omn) * qsat_ice
+        dqsat = omn * dqsat_liq + (1.0 - omn) * dqsat_ice
+        bbb = (1.0 + constants.epsv * qsatt - wrk - qpl - qpi + 1.61 * tabs * dqsat) / (1.0 + lstarn * dqsat)
 
     with computation(PARALLEL), interval(...):
         if K == 0:
             kb = 0
             kc = 1
         elif K == k_end:
-            kb = k_end-1
+            kb = k_end - 1
             kc = k_end
         else:
             kb = K - 1
             kc = K + 1
 
-        brunt = cld_sgs*betdz*(bbb*(hl.at(K=kc)-hl.at(K=kb))+ (bbb*lstarn - (1.+lstarn*dqsat)*tabs) * (total_water.at(K=kc)-total_water.at(K=kb)) + (bbb*constants.fac_cond - (1.+constants.fac_cond*dqsat)*tabs) * (qpl.at(K=kc)-qpl.at(K=kb)) + (bbb*constants.fac_sub - (1.+constants.fac_sub*dqsat)*tabs) * (qpi.at(K=kc)-qpi.at(K=kb)))
+        brunt = (
+            cld_sgs
+            * betdz
+            * (
+                bbb * (hl.at(K=kc) - hl.at(K=kb))
+                + (bbb * lstarn - (1.0 + lstarn * dqsat) * tabs) * (total_water.at(K=kc) - total_water.at(K=kb))
+                + (bbb * constants.fac_cond - (1.0 + constants.fac_cond * dqsat) * tabs) * (qpl.at(K=kc) - qpl.at(K=kb))
+                + (bbb * constants.fac_sub - (1.0 + constants.fac_sub * dqsat) * tabs) * (qpi.at(K=kc) - qpi.at(K=kb))
+            )
+        )
 
-    with computation(PARALLEL), interval(1,None):
-        bbb = 0.5*(bbb + (1. + constants.epsv*qsatt-wrk-qpl[0,0,-1]-qpi[0,0,-1] + 1.61*tabs[0,0,-1]*dqsat) / (1.+lstarn*dqsat) )
-        brunt_edge = 0.5*(cld_sgs+cld_sgs[0,0,-1])*betdz*(bbb*(hl-hl[0,0,-1]) + (bbb*lstarn - (1.+lstarn*dqsat)*tabs) * (total_water-total_water[0,0,-1]) + (bbb*constants.fac_cond - (1.+constants.fac_cond*dqsat)*tabs)*(qpl-qpl[0,0,-1]) + (bbb*constants.fac_sub  - (1.+constants.fac_sub*dqsat)*tabs)*(qpi-qpi[0,0,-1]) )
+    with computation(PARALLEL), interval(1, None):
+        bbb = 0.5 * (bbb + (1.0 + constants.epsv * qsatt - wrk - qpl[0, 0, -1] - qpi[0, 0, -1] + 1.61 * tabs[0, 0, -1] * dqsat) / (1.0 + lstarn * dqsat))
+        brunt_edge = (
+            0.5
+            * (cld_sgs + cld_sgs[0, 0, -1])
+            * betdz
+            * (
+                bbb * (hl - hl[0, 0, -1])
+                + (bbb * lstarn - (1.0 + lstarn * dqsat) * tabs) * (total_water - total_water[0, 0, -1])
+                + (bbb * constants.fac_cond - (1.0 + constants.fac_cond * dqsat) * tabs) * (qpl - qpl[0, 0, -1])
+                + (bbb * constants.fac_sub - (1.0 + constants.fac_sub * dqsat) * tabs) * (qpi - qpi[0, 0, -1])
+            )
+        )
 
     with computation(PARALLEL), interval(...):
-        bbb = 1. + constants.epsv*qv - qpl - qpi
-        brunt = brunt + (1.-cld_sgs)*betdz*( bbb*(hl.at(K=kc)-hl.at(K=kb)) + constants.epsv*tabs*(total_water.at(K=kc)-total_water.at(K=kb)) + (bbb*constants.fac_cond-tabs)*(qpl.at(K=kc)-qpl.at(K=kb)) + (bbb*constants.fac_sub -tabs)*(qpi.at(K=kc)-qpi.at(K=kb)) )
+        bbb = 1.0 + constants.epsv * qv - qpl - qpi
+        brunt = brunt + (1.0 - cld_sgs) * betdz * (
+            bbb * (hl.at(K=kc) - hl.at(K=kb))
+            + constants.epsv * tabs * (total_water.at(K=kc) - total_water.at(K=kb))
+            + (bbb * constants.fac_cond - tabs) * (qpl.at(K=kc) - qpl.at(K=kb))
+            + (bbb * constants.fac_sub - tabs) * (qpi.at(K=kc) - qpi.at(K=kb))
+        )
 
-    with computation(FORWARD), interval(1,None):
-        bbb = 0.5*(bbb + 1. + constants.epsv*qv[0,0,-1] - qpl[0,0,-1] - qpi[0,0,-1])
-        brunt_edge = brunt_edge + (1.-0.5*(cld_sgs+cld_sgs[0,0,-1]))*betdz*( bbb*(hl-hl[0,0,-1]) + constants.epsv*tabs*(total_water-total_water[0,0,-1])+ (bbb*constants.fac_cond-tabs)*(qpl-qpl[0,0,-1]) + (bbb*constants.fac_sub -tabs)*(qpi-qpi[0,0,-1]) )
+    with computation(FORWARD), interval(1, None):
+        bbb = 0.5 * (bbb + 1.0 + constants.epsv * qv[0, 0, -1] - qpl[0, 0, -1] - qpi[0, 0, -1])
+        brunt_edge = brunt_edge + (1.0 - 0.5 * (cld_sgs + cld_sgs[0, 0, -1])) * betdz * (
+            bbb * (hl - hl[0, 0, -1])
+            + constants.epsv * tabs * (total_water - total_water[0, 0, -1])
+            + (bbb * constants.fac_cond - tabs) * (qpl - qpl[0, 0, -1])
+            + (bbb * constants.fac_sub - tabs) * (qpi - qpi[0, 0, -1])
+        )
 
     with computation(PARALLEL), interval(...):
-        if (brunt < 1e-5 or zl < 0.75*dryzpbl):
+        if brunt < 1e-5 or zl < 0.75 * dryzpbl:
             brunt2 = constants.bruntmin
         else:
             brunt2 = brunt
 
-    with computation(FORWARD), interval(0,1):
-        brunt_edge = brunt_edge[0,0,1]
-        brunt2 = brunt2[0,0,1]
+    with computation(FORWARD), interval(0, 1):
+        brunt_edge = brunt_edge[0, 0, 1]
+        brunt2 = brunt2[0, 0, 1]
 
-    with computation(FORWARD), interval(-1,None):
-        brunt_edge[0,0,1] = brunt_edge.at(K=k_end)
-        brunt2 = brunt2.at(K=k_end-1)
+    with computation(FORWARD), interval(-1, None):
+        brunt_edge[0, 0, 1] = brunt_edge.at(K=k_end)
+        brunt2 = brunt2.at(K=k_end - 1)
 
 
 def eddy_length3(
@@ -497,7 +531,7 @@ def eddy_length3(
     """
     Calculate turbulent length scale: Part II
 
-    Calculate parcel mixing length, surface length scale, 
+    Calculate parcel mixing length, surface length scale,
     turbulent length scale, and stability length scale.
 
     Arguments:
@@ -512,100 +546,99 @@ def eddy_length3(
         smixt3 [FloatField]: Stability length scale [m]
         lobukhov [FloatFieldIJ]: Monin-Obukhov Length [m]
     """
-    from __externals__ import k_end, LENOPT, LENFAC1, LENFAC2, LENFAC3
+    from __externals__ import LENFAC1, LENFAC2, LENFAC3, LENOPT, k_end
 
-    with computation(PARALLEL), interval(0,-1):
+    with computation(PARALLEL), interval(0, -1):
         tkes = sqrt(tke)
         kk = K
-        wrk = thv+0.2
+        wrk = thv + 0.2
         while kk < k_end and wrk > thv.at(K=kk):
-            kk = kk+1
-        kk = kk-1
+            kk = kk + 1
+        kk = kk - 1
 
-        if abs(thv.at(K=kk+1)-thv.at(K=kk)) > 0.01:
-            l_par = zl.at(K=kk) + max(0.,(wrk-thv.at(K=kk))* (zl.at(K=kk+1)-zl.at(K=kk)) / (thv.at(K=kk+1)-thv.at(K=kk)))
+        if abs(thv.at(K=kk + 1) - thv.at(K=kk)) > 0.01:
+            l_par = zl.at(K=kk) + max(0.0, (wrk - thv.at(K=kk)) * (zl.at(K=kk + 1) - zl.at(K=kk)) / (thv.at(K=kk + 1) - thv.at(K=kk)))
         else:
             l_par = zl.at(K=kk)
-    
-    with computation(PARALLEL), interval(0,-1):
-        kk = K
-        wrk = thv-0.2 
-        while kk > 0 and wrk < thv.at(K=kk):
-            kk = kk-1
-        if kk == 0 and wrk < thv.at(K=0): 
-            kk = kk-1
-        kk = kk+1
 
-        if abs(thv.at(K=kk+1)-thv.at(K=kk)) > 0.01:
-            l_par = l_par - zl.at(K=kk) + max(0.,(thv.at(K=kk)-wrk)* (zl.at(K=kk+1)-zl.at(K=kk))/(thv.at(K=kk+1)-thv.at(K=kk)))
+    with computation(PARALLEL), interval(0, -1):
+        kk = K
+        wrk = thv - 0.2
+        while kk > 0 and wrk < thv.at(K=kk):
+            kk = kk - 1
+        if kk == 0 and wrk < thv.at(K=0):
+            kk = kk - 1
+        kk = kk + 1
+
+        if abs(thv.at(K=kk + 1) - thv.at(K=kk)) > 0.01:
+            l_par = l_par - zl.at(K=kk) + max(0.0, (thv.at(K=kk) - wrk) * (zl.at(K=kk + 1) - zl.at(K=kk)) / (thv.at(K=kk + 1) - thv.at(K=kk)))
         else:
             l_par = l_par - zl.at(K=kk)
 
-    with computation(PARALLEL), interval(0,-1):
-        l_par = max(min(l_par,1500.),25.)  
+    with computation(PARALLEL), interval(0, -1):
+        l_par = max(min(l_par, 1500.0), 25.0)
 
-    with computation(PARALLEL), interval(0,-1):
+    with computation(PARALLEL), interval(0, -1):
         if LENOPT < 4:
             if lobukhov > 0.1:
-                smixt1 = constants.vonk*zl*LENFAC1 / (1.+3.*zl/lobukhov)
+                smixt1 = constants.vonk * zl * LENFAC1 / (1.0 + 3.0 * zl / lobukhov)
             elif lobukhov < -0.1:
-                smixt1 = constants.vonk*zl*LENFAC1 * (1.-10.*zl/lobukhov)**0.2
+                smixt1 = constants.vonk * zl * LENFAC1 * (1.0 - 10.0 * zl / lobukhov) ** 0.2
             else:
-                smixt1 = constants.vonk*zl*LENFAC1
-            
-            smixt2 = sqrt(l_par*400.*tkes)*LENFAC2
+                smixt1 = constants.vonk * zl * LENFAC1
 
-            if zl < 0.75*dryzpbl or zl < 500.:
-                smixt3 = max(0.05,tkes)*2.*LENFAC3/(sqrt(brunt2))
+            smixt2 = sqrt(l_par * 400.0 * tkes) * LENFAC2
+
+            if zl < 0.75 * dryzpbl or zl < 500.0:
+                smixt3 = max(0.05, tkes) * 2.0 * LENFAC3 / (sqrt(brunt2))
             else:
-                smixt3 = max(0.05,tkes)*LENFAC3/(sqrt(brunt2))
-                 
+                smixt3 = max(0.05, tkes) * LENFAC3 / (sqrt(brunt2))
 
-    with computation(PARALLEL), interval(0,-1):
+    with computation(PARALLEL), interval(0, -1):
         if LENOPT < 4:
-            smixt1 = max(min(constants.max_eddy_length_scale,smixt1),0)
-            smixt2 = max(min(constants.max_eddy_length_scale,smixt2),0)
-            smixt3 = max(min(constants.max_eddy_length_scale,smixt3),0)
-            
-    with computation(PARALLEL), interval(0,-1):
+            smixt1 = max(min(constants.max_eddy_length_scale, smixt1), 0)
+            smixt2 = max(min(constants.max_eddy_length_scale, smixt2), 0)
+            smixt3 = max(min(constants.max_eddy_length_scale, smixt3), 0)
+
+    with computation(PARALLEL), interval(0, -1):
         if LENOPT == 1:
-            wrk1 = sqrt(3./(1./smixt2**2+1./smixt3**2))
-            if (zl < 300.):
-                smixt = wrk1 + (smixt1-wrk1)*exp(-(zl/100.))
+            wrk1 = sqrt(3.0 / (1.0 / smixt2**2 + 1.0 / smixt3**2))
+            if zl < 300.0:
+                smixt = wrk1 + (smixt1 - wrk1) * exp(-(zl / 100.0))
             else:
                 smixt = wrk1
 
-        elif (LENOPT == 2):
-            smixt = 3./(1./smixt1+1./smixt2+1./smixt3)
+        elif LENOPT == 2:
+            smixt = 3.0 / (1.0 / smixt1 + 1.0 / smixt2 + 1.0 / smixt3)
 
         elif LENOPT == 3:
-            if smixt1 <= 0. or smixt2 <= 0. or smixt3 <= 0.:
+            if smixt1 <= 0.0 or smixt2 <= 0.0 or smixt3 <= 0.0:
                 smixt = constants.min_eddy_length_scale
             else:
-                smixt = sqrt(3. / (1. / smixt1**2 + 1. / smixt2**2 + 1. / smixt3**2))
+                smixt = sqrt(3.0 / (1.0 / smixt1**2 + 1.0 / smixt2**2 + 1.0 / smixt3**2))
 
-    with computation(PARALLEL), interval(0,-1):
-        if LENOPT == 4: 
-            wrk2 = 1.0/(400.*tkes)
-            wrk3 = sqrt(brunt2)/(0.7*tkes)
-            wrk1 = 1.0/(wrk2+wrk3)
-            smixt = 3.3*LENFAC1*(wrk1 + (constants.vonk*zl-wrk1)*exp(-zl/(0.1*dryzpbl)))
-            smixt1 = 3.3*LENFAC1/wrk2
-            smixt2 = 3.3*LENFAC1/wrk3
-            smixt3 = 3.3*LENFAC1*constants.vonk*zl
+    with computation(PARALLEL), interval(0, -1):
+        if LENOPT == 4:
+            wrk2 = 1.0 / (400.0 * tkes)
+            wrk3 = sqrt(brunt2) / (0.7 * tkes)
+            wrk1 = 1.0 / (wrk2 + wrk3)
+            smixt = 3.3 * LENFAC1 * (wrk1 + (constants.vonk * zl - wrk1) * exp(-zl / (0.1 * dryzpbl)))
+            smixt1 = 3.3 * LENFAC1 / wrk2
+            smixt2 = 3.3 * LENFAC1 / wrk3
+            smixt3 = 3.3 * LENFAC1 * constants.vonk * zl
 
-    with computation(PARALLEL), interval(0,-1):
-        smixt = max(constants.min_eddy_length_scale,smixt)
-    
-    with computation(PARALLEL), interval(0,-1):    
+    with computation(PARALLEL), interval(0, -1):
+        smixt = max(constants.min_eddy_length_scale, smixt)
+
+    with computation(PARALLEL), interval(0, -1):
         if zl > dryzpbl:
-            smixt = smixt*(0.025+0.975*exp(-(zl-dryzpbl)/3000.))
-      
-    with computation(PARALLEL), interval(-1,None):  
-        smixt = smixt[0,0,-1]
-        smixt1 = smixt1[0,0,-1]
-        smixt2 = smixt2[0,0,-1]
-        smixt3 = smixt3[0,0,-1]
+            smixt = smixt * (0.025 + 0.975 * exp(-(zl - dryzpbl) / 3000.0))
+
+    with computation(PARALLEL), interval(-1, None):
+        smixt = smixt[0, 0, -1]
+        smixt1 = smixt1[0, 0, -1]
+        smixt2 = smixt2[0, 0, -1]
+        smixt3 = smixt3[0, 0, -1]
 
 
 def solve_tke(
@@ -637,7 +670,7 @@ def solve_tke(
         thv [FloatField]: ?
         brunt [FloatField]: Moist Brunt-Vaisalla frequency [s^-1]
         tke [FloatField]: Turbulent kinetic energy [m2/s2]
-        prnum [FloatField]: Prandtl number 
+        prnum [FloatField]: Prandtl number
         smixt [FloatField]: Total length scale [m]
         def2 [FloatField]: ?
         zl [FloatField]: Height of the pressure levels above surface [m]
@@ -647,11 +680,11 @@ def solve_tke(
         tkesbdiss [FloatField]: TKE tendency from dissipation
         tscale1 [FloatField]: ?
     """
-    from __externals__ import k_end, BUOYOPT, dtn, CeFAC, CesFAC, Ck
+    from __externals__ import BUOYOPT, CeFAC, CesFAC, Ck, dtn, k_end
 
     with computation(PARALLEL), interval(...):
-        Ce = CeFAC*Ck**3.0/constants.Cs**4.0
-        Ces = CesFAC*Ce  
+        Ce = CeFAC * Ck**3.0 / constants.Cs**4.0
+        Ces = CesFAC * Ce
 
         if K == 0:
             ku = 1
@@ -662,55 +695,55 @@ def solve_tke(
             kd = K
             Cek = Ces
         else:
-            Cek = Ce/0.7
+            Cek = Ce / 0.7
             ku = K + 1
             kd = K
-        
+
         grd = adzl
-        wrk  = 0.5 * (tkh.at(K=ku)+tkh.at(K=kd))
+        wrk = 0.5 * (tkh.at(K=ku) + tkh.at(K=kd))
 
         if BUOYOPT == 2:
             a_prod_bu = (constants.ggr / thv) * wthv_sec
         else:
-            a_prod_bu = -1.*wrk*brunt + (constants.ggr / thv)*wthv_mf
+            a_prod_bu = -1.0 * wrk * brunt + (constants.ggr / thv) * wthv_mf
 
         buoy_sgs = brunt
 
         if buoy_sgs <= 0.0:
             smix = grd
         else:
-            smix = min(grd,max(0.1*grd, 0.76*sqrt(tke/(buoy_sgs+1.e-10))))
+            smix = min(grd, max(0.1 * grd, 0.76 * sqrt(tke / (buoy_sgs + 1.0e-10))))
 
-        Cee = Cek* (constants.pt19 + constants.pt51*smix/grd)
+        Cee = Cek * (constants.pt19 + constants.pt51 * smix / grd)
 
         wrk = 0.5 * wrk * (prnum.at(K=ku) + prnum.at(K=kd))
 
-        a_prod_sh = min(min(constants.tkhmax,wrk)*def2,0.1)  
-       
+        a_prod_sh = min(min(constants.tkhmax, wrk) * def2, 0.1)
+
         wtke = tke
         wtk2 = wtke
-        wrk  = (dtn*Cee)/smixt
-        wrk1 = wtke + dtn*(a_prod_sh+a_prod_bu)
+        wrk = (dtn * Cee) / smixt
+        wrk1 = wtke + dtn * (a_prod_sh + a_prod_bu)
 
-        wrk2 = constants.min_tke*(1.+9.*exp(-zl/100.))+0.5*(tke_mf.at(K=k_end-K+1)+tke_mf.at(K=k_end-K))
+        wrk2 = constants.min_tke * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (tke_mf.at(K=k_end - K + 1) + tke_mf.at(K=k_end - K))
 
-        itr=1
-        while itr <= constants.nitr:                    
-            wtke   = min(max(wrk2, wtke), constants.max_tke)
-            a_diss = wrk*sqrt(wtke)           
-            wtke   = wrk1 / (1.+a_diss)
-            wtke   = constants.tkef1*wtke + constants.tkef2*wtk2   
-            wtk2   = wtke
+        itr = 1
+        while itr <= constants.nitr:
+            wtke = min(max(wrk2, wtke), constants.max_tke)
+            a_diss = wrk * sqrt(wtke)
+            wtke = wrk1 / (1.0 + a_diss)
+            wtke = constants.tkef1 * wtke + constants.tkef2 * wtk2
+            wtk2 = wtke
             itr = itr + 1
 
         tke = min(max(wrk2, wtke), constants.max_tke)
-        tscale1 = (dtn+dtn) / a_diss        
-        a_diss = (a_diss/dtn)*tke  
-    
+        tscale1 = (dtn + dtn) / a_diss
+        a_diss = (a_diss / dtn) * tke
+
         tkesbdiss = -a_diss
         tkesbshear = a_prod_sh
         tkesbbuoy = a_prod_bu
-          
+
 
 def environmental_tke(
     tscale1: FloatField,
@@ -718,12 +751,12 @@ def environmental_tke(
     tke: FloatField,
     dryzpbl: FloatFieldIJ,
     brunt_edge: FloatField,
-    prnum:FloatField,
+    prnum: FloatField,
     tkh: FloatField,
     isotropy: FloatField,
 ):
     """
-    Average TKE from adjacent levels and subtract TKE diagnosed from EDMF 
+    Average TKE from adjacent levels and subtract TKE diagnosed from EDMF
     updrafts to estimate an environmental TKE on edge.
 
     Arguments:
@@ -732,27 +765,27 @@ def environmental_tke(
         tke [FloatField]: Turbulent kinetic energy [m2/s2]
         dryzpbl [FloatFieldIJ]: Dry mass flux depth
         brunt_edge [FloatField]: Brunt-Vaisalla frequency on edge ? [s^-1]
-        prnum [FloatField]: Prandtl number 
+        prnum [FloatField]: Prandtl number
         tkh [FloatField]: Diffusivity for heat [?]
         isotropy [FloatField]: "Return-to-isotropy" eddy dissipation time scale [s]
     """
-    from __externals__ import shoc_lambda, Ck
+    from __externals__ import Ck, shoc_lambda
 
-    with computation(PARALLEL), interval(1,None):
-        wrk = 0.5*(tscale1+tscale1[0,0,-1])
-        lambda_zfac = 0.5+0.5*tanh((zl-dryzpbl-100.)/100) 
+    with computation(PARALLEL), interval(1, None):
+        wrk = 0.5 * (tscale1 + tscale1[0, 0, -1])
+        lambda_zfac = 0.5 + 0.5 * tanh((zl - dryzpbl - 100.0) / 100)
 
         if brunt_edge <= 1e-5:
-            isotropy = max(30.,min(constants.max_eddy_dissipation_time_scale,wrk))
+            isotropy = max(30.0, min(constants.max_eddy_dissipation_time_scale, wrk))
         else:
-            isotropy = max(30.,min(constants.max_eddy_dissipation_time_scale,wrk/max((1.0+shoc_lambda*lambda_zfac*brunt_edge*wrk*wrk),1.0E-10)))
+            isotropy = max(30.0, min(constants.max_eddy_dissipation_time_scale, wrk / max((1.0 + shoc_lambda * lambda_zfac * brunt_edge * wrk * wrk), 1.0e-10)))
 
-        wrk1 = Ck / max(prnum,1.0E-10)
-        tkh_tmp = wrk1*isotropy*0.5*(tke+tke[0,0,-1]) 
-        tkh = min(tkh_tmp,constants.tkhmax)
-    
-    with computation(FORWARD), interval(0,1):
-        isotropy = isotropy[0,0,1]
+        wrk1 = Ck / max(prnum, 1.0e-10)
+        tkh_tmp = wrk1 * isotropy * 0.5 * (tke + tke[0, 0, -1])
+        tkh = min(tkh_tmp, constants.tkhmax)
+
+    with computation(FORWARD), interval(0, 1):
+        isotropy = isotropy[0, 0, 1]
 
 
 def flip_and_export(
@@ -785,17 +818,17 @@ def flip_and_export(
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
-        kinv = k_end-K
+        kinv = k_end - K
         tkh_tmp = tkh.at(K=kinv)
-        tkm_tmp = min(constants.tkhmax,tkh.at(K=kinv)*prnum.at(K=kinv))
+        tkm_tmp = min(constants.tkhmax, tkh.at(K=kinv) * prnum.at(K=kinv))
         isotropy_tmp = isotropy.at(K=kinv)
         tke_inv = tke.at(K=kinv)
         tkesbdiss_inv = tkesbdiss.at(K=kinv)
 
     with computation(FORWARD), interval(...):
-        isotropy_inv[0,0,1] = isotropy_tmp
-        tkm_inv[0,0,1] = tkm_tmp 
-        tkh_inv[0,0,1] = tkh_tmp
+        isotropy_inv[0, 0, 1] = isotropy_tmp
+        tkm_inv[0, 0, 1] = tkm_tmp
+        tkh_inv[0, 0, 1] = tkh_tmp
 
 
 def flip_output_kinterface(
@@ -805,15 +838,16 @@ def flip_output_kinterface(
     """
     Assign and flip kinterface diagnostic outputs.
 
-    Arguments: 
+    Arguments:
         input [FloatField]: Kinterface field to flip
-        output [FloatField]: Flipped field 
+        output [FloatField]: Flipped field
     """
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
         kinv = k_end - K
         output = input.at(K=kinv)
+
 
 def flip_output(
     input: FloatField,
@@ -822,15 +856,16 @@ def flip_output(
     """
     Assign and flip diagnostic outputs.
 
-    Arguments: 
+    Arguments:
         input [FloatField]: Field to flip
-        output [FloatField]: Flipped field 
+        output [FloatField]: Flipped field
     """
     from __externals__ import k_end
 
     with computation(PARALLEL), interval(...):
         kinv = k_end - K
         output = input.at(K=kinv)
+
 
 def update_diffusivity(
     tkh_inv: FloatField,
@@ -843,8 +878,9 @@ def update_diffusivity(
         tkh_inv [FloatField]: Eddy scalar diffusivity [?]
         KH [FloatField]: Diffusivity
     """
-    with computation(PARALLEL), interval(1,None):
-        KH=tkh_inv
+    with computation(PARALLEL), interval(1, None):
+        KH = tkh_inv
+
 
 def update_tkedissx(
     TKEDISSx: FloatField,
@@ -859,6 +895,7 @@ def update_tkedissx(
     """
     with computation(PARALLEL), interval(...):
         TKEDISSx = TKEDISS
+
 
 class RUN_SHOC(NDSLRuntime):
     def __init__(
@@ -920,11 +957,7 @@ class RUN_SHOC(NDSLRuntime):
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
-        self._calc_numbers = self._stencil_factory.from_dims_halo(
-            func=calc_numbers,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"PRNUMBER": config.PRNUMBER}
-        )
+        self._calc_numbers = self._stencil_factory.from_dims_halo(func=calc_numbers, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"PRNUMBER": config.PRNUMBER})
 
         self._reset_tke = self._stencil_factory.from_dims_halo(
             func=reset_tke,
@@ -939,19 +972,17 @@ class RUN_SHOC(NDSLRuntime):
         self._eddy_length3 = self._stencil_factory.from_dims_halo(
             func=eddy_length3,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"LENOPT":config.LENOPT, "LENFAC1":config.LENFAC1, "LENFAC2":config.LENFAC2,"LENFAC3":config.LENFAC3}
+            externals={"LENOPT": config.LENOPT, "LENFAC1": config.LENFAC1, "LENFAC2": config.LENFAC2, "LENFAC3": config.LENFAC3},
         )
 
         self._solve_tke = self._stencil_factory.from_dims_halo(
             func=solve_tke,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"BUOYOPT":config.BUOYOPT, "dtn":config.dtn,"CeFAC":config.CeFAC, "CesFAC":config.CesFAC, "Ck":config.Ck}
+            externals={"BUOYOPT": config.BUOYOPT, "dtn": config.dtn, "CeFAC": config.CeFAC, "CesFAC": config.CesFAC, "Ck": config.Ck},
         )
 
         self._environmental_tke = self._stencil_factory.from_dims_halo(
-            func=environmental_tke,
-            compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"shoc_lambda":config.shoc_lambda, "Ck": config.Ck}
+            func=environmental_tke, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"shoc_lambda": config.shoc_lambda, "Ck": config.Ck}
         )
 
         self._flip_and_export = self._stencil_factory.from_dims_halo(
@@ -997,7 +1028,7 @@ class RUN_SHOC(NDSLRuntime):
 
     def __call__(
         self,
-        ):
+    ):
         """
         NDSL implementation of the Simplified High Order Closure (SHOC) scheme
         of Bogenschutz and Krueger (2013), J. Adv. Model. Earth Syst, 5, 195-211,
@@ -1057,7 +1088,6 @@ class RUN_SHOC(NDSLRuntime):
         self._set_value_3d(self._locals.QA, Float(0.0))
         self._set_value_3d(self._locals.Z, Float(0.0))
         self._set_value_3d(self._locals.PLO, Float(0.0))
-
 
         self._setup_preliminary_inputs(
             ZLE=self._state.input.ZLE,
@@ -1161,7 +1191,7 @@ class RUN_SHOC(NDSLRuntime):
             tkesbshear=self._locals.tkesbshear,
             tkesbbuoy=self._locals.tkesbbuoy,
         )
-                
+
         self._eddy_length2(
             adzi=self._locals.adzi,
             bet=self._locals.bet,
@@ -1185,7 +1215,6 @@ class RUN_SHOC(NDSLRuntime):
             ese=self._ese,
             esw=self._esw,
         )
-
 
         self._eddy_length3(
             tke=self._locals.tke,
@@ -1219,7 +1248,7 @@ class RUN_SHOC(NDSLRuntime):
             tscale1=self._locals.tscale1,
         )
 
-        self._environmental_tke(  
+        self._environmental_tke(
             tscale1=self._locals.tscale1,
             zl=self._locals.zl,
             tke=self._locals.tke,
@@ -1229,7 +1258,7 @@ class RUN_SHOC(NDSLRuntime):
             tkh=self._locals.tkh,
             isotropy=self._locals.isotropy,
         )
-        
+
         self._flip_and_export(
             tkh_inv=self._state.input_output.TKH,
             tkm_inv=self._state.output.KM,
@@ -1248,25 +1277,22 @@ class RUN_SHOC(NDSLRuntime):
                 input=self._locals.tkesbbuoy,
                 output=self._state.output.TKEBUOY,
             )
-        
+
         if self._state.output.TKESHEAR is not None:
-            self._flip_output(
-                input=self._locals.tkesbshear,
-                output=self._state.output.TKESHEAR
-            )
+            self._flip_output(input=self._locals.tkesbshear, output=self._state.output.TKESHEAR)
 
         if self._state.output.LSHOC is not None:
             self._flip_output(
                 input=self._locals.smixt,
                 output=self._state.output.LSHOC,
             )
-        
+
         if self._state.output.LSHOC1 is not None:
             self._flip_output(
                 input=self._locals.smixt1,
                 output=self._state.output.LSHOC1,
             )
-        
+
         if self._state.output.LSHOC2 is not None:
             self._flip_output(
                 input=self._locals.smixt2,
@@ -1280,11 +1306,8 @@ class RUN_SHOC(NDSLRuntime):
             )
 
         if self._state.output.BRUNTSHOC is not None:
-            self._flip_output(
-                input=self._locals.brunt,
-                output=self._state.output.BRUNTSHOC
-            )
-        
+            self._flip_output(input=self._locals.brunt, output=self._state.output.BRUNTSHOC)
+
         if self._state.output.SHOCPRNUM is not None:
             self._flip_output_kinterface(
                 input=self._locals.prnum,
@@ -1307,17 +1330,3 @@ class RUN_SHOC(NDSLRuntime):
                 TKEDISSx=self._state.output.TKEDISSx,
                 TKEDISS=self._state.output.TKEDISS,
             )
-
-
-
-        
-
-
-
-
-
-
-
-
-
-

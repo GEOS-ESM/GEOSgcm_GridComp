@@ -1,15 +1,13 @@
 from f90nml import Namelist
 from ndsl import QuantityFactory, StencilFactory
-from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
+from ndsl.dsl.typing import Int
+from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
-
-from pyTurbulence.SHOCMF.shoc import eddy_length2
+from pyMoist.saturation_tables import get_saturation_vapor_pressure_table
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
-from pyMoist.saturation_tables.formulation import SaturationFormulation
-from pyMoist.saturation_tables import GlobalTable_saturation_tables, get_saturation_vapor_pressure_table
-from ndsl.dsl.typing import Bool, BoolFieldIJ, FloatField, FloatFieldIJ, IntField, IntFieldIJ, Int
+from pyTurbulence.SHOCMF.shoc import eddy_length2
 
 
 class TranslateEddyLength2(TranslateFortranData2Py):
@@ -101,25 +99,23 @@ class TranslateEddyLength2(TranslateFortranData2Py):
         # safe_assign_array(dtqi.view[:, :, :], inputs["dtqi"])
         qv = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(qv.view[:, :, :], inputs["qv"])
-          
 
         # Outputs
         brunt = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         brunt_edge = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
 
-        formulation = Int(1) # Fix this later
+        formulation = Int(1)  # Fix this later
 
         saturation_vapor_pressure_table = get_saturation_vapor_pressure_table(self.stencil_factory)
         self.esw = saturation_vapor_pressure_table.esw
         self.ese = saturation_vapor_pressure_table.ese
         self.frz = saturation_vapor_pressure_table.frz
         self.lqu = saturation_vapor_pressure_table.lqu
-        self.esx =  saturation_vapor_pressure_table.esx
+        self.esx = saturation_vapor_pressure_table.esx
 
         qsat_liq = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         qsat_ice = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
 
-   
         _eddy_length2(
             adzi=adzi,
             bet=bet,
@@ -140,7 +136,7 @@ class TranslateEddyLength2(TranslateFortranData2Py):
             dryzpbl=dryzpbl,
             # qsat_liq=qsat_liq,
             # qsat_ice=qsat_ice,
-            #formulation=formulation,
+            # formulation=formulation,
             frz=self.frz,
             lqu=self.lqu,
             ese=self.ese,

@@ -1,9 +1,8 @@
 from pathlib import Path
 from types import ModuleType
 
-import xarray as xr
-
 import pyMoist.constants as shared_const
+import xarray as xr
 
 
 def _check_type(type_A, type_B):
