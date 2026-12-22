@@ -18,6 +18,7 @@ module GeosLisTransfer
    public :: create_lis_grid
    public :: convert_mapl_locstream_to_esmf
    public :: make_lis_to_geos_route
+   public :: check_lis_to_geos_route
 
    ! LIS_GridComp runs a single LIS nest
    integer, parameter :: NEST = 1
@@ -147,11 +148,12 @@ contains
       _RETURN(_SUCCESS)
    end function create_lis_grid
 
-   ! Call collectively in the component VM; caller releases the route.
-   subroutine make_lis_to_geos_route(route, lis_grid, geos_esmf_locstream, rc)
-      type(ESMF_RouteHandle), intent(out) :: route
+   ! Call collectively in the component VM, caller releases the route(s).
+   subroutine make_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, rc)
       type(ESMF_Grid), intent(in) :: lis_grid
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      type(ESMF_RouteHandle), intent(out) :: route
+      type(ESMF_RouteHandle), optional, intent(out) :: transpose_route
       integer, intent(out) :: rc
 
       integer :: status, local_count
@@ -165,13 +167,107 @@ contains
       dst_field = wrap_geos_tile_values(geos_esmf_locstream, tile_values, _RC)
 
       call ESMF_FieldRegridStore(src_field, dst_field, &
-           regridmethod=ESMF_REGRIDMETHOD_NEAREST_STOD, routehandle=route, _RC)
+           regridmethod=ESMF_REGRIDMETHOD_NEAREST_STOD, routehandle=route, &
+           transposeRoutehandle=transpose_route, _RC)
 
       call ESMF_FieldDestroy(src_field, _RC)
       call ESMF_FieldDestroy(dst_field, _RC)
 
       _RETURN(_SUCCESS)
    end subroutine make_lis_to_geos_route
+
+   ! Count GEOS tile/LIS cell mapping mismatches, summed over PETs
+   ! mismatch_counts: [too far, shared, unused active, inactive used]
+   ! Assumes a latlon LIS grid (dx and dy in degrees) - call collectively in the component VM
+   subroutine check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, rc)
+      type(ESMF_Grid), intent(in) :: lis_grid
+      type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
+      type(ESMF_RouteHandle), intent(inout) :: route
+      type(ESMF_RouteHandle), intent(inout) :: transpose_route
+      integer, intent(out) :: mismatch_counts(4)
+      integer, intent(out) :: rc
+
+      integer :: status, local_count, pet, col, row, offset(2)
+      integer :: pet_mismatch_counts(4)
+      real(ESMF_KIND_R8) :: tolerance, to_degrees
+      real(ESMF_KIND_R8), pointer :: tile_lon(:), tile_lat(:)
+      real(real32), allocatable, target :: grid_lon(:, :), grid_lat(:, :), tile_count(:, :)
+      real(real32), allocatable, target :: nearest_lon(:), nearest_lat(:), ones(:)
+      type(ESMF_CoordSys_Flag) :: coord_sys
+      type(ESMF_Field) :: tile_field, grid_field
+      type(ESMF_VM) :: vm
+
+      pet_mismatch_counts = 0
+      call ESMF_LocStreamGetBounds(geos_esmf_locstream, localDE=0, exclusiveCount=local_count, _RC)
+
+      ! Checks:
+      ! 1: GEOS tile is too far from the centre of its nearest LIS cell (stored route)
+      ! 2: LIS cell is shared by several GEOS tiles (transpose route)
+      ! 3: active LIS cell has no GEOS tile (transpose route)
+      ! 4: inactive LIS cell is used by a GEOS tile (transpose route)
+
+      ! 1: distance from each GEOS tile to the centre of its nearest LIS cell
+      ! LIS coordinates are flat, columns fastest, halos included
+      grid_lon = reshape(LIS_domain(NEST)%lon, [LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)])
+      grid_lat = reshape(LIS_domain(NEST)%lat, [LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)])
+      ! Each GEOS tile receives the centre of its mapped LIS cell
+      allocate(nearest_lon(local_count), nearest_lat(local_count), _STAT)
+      call lis_to_geos(route, lis_grid, grid_lon, geos_esmf_locstream, nearest_lon, _RC)
+      call lis_to_geos(route, lis_grid, grid_lat, geos_esmf_locstream, nearest_lat, _RC)
+      if (local_count > 0) then ! empty PETs have no coordinate keys to read
+         ! Production LocStreams are in radians, the ctest uses degrees; LIS centres are degrees
+         call ESMF_LocStreamGet(geos_esmf_locstream, coordSys=coord_sys, _RC)
+         to_degrees = 1.0_ESMF_KIND_R8
+         if (coord_sys == ESMF_COORDSYS_SPH_RAD) to_degrees = 180.0_ESMF_KIND_R8 / acos(-1.0_ESMF_KIND_R8)
+         call ESMF_LocStreamGetKey(geos_esmf_locstream, keyName='ESMF:Lon', farray=tile_lon, _RC)
+         call ESMF_LocStreamGetKey(geos_esmf_locstream, keyName='ESMF:Lat', farray=tile_lat, _RC)
+         ! Half the smaller cell spacing: a correctly matched GEOS tile lies inside its cell
+         tolerance = 0.5_ESMF_KIND_R8 * min(LIS_domain(NEST)%dx, LIS_domain(NEST)%dy)
+         ! Wrap the longitude difference to [-180, 180) for tiles across the dateline
+         pet_mismatch_counts(1) = count( &
+              abs(modulo(tile_lon * to_degrees - nearest_lon + 180.0_ESMF_KIND_R8, 360.0_ESMF_KIND_R8) &
+              - 180.0_ESMF_KIND_R8) > tolerance .or. &
+              abs(tile_lat * to_degrees - nearest_lat) > tolerance)
+      end if
+
+      ! Count the GEOS tiles mapped to each LIS cell by applying the transpose route to ones
+      ! The transpose sums each GEOS tile's value into its cell, including tiles on other PETs
+      allocate(ones(local_count), source=1.0_real32, _STAT)
+      allocate(tile_count(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), source=0.0_real32, _STAT)
+      tile_field = wrap_geos_tile_values(geos_esmf_locstream, ones, _RC)
+      grid_field = wrap_lis_grid_values(lis_grid, tile_count, _RC)
+      call ESMF_FieldRegrid(tile_field, grid_field, transpose_route, _RC)
+      ! tile_count now holds the result; the Fields only referenced it
+      call ESMF_FieldDestroy(tile_field, _RC)
+      call ESMF_FieldDestroy(grid_field, _RC)
+
+      ! Test owned cells only; halo copies belong to other PETs
+      pet = LIS_localPet + 1 ! zero-based PET ID to one-based decomposition-array index
+      ! Halo widths on the west and south locate the owned rectangle in the halo-inclusive buffer
+      offset = [ &
+           LIS_ews_ind(NEST, pet) - LIS_ews_halo_ind(NEST, pet), &
+           LIS_nss_ind(NEST, pet) - LIS_nss_halo_ind(NEST, pet)]
+      do row = offset(2) + 1, offset(2) + LIS_rc%lnr_red(NEST)
+         do col = offset(1) + 1, offset(1) + LIS_rc%lnc_red(NEST)
+            ! 2: LIS cell shared by several GEOS tiles (counts are sums of ones, so exact)
+            if (tile_count(col, row) > 1.0) pet_mismatch_counts(2) = pet_mismatch_counts(2) + 1
+            ! gindex > 0 marks cells LIS computes on (create_tilespace in LIS_domainMod)
+            if (LIS_domain(NEST)%gindex(col, row) > 0) then
+               ! 3: active LIS cell with no GEOS tile
+               if (tile_count(col, row) == 0.0) pet_mismatch_counts(3) = pet_mismatch_counts(3) + 1
+            else
+               ! 4: inactive LIS cell used by a GEOS tile (gets 0.0 from LIS_tile2grid)
+               if (tile_count(col, row) > 0.0) pet_mismatch_counts(4) = pet_mismatch_counts(4) + 1
+            end if
+         end do
+      end do
+
+      ! Sum the counts over PETs; every PET receives the totals
+      call ESMF_VMGetCurrent(vm, _RC)
+      call ESMF_VMAllReduce(vm, pet_mismatch_counts, mismatch_counts, 4, ESMF_REDUCE_SUM, _RC)
+
+      _RETURN(_SUCCESS)
+   end subroutine check_lis_to_geos_route
 
    ! Placeholder: GEOS-tile-to-LIS-grid transfer is not implemented yet
    subroutine geos_to_lis( &

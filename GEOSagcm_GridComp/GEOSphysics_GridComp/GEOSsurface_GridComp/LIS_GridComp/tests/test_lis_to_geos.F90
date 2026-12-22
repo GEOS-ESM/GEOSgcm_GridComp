@@ -5,7 +5,8 @@
 ! No LIS configuration or input data are needed. From the build directory:
 !   make build-tests && ctest -L GEOS-LIS --output-on-failure
 ! The ctests run 1 PET, 2 PETs, and 2 PETs with `empty` (PET 1 has no destination points).
-! Each run checks four value patterns with one stored route and newly allocated buffers.
+! Each run first checks the mapping, on the one-to-one layout and with one owned cell deactivated.
+! It then checks four value patterns with one stored route and newly allocated buffers.
 ! Success prints PASS on each PET and exits normally; a failed check aborts the MPI run.
 
 program test_lis_to_geos
@@ -13,6 +14,7 @@ program test_lis_to_geos
    use iso_fortran_env, only: real32
    use ESMF
    use GeosLisTransfer, only: create_lis_grid, make_lis_to_geos_route, lis_to_geos
+   use GeosLisTransfer, only: check_lis_to_geos_route
    use LIS_coreMod, only: LIS_rc, LIS_domain, LIS_npes, LIS_localPet
    use LIS_coreMod, only: LIS_ews_ind, LIS_ewe_ind, LIS_nss_ind, LIS_nse_ind
    use LIS_coreMod, only: LIS_ews_halo_ind, LIS_ewe_halo_ind, LIS_nss_halo_ind, LIS_nse_halo_ind
@@ -25,11 +27,12 @@ program test_lis_to_geos
    type(ESMF_Grid) :: grid
    type(ESMF_DistGrid) :: distgrid
    type(ESMF_LocStream) :: stream
-   type(ESMF_RouteHandle) :: route
+   type(ESMF_RouteHandle) :: route, transpose_route
    real(ESMF_KIND_R8), pointer :: longitude(:), latitude(:)
    integer, allocatable :: tile_ids(:)
    integer :: rc, pet, column, row, global_column, global_row, flat_index
    integer :: local_count, global_count, point, cell_id, owner, lower_width(2)
+   integer :: mismatch_counts(4)
    character(len=32) :: mode
 
    call ESMF_Initialize(vm=vm, logkindflag=ESMF_LOGKIND_MULTI, _RC)
@@ -101,6 +104,14 @@ program test_lis_to_geos
       end do
    end do
 
+   ! Mapping check inputs: one-degree spacing, owned cells active, halo cells inactive
+   LIS_domain(NEST)%dx = 1.0
+   LIS_domain(NEST)%dy = 1.0
+   allocate(LIS_domain(NEST)%gindex(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), source=-1)
+   LIS_domain(NEST)%gindex( &
+        lower_width(1) + 1 : lower_width(1) + 4, &
+        lower_width(2) + 1 : lower_width(2) + 3) = 1
+
    ! All of the LIS metadata is now populated, so create the LIS grid
    grid = create_lis_grid(_RC)
 
@@ -143,7 +154,15 @@ program test_lis_to_geos
    end if
 
    ! Create the route handle for LIS to GEOS transfer
-   call make_lis_to_geos_route(route, grid, stream, _RC)
+   call make_lis_to_geos_route(grid, stream, route, transpose_route, _RC)
+
+   ! One GEOS tile per owned cell, each 0.01 degrees from its centre: no mismatches
+   call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, _RC)
+   _ASSERT(all(mismatch_counts == 0), 'mapping check reports mismatches for a one-to-one mapping')
+   ! Deactivating one owned cell on PET 0 must show up as one inactive cell in use
+   if (LIS_localPet == 0) LIS_domain(NEST)%gindex(lower_width(1) + 1, lower_width(2) + 1) = -1
+   call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, _RC)
+   _ASSERT(all(mismatch_counts == [0, 0, 0, 1]), 'mapping check misses an inactive cell in use')
 
    ! Run 4 transfers using the same route handle, with different source values
    ! 1: 1.0 - check if every destination receives a value
@@ -156,6 +175,7 @@ program test_lis_to_geos
    call run_case(4)
 
    ! Clean up and release resources after all test cases have run
+   call ESMF_FieldRegridRelease(transpose_route, _RC)
    call ESMF_FieldRegridRelease(route, _RC)
    call ESMF_LocStreamDestroy(stream, _RC)
    call ESMF_GridGet(grid, distgrid=distgrid, _RC)
@@ -165,7 +185,8 @@ program test_lis_to_geos
    deallocate(LIS_rc%gnc, LIS_rc%gnr, LIS_rc%lnc, LIS_rc%lnr, LIS_rc%lnc_red, LIS_rc%lnr_red)
    deallocate(LIS_ews_ind, LIS_ewe_ind, LIS_nss_ind, LIS_nse_ind)
    deallocate(LIS_ews_halo_ind, LIS_ewe_halo_ind, LIS_nss_halo_ind, LIS_nse_halo_ind)
-   write(*, '(a,i0,a,i0,a)') 'PASS: PET ', LIS_localPet, ', ', local_count, ' destinations, four transfers'
+   write(*, '(a,i0,a,i0,a)') 'PASS: PET ', LIS_localPet, ', ', local_count, &
+        ' destinations, four transfers, two mapping checks'
    call ESMF_Finalize(rc=rc)
    if (rc /= ESMF_SUCCESS) stop 1
 
