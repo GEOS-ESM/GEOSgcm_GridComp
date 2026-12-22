@@ -1,4 +1,3 @@
-import numpy as np
 from ndsl.dsl.typing import Float, Int
 
 

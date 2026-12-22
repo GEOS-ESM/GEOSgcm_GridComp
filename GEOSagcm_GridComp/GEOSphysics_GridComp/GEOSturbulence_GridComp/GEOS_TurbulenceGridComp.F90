@@ -60,9 +60,11 @@ module GEOS_TurbulenceGridCompMod
 !\noindent
 !{\bf Methods}
 !
-!   {\tt GEOS\_TurbulenceGridComp} uses the default Initialize and Finalize methods
-!   of GEOS\_Generic. It has a 2-stage Run method that can be used in conjunction with
-!   two-stage surface calculations to implement semi-implicit time differencing.
+!   {\tt GEOS\_TurbulenceGridComp} uses the default Finalize method of GEOS\_Generic.
+!   Its Initialize method does the generic initialization and then fills the TRI
+!   export bundle (see below). It has a 2-stage Run method that can be used in
+!   conjunction with two-stage surface calculations to implement semi-implicit
+!   time differencing.
 !
 !\vspace{12 pt}
 !\noindent
@@ -93,52 +95,42 @@ module GEOS_TurbulenceGridCompMod
 !
 !   Quantities to be diffused can be marked as "Friendly-for-diffusion". In that case,
 !   {\tt GEOS\_TurbulenceGridComp} directly updates the quantity; otherwise it 
-!   merely computes its tendency, placing it in the appropriate bundle and treating
+!   merely computes its tendency, placing it in the appropriate export and treating
 !   the quantity itself as read-only.
 !
-!   In working with bundled quantities, corresponding fields must appear in the 
-!   same order in all bundles. Some of these fields, however, 
-!   may be ``empty'' in the sense that the data pointer has not been allocated.
+!   Tendencies are explicit exports named NAMEIT (QVIT for Q), looked up by
+!   name for every diffused quantity. A tendency is computed only if its
+!   export exists and has been allocated. QVIT, QLLSIT and QILSIT always
+!   exist; tracer tendencies are created for the names listed under
+!   TRI_increments:: in the resource file (names whose tendency is already
+!   one of the built-in exports, such as S or Q, are skipped).
+!
+!   For History, the tendency exports are also collected in the TRI export
+!   bundle, filled by Turbulence's Initialize: SIT, UIT, VIT, TKESHOCIT,
+!   QLLSIT, QILSIT, QVIT (as QIT), and the TRI_increments:: tracer
+!   tendencies. These are the same fields as the exports, and are allocated
+!   so they are always computed.
 !   
-!   {\tt GEOS\_TurbulenceGridComp} works with six bundles; three in the import
-!   state and three in the export state. The import bundles are:
-! \begin{itemize}
-!   \item[]
-!   \makebox[1in][l]{\bf TR} 
-!   \parbox[t]{4in}{The quantity being diffused.}
-!   \item[]
-!   \makebox[1in][l]{\bf TRG} 
-!   \parbox[t]{4in}{The surface (ground) value of the quantity being diffused.
-!                   (Used only by Run2)}
-!   \item[]
-!   \makebox[1in][l]{\bf DTG} 
-!   \parbox[t]{4in}{The change of TRG during the time step. (Used only by Run2)}
-! \end{itemize}
+!   {\tt GEOS\_TurbulenceGridComp} works with one bundle, TR, in the import
+!   state. Dry static energy, the winds, and
+!   Turbulence's own TKESHOC and QT2 are not in this bundle: they are
+!   diffused directly (see DIRECT_NAME) from imports (S, U, V) or the
+!   internal state (TKESHOC, QT2), and are always diffused first, in that
+!   order. Their tendencies are SIT, UIT, VIT and TKESHOCIT. Under
+!   SYNCUV the mixing coefficients are computed from the winds after Moist
+!   (UAFMOIST, VAFMOIST). The surface values (SHAT, UHAT, VHAT, QHAT)
+!   and their changes (SDEL, UDEL, VDEL, QDEL) are explicit imports, and the
+!   surface fluxes (SFLX, UFLX, VFLX, QFLX) and their sensitivities to the surface
+!   value (SDFL, UDFL, VDFL, QDFL) are explicit exports. Quantities other than
+!   S, U, V and Q have zero surface flux.
 !
-!   The export bundles are:
-! \begin{itemize}
-!   \item[]
-!   \makebox[1in][l]{\bf TRI} 
-!   \parbox[t]{4in}{The tendency of the quantity being diffused.
-!                   (Produced by Run1, updated by Run2.)  }
-!   \item[]
-!   \makebox[1in][l]{\bf FSTAR} 
-!   \parbox[t]{4in}{After Run1, the ``preliminary'' (i.e., at the original surface
-!    value) surface flux of the diffused quantity; after Run2, its final value.
-!    (Produced by Run1, updated by Run2)}
-!   \item[]
-!   \makebox[1in][l]{\bf DFSTAR} 
-!   \parbox[t]{4in}{The change of preliminary FSTAR per unit change in the 
-!                   surface value. (Produced by Run1)}
-! \end{itemize}
-!
-!   All fields in the export bundles are checked for associated pointers before being
+!   All tendency exports are checked for associated pointers before being
 !   updated.
 !
 !   Fields in the TR bundle can have four attributes:
 ! \begin{itemize}
 ! \item FriendlyTo[{\it Component Name}]: default=false --- If true, TR field is updated.
-! \item WeightedTendency: default=true --- If true, tendencies (TRI) are pressure-weighted
+! \item WeightedTendency: default=true --- If true, tendencies are pressure-weighted
 ! \item DiffuseLike: ('S','Q','M') default='S' --- Use mixing coefficients for either
 !          heat, moisture or momentum.
 ! \end{itemize}
@@ -189,6 +181,23 @@ module GEOS_TurbulenceGridCompMod
     logical                             :: dflt_false = .false.
     character(len=ESMF_MAXSTR)          :: dflt_q     = 'Q'
 
+    ! Quantities diffused directly rather than via the TR bundle, in the order
+    ! they are processed (S must be first for SHVC). For each: its name in the
+    ! import or internal state, diffusion type, whether its tendency is
+    ! pressure-weighted, whether the quantity itself is updated, and whether
+    ! it is read from the internal state.
+    integer, parameter :: NDIRECT = 5
+    character(len=*), parameter :: DIRECT_NAME(NDIRECT) = &
+         [character(len=7) :: 'S', 'U', 'V', 'TKESHOC', 'QT2']
+    character(len=*), parameter :: DIRECT_TYPE(NDIRECT) = &
+         [character(len=1) :: 'S', 'U', 'U', 'Q', 'Q']
+    logical,          parameter :: DIRECT_WEIGHTED(NDIRECT) = &
+         [.true., .false., .false., .false., .false.]
+    logical,          parameter :: DIRECT_FRIENDLY(NDIRECT) = &
+         [.false., .false., .false., .true., .true.]
+    logical,          parameter :: DIRECT_INTERNAL(NDIRECT) = &
+         [.false., .false., .false., .true., .true.]
+
     logical :: DEBUG_TRB
 
 contains
@@ -203,10 +212,10 @@ contains
 ! !IROUTINE: SetServices -- Sets ESMF services for this component
 
 ! !DESCRIPTION: This version uses the {\tt GEOS\_GenericSetServices}, which sets
-!               the Initialize and Finalize services to generic versions. It also
+!               the Finalize service to the generic version. It also
 !   allocates our instance of a generic state and puts it in the 
-!   gridded component (GC). Here we only set the two-stage run method and
-!   declare the data services.
+!   gridded component (GC). Here we set the Initialize and two-stage run
+!   methods and declare the data services.
 ! \newline
 ! !REVISION HISTORY: 
 !   ??Jul2006 E.Novak./Todling - Added output defining TLM/ADM trajectory
@@ -237,6 +246,10 @@ contains
     integer :: DO_WAVES
     integer :: DO_SEA_SPRAY
 
+    integer                                 :: I
+    character(len=ESMF_MAXSTR), allocatable :: NAMES(:)
+    character(len=ESMF_MAXSTR)              :: TendUnits
+
 !=============================================================================
 
 ! Begin...
@@ -245,31 +258,25 @@ contains
 ! ---------------------------------------
 
     Iam = 'SetServices'
-    call ESMF_GridCompGet( GC, CONFIG=CF, NAME=COMP_NAME, RC=STATUS )
-    VERIFY_(STATUS)
+    call ESMF_GridCompGet( GC, CONFIG=CF, NAME=COMP_NAME, _RC)
     Iam = trim(COMP_NAME) // Iam
 
 ! Get my MAPL_Generic state
 !--------------------------
-    call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
 
-    call MAPL_GetResource( MAPL, DEBUG_TRB,   Label="DEBUG_TRB:", default=.FALSE., RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource( MAPL, DEBUG_TRB,   Label="DEBUG_TRB:", default=.FALSE., _RC)
 
-    call MAPL_GetResource ( MAPL, DO_WAVES, Label="USE_WAVES:", DEFAULT=0, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource ( MAPL, DO_WAVES, Label="USE_WAVES:", DEFAULT=0, _RC)
 
-    call MAPL_GetResource ( MAPL, DO_SEA_SPRAY, Label="USE_SEA_SPRAY:", DEFAULT=0, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource ( MAPL, DO_SEA_SPRAY, Label="USE_SEA_SPRAY:", DEFAULT=0, _RC)
 
-! Set the Run entry points
-! ------------------------
+! Set the Initialize and Run entry points
+! ---------------------------------------
 
-    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run1, RC=STATUS )
-    VERIFY_(STATUS)
-    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run2, RC=STATUS )
-    VERIFY_(STATUS)
+    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_INITIALIZE, Initialize, _RC)
+    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run1, _RC)
+    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run2, _RC)
 
 ! Get number of EDMF updrafts
 ! ----------------------------
@@ -290,8 +297,7 @@ contains
         SHORT_NAME         = 'PHIS',                              &
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'AREA',                                      &
@@ -300,8 +306,7 @@ contains
         DIMS       = MAPL_DimsHorzOnly,                           &
         VLOCATION  = MAPL_VLocationNone,                          &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'PLE',                                       &
@@ -310,8 +315,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationEdge,                          &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
       call MAPL_AddImportSpec(GC,                                 &
          SHORT_NAME = 'ZLE',                                       &
@@ -320,8 +324,7 @@ contains
          DIMS       =  MAPL_DimsHorzVert,                          &
          VLOCATION  =  MAPL_VLocationEdge,                         &
          RESTART    = MAPL_RestartSkip,                           &
-                                                        RC=STATUS  )
-      VERIFY_(STATUS)
+                                                        _RC)
 
       call MAPL_AddImportSpec(GC,                                 &
          SHORT_NAME = 'T',                                        &
@@ -329,6 +332,35 @@ contains
          UNITS      = 'K',                                        &
          DIMS       = MAPL_DimsHorzVert,                          &
          VLOCATION  = MAPL_VLocationCenter,                       &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        _RC)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__BUOYF',                                       &
+         LONG_NAME  = 'DSL__BUOYF',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzVert,                          &
+         VLOCATION  =  MAPL_VLocationCenter,                         &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        RC=STATUS  )
+      VERIFY_(STATUS)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__MFTKE',                                       &
+         LONG_NAME  = 'DSL__MFTKE',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzVert,                          &
+         VLOCATION  =  MAPL_VLocationEdge,                         &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        RC=STATUS  )
+      VERIFY_(STATUS)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__DRYCBLH',                                       &
+         LONG_NAME  = 'DSL__DRYCBLH',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzOnly,                          &
+         VLOCATION  = MAPL_VLocationNone,                  &
          RESTART    = MAPL_RestartSkip,                           &
                                                         RC=STATUS  )
       VERIFY_(STATUS)
@@ -370,8 +402,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QV',                                        &
@@ -380,8 +411,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QLTOT',                                     &
@@ -390,8 +420,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QITOT',                                     &
@@ -400,8 +429,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QRTOT',                                     &
@@ -410,8 +438,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QSTOT',                                     &
@@ -420,8 +447,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'QGTOT',                                     &
@@ -430,8 +456,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'FCLD',                                      &
@@ -440,8 +465,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'U',                                         &
@@ -450,8 +474,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'V',                                         &
@@ -460,8 +483,7 @@ contains
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'CT',                                &
@@ -470,8 +492,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'CQ',                                &
@@ -480,8 +501,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'CM',                                &
@@ -490,8 +510,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'BSTAR',                             &
@@ -500,8 +519,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'USTAR',                             &
@@ -510,8 +528,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                             &
         SHORT_NAME         = 'Z0',                                &
@@ -520,8 +537,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                             &
         SHORT_NAME         = 'Z0H',                               &
@@ -530,8 +546,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                             &    
         SHORT_NAME         = 'EIS',                               &
@@ -540,8 +555,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'FRLAND',                            &
@@ -550,8 +564,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'RADLW',                             &
@@ -559,8 +572,7 @@ contains
         UNITS              = 'K s-1',                             &
         DIMS               = MAPL_DimsHorzVert,                   &
         VLOCATION          = MAPL_VLocationCenter,                &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'RADLWC',                            &
@@ -568,8 +580,7 @@ contains
         UNITS              = 'K s-1',                             &
         DIMS               = MAPL_DimsHorzVert,                   &
         VLOCATION          = MAPL_VLocationCenter,                &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME         = 'PREF',                              &
@@ -578,8 +589,7 @@ contains
         DIMS               = MAPL_DimsVertOnly,                   &
         VLOCATION          = MAPL_VLocationEdge,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                             &
         SHORT_NAME         = 'VARFLT',                            &
@@ -588,8 +598,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
 
      call MAPL_AddImportSpec(GC,                                  &
@@ -601,30 +610,106 @@ contains
         DATATYPE           = MAPL_BundleItem,                     &
         RESTART    = MAPL_RestartSkip,                            &
 
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
-        SHORT_NAME         = 'TRG',                               &
-        LONG_NAME          = 'surface_values_of_diffused_quantity',&
-        UNITS              = 'X',                                 &
-        DIMS               = MAPL_DimsHorzOnly,                   &
-        VLOCATION          = MAPL_VLocationNone,                  &
-        DATATYPE           = MAPL_BundleItem,                     &
+        SHORT_NAME = 'S',                                         &
+        LONG_NAME  = 'dry_static_energy',                         &
+        UNITS      = 'm+2 s-2',                                   &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddImportSpec(GC,                                  &
-        SHORT_NAME         = 'DTG',                               &
-        LONG_NAME          = 'change_of_surface_values_of_diffused_quantity',&
-        UNITS              = 'X',                                 &
+        SHORT_NAME = 'UAFMOIST',                                  &
+        LONG_NAME  = 'eastward_wind_after_moist',                 &
+        UNITS      = 'm s-1',                                     &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+        RESTART    = MAPL_RestartSkip,                            &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME = 'VAFMOIST',                                  &
+        LONG_NAME  = 'northward_wind_after_moist',                &
+        UNITS      = 'm s-1',                                     &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+        RESTART    = MAPL_RestartSkip,                            &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'SHAT',                              &
+        LONG_NAME          = 'surface_value_of_dry_static_energy',&
+        UNITS              = 'm+2 s-2',&
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
-        DATATYPE           = MAPL_BundleItem,                     &
-        RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'UHAT',                              &
+        LONG_NAME          = 'surface_value_of_eastward_wind',&
+        UNITS              = 'm s-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'VHAT',                              &
+        LONG_NAME          = 'surface_value_of_northward_wind',&
+        UNITS              = 'm s-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'QHAT',                              &
+        LONG_NAME          = 'surface_value_of_specific_humidity',&
+        UNITS              = 'kg kg-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'SDEL',                              &
+        LONG_NAME          = 'change_of_surface_value_of_dry_static_energy',&
+        UNITS              = 'm+2 s-2',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'UDEL',                              &
+        LONG_NAME          = 'change_of_surface_value_of_eastward_wind',&
+        UNITS              = 'm s-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'VDEL',                              &
+        LONG_NAME          = 'change_of_surface_value_of_northward_wind',&
+        UNITS              = 'm s-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                                  &
+        SHORT_NAME         = 'QDEL',                              &
+        LONG_NAME          = 'change_of_surface_value_of_specific_humidity',&
+        UNITS              = 'kg kg-1',&
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART            = MAPL_RestartSkip,                    &
+                                                       _RC)
 
     call MAPL_AddImportSpec(GC,                                              &
        LONG_NAME  = 'vertical_pressure_velocity',                                        &
@@ -632,8 +717,7 @@ contains
        SHORT_NAME = 'OMEGA',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
      call MAPL_AddImportSpec(GC,                             &
         SHORT_NAME         = 'EVAP',                            &
@@ -642,8 +726,7 @@ contains
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
     call MAPL_AddImportSpec(GC,                                              &
        SHORT_NAME = 'SH',                                                    &
@@ -651,8 +734,7 @@ contains
        UNITS      = 'W m-2',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     if (DO_WAVES/=0 .and. DO_SEA_SPRAY/=0) then
        call MAPL_AddImportSpec(GC,                                    &
@@ -663,8 +745,7 @@ contains
             DEFAULT            = 0.0,                                 &
             DIMS               = MAPL_DimsHorzOnly,                   &
             VLOCATION          = MAPL_VLocationNone,                  &
-            RC=STATUS  )
-       VERIFY_(STATUS)
+            _RC)
 
        call MAPL_AddImportSpec(GC,                                    &
             SHORT_NAME         = 'LHFX_SPRAY',                        &
@@ -674,8 +755,7 @@ contains
             DEFAULT            = 0.0,                                 &
             DIMS               = MAPL_DimsHorzOnly,                   &
             VLOCATION          = MAPL_VLocationNone,                  &
-            RC=STATUS  )
-       VERIFY_(STATUS) 
+            _RC)
     end if
 
     call MAPL_AddImportSpec(GC,                                    &
@@ -684,8 +764,7 @@ contains
        UNITS      = '1',                                           &
        DEFAULT    = 0.0,                                           &
        DIMS       = MAPL_DimsHorzVert,                             &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddImportSpec(GC,                                    &
        SHORT_NAME = 'WQT_DC',                                      &
@@ -693,8 +772,7 @@ contains
        UNITS      = 'kg kg-1 m s-1',                               &
        DEFAULT    = 0.0,                                           &
        DIMS       = MAPL_DimsHorzVert,                             &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
 if (SCM_SL /= 0) then
     call MAPL_AddImportSpec(GC,                                              &
@@ -703,8 +781,7 @@ if (SCM_SL /= 0) then
        UNITS      = 'W m-2',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddImportSpec(GC,                                              &
        SHORT_NAME = 'LHOBS',                                                 &
@@ -712,8 +789,7 @@ if (SCM_SL /= 0) then
        UNITS      = 'W m-2',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 end if
 
 
@@ -729,8 +805,7 @@ end if
        SHORT_NAME     = 'EDMF_DQRDT',                                          &
        DIMS           = MAPL_DimsHorzVert,                                     &
        VLOCATION      = MAPL_VLocationCenter,                                  &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                                &
        LONG_NAME      = 'EDMF_snow_tendency',                                  &
@@ -738,8 +813,7 @@ end if
        SHORT_NAME     = 'EDMF_DQSDT',                                          &
        DIMS           = MAPL_DimsHorzVert,                                     &
        VLOCATION      = MAPL_VLocationCenter,                                  &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                                &
        LONG_NAME      = 'Vertical_velocity_of_individual_EDMF_plumes',         &
@@ -748,8 +822,7 @@ end if
        UNGRIDDED_DIMS = (/NUMUP/),                                             &
        DIMS           = MAPL_DimsHorzVert,                                     &
        VLOCATION      = MAPL_VLocationEdge,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                                &
        LONG_NAME      = 'Liquid_water_potential_temperature_of_EDMF_plumes',   &
@@ -758,8 +831,7 @@ end if
        UNGRIDDED_DIMS = (/NUMUP/),                                             &
        DIMS           = MAPL_DimsHorzVert,                                     &
        VLOCATION      = MAPL_VLocationEdge,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                                &
        LONG_NAME      = 'Total_water_of_individual_EDMF_plumes',               &
@@ -768,8 +840,7 @@ end if
        UNGRIDDED_DIMS = (/NUMUP/),                                             &
        DIMS           = MAPL_DimsHorzVert,                                     &
        VLOCATION      = MAPL_VLocationEdge,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_dry_updraft_fractional_area',                      &
@@ -777,8 +848,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_A',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
     
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_total_updraft_fractional_area',                    &
@@ -786,8 +856,7 @@ end if
        SHORT_NAME = 'EDMF_FRC',                                              &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                   RC=STATUS  )
-    VERIFY_(STATUS)    
+                                                                   _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_moist_updraft_fractional_area',                    &
@@ -795,8 +864,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_A',                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                   RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                   _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_vertical_velocity_of_dry_updrafts',           &
@@ -804,8 +872,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_W',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_vertical_velocity_of_moist_updrafts',         &
@@ -813,8 +880,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_W',                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_total_water_of_dry_updrafts',                 &
@@ -822,8 +888,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_QT',                                           &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_total_water_of_moist_updrafts',               &
@@ -831,8 +896,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_QT',                                         &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
 
     call MAPL_AddExportSpec(GC,                                              &
@@ -841,8 +905,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_QC',                                         &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_water_potential_temperature_of_dry_updrafts',    &
@@ -850,8 +913,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_THL',                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_water_potential_temperature_of_moist_updrafts',  &
@@ -859,8 +921,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_THL',                                        &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
    call MAPL_AddExportSpec(GC,                                               &
        LONG_NAME  = 'EDMF_mean_zonal_wind_of_dry_updrafts',                  &
@@ -868,8 +929,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_U',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_zonal_wind_of_moist_updrafts',                &
@@ -877,8 +937,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_U',                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
    call MAPL_AddExportSpec(GC,                                               &
        LONG_NAME  = 'EDMF_mean_meridional_wind_of_dry_updrafts',             &
@@ -886,8 +945,7 @@ end if
        SHORT_NAME = 'EDMF_DRY_V',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_meridional_wind_of_moist_updrafts',           &
@@ -895,8 +953,7 @@ end if
        SHORT_NAME = 'EDMF_MOIST_V',                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_updraft_buoyancy_flux',                            &
@@ -904,8 +961,7 @@ end if
        SHORT_NAME = 'EDMF_BUOYF'    ,                                        &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_updraft_total_water_flux',                    &
@@ -913,8 +969,7 @@ end if
        SHORT_NAME = 'EDMF_WQT'    ,                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_static_energy_flux_from_updrafts',               &
@@ -922,8 +977,7 @@ end if
        SHORT_NAME = 'EDMF_WSL'    ,                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Updraft_turbulent_kinetic_energy',                      &
@@ -931,8 +985,7 @@ end if
        SHORT_NAME = 'EDMF_TKE'    ,                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Static_energy_total_water_covariance_from_updrafts',    &
@@ -940,8 +993,7 @@ end if
        SHORT_NAME = 'EDMF_SLQT'    ,                                         &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
     
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Vertical_velocity_variance_from_updrafts',              &
@@ -949,8 +1001,7 @@ end if
        SHORT_NAME = 'EDMF_W2'    ,                                           &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Vertical_velocity_third_moment_from_updrafts',          &
@@ -958,8 +1009,7 @@ end if
        SHORT_NAME = 'EDMF_W3'    ,                                           &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Total_water_third_moment_from_updrafts',                &
@@ -967,8 +1017,7 @@ end if
        SHORT_NAME = 'EDMF_QT3'    ,                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_static_energy_third_moment_from_updrafts',       &
@@ -976,8 +1025,7 @@ end if
        SHORT_NAME = 'EDMF_SL3'    ,                                          &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        SHORT_NAME = 'SLQT',                                                  &
@@ -985,8 +1033,7 @@ end if
        UNITS      = 'K',                                                     &
        DEFAULT    = 0.0,                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_water_static_energy_variance',                   &
@@ -994,8 +1041,7 @@ end if
        SHORT_NAME = 'SL2'   ,                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
 
 !    call MAPL_AddExportSpec(GC,                                              &
@@ -1031,8 +1077,7 @@ end if
        SHORT_NAME = 'SL3'   ,                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Third_moment_of_vertical_velocity',                     &
@@ -1040,8 +1085,7 @@ end if
        SHORT_NAME = 'W3'    ,                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
 !    call MAPL_AddExportSpec(GC,                                              &
 !       LONG_NAME  = 'Third_moment_of_vertical_velocity_Canuto_estimate',     &
@@ -1058,8 +1102,7 @@ end if
        SHORT_NAME = 'W2'    ,                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Total_water_flux',                                      &
@@ -1067,8 +1110,7 @@ end if
        SHORT_NAME = 'WQT'    ,                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Liquid_water_static_energy_flux',                       &
@@ -1076,8 +1118,7 @@ end if
        SHORT_NAME = 'WSL'    ,                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Monin_Obukhov_length',                                  &
@@ -1085,8 +1126,7 @@ end if
        SHORT_NAME = 'LOBUKHOV',                                              &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
     
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mean_updraft_lateral_entrainment_rate',            &
@@ -1094,8 +1134,7 @@ end if
        SHORT_NAME = 'EDMF_ENTR',                                             &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_plume_depth_for_entrainment',                      &
@@ -1103,8 +1142,7 @@ end if
        SHORT_NAME = 'EDMF_DEPTH',                                            &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_mass_flux',                                        &
@@ -1112,8 +1150,7 @@ end if
        SHORT_NAME = 'EDMF_MF',                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_detrained_mass_flux',                              &
@@ -1121,8 +1158,7 @@ end if
        SHORT_NAME = 'EDMF_DMF',                                              &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_dry_static_energy_source_term',                    &
@@ -1130,8 +1166,7 @@ end if
        SHORT_NAME = 'SSRCMF',                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_specific_humidity_source_term',                    &
@@ -1139,8 +1174,7 @@ end if
        SHORT_NAME = 'QVSRCMF',                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_liquid_water_source_term',                         &
@@ -1148,8 +1182,7 @@ end if
        SHORT_NAME = 'QLSRCMF',                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'EDMF_ice_water_source_term',                         &
@@ -1157,38 +1190,155 @@ end if
        SHORT_NAME = 'QISRCMF',                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
-    call MAPL_AddExportSpec(GC,                                  &
+    call MAPL_AddExportSpec(GC,                                   &
         SHORT_NAME = 'TRI',                                       &
         LONG_NAME  = 'diffusion_tendencies',                      &
         UNITS      = 'X kg m-2 s-1',                              &
         DIMS       = MAPL_DimsHorzVert,                           &
         VLOCATION  = MAPL_VLocationCenter,                        &
         DATATYPE   = MAPL_BundleItem,                             &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
+
+    call MAPL_AddExportSpec(GC,                                   &
+        SHORT_NAME = 'SIT',                                       &
+        LONG_NAME  = 'pressure_weighted_tendency_of_dry_static_energy_due_to_turbulence',&
+        UNITS      = 'Pa m+2 s-3',                                &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+                                                       _RC)
+
+    call MAPL_AddExportSpec(GC,                                   &
+        SHORT_NAME = 'UIT',                                       &
+        LONG_NAME  = 'tendency_of_eastward_wind_due_to_turbulence', &
+        UNITS      = 'm s-2',                                     &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+                                                       _RC)
+
+    call MAPL_AddExportSpec(GC,                                   &
+        SHORT_NAME = 'VIT',                                       &
+        LONG_NAME  = 'tendency_of_northward_wind_due_to_turbulence', &
+        UNITS      = 'm s-2',                                     &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+                                                       _RC)
+
+    call MAPL_AddExportSpec(GC,                                   &
+        SHORT_NAME = 'TKESHOCIT',                                 &
+        LONG_NAME  = 'tendency_of_TKE_due_to_turbulence_transport', &
+        UNITS      = 'm2 s-3',                                    &
+        DIMS       = MAPL_DimsHorzVert,                           &
+        VLOCATION  = MAPL_VLocationCenter,                        &
+                                                       _RC)
+
+    call MAPL_AddExportSpec(GC,                                          &
+         SHORT_NAME = 'QVIT',                                            &
+         LONG_NAME  = 'tendency_of_specific_humidity_due_to_turbulence', &
+         UNITS      = 'kg kg-1 s-1',                                     &
+         DIMS       = MAPL_DimsHorzVert,                                 &
+         VLOCATION  = MAPL_VLocationCenter,                              &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                          &
+         SHORT_NAME = 'QLLSIT',                                          &
+         LONG_NAME  = 'tendency_of_liquid_condensate_due_to_turbulence', &
+         UNITS      = 'kg kg-1 s-1',                                     &
+         DIMS       = MAPL_DimsHorzVert,                                 &
+         VLOCATION  = MAPL_VLocationCenter,                              &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                          &
+         SHORT_NAME = 'QILSIT',                                          &
+         LONG_NAME  = 'tendency_of_frozen_condensate_due_to_turbulence', &
+         UNITS      = 'kg kg-1 s-1',                                     &
+         DIMS       = MAPL_DimsHorzVert,                                 &
+         VLOCATION  = MAPL_VLocationCenter,                              &
+                                                                  _RC)
+
+! Tracer tendencies requested in TRI_increments::
+!------------------------------------------------
+    call GetTriIncrements(CF, NAMES, _RC)
+    do i = 1, size(NAMES)
+      if (NAMES(i) == 'AOADAYS') then
+        TendUnits = 'days s-1'
+      else
+        TendUnits = 'UNITS'
+      end if
+      call MAPL_AddExportSpec(GC,                                           &
+        SHORT_NAME =  trim(NAMES(i))//'IT',                                 &
+        LONG_NAME  = 'tendency_of_'//trim(NAMES(i))//'_due_to_turbulence',  &
+        UNITS      =  TendUnits,                                            &
+        DIMS       =  MAPL_DimsHorzVert,                                    &
+        VLOCATION  =  MAPL_VLocationCenter,                                 &
+        _RC)
+    end do
+    deallocate(NAMES)
 
      call MAPL_AddExportSpec(GC,                                  &
-        SHORT_NAME = 'FSTAR',                                     &
-        LONG_NAME  = 'surface_fluxes',                            &
-        UNITS      = 'X kg m-2 s-1',                              &
+        SHORT_NAME = 'SFLX',                                  &
+        LONG_NAME  = 'surface_sensible_heat_flux_from_turbulence',&
+        UNITS      = 'W m-2',&
         DIMS       = MAPL_DimsHorzOnly,                           &
         VLOCATION  = MAPL_VLocationNone,                          &
-        DATATYPE   = MAPL_BundleItem,                             &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
 
      call MAPL_AddExportSpec(GC,                                  &
-        SHORT_NAME = 'DFSTAR',                                    &
-        LONG_NAME  = 'change_of_surface_fluxes_for_unit_change_of_surface_value',&
-        UNITS      = 'kg m-2 s-1',                                &
+        SHORT_NAME = 'UFLX',                                  &
+        LONG_NAME  = 'surface_eastward_surface_stress_from_turbulence',&
+        UNITS      = 'N m-2',&
         DIMS       = MAPL_DimsHorzOnly,                           &
         VLOCATION  = MAPL_VLocationNone,                          &
-        DATATYPE   = MAPL_BundleItem,                             &
-                                                       RC=STATUS  )
-     VERIFY_(STATUS)
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'VFLX',                                  &
+        LONG_NAME  = 'surface_northward_surface_stress_from_turbulence',&
+        UNITS      = 'N m-2',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'QFLX',                                  &
+        LONG_NAME  = 'surface_evaporation_from_turbulence',&
+        UNITS      = 'kg m-2 s-1',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'SDFL',                                  &
+        LONG_NAME  = 'change_of_surface_flux_of_dry_static_energy_for_unit_change_of_surface_value',&
+        UNITS      = 'm s-1',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'UDFL',                                  &
+        LONG_NAME  = 'change_of_surface_flux_of_eastward_wind_for_unit_change_of_surface_value',&
+        UNITS      = 'N s m-3',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'VDFL',                                  &
+        LONG_NAME  = 'change_of_surface_flux_of_northward_wind_for_unit_change_of_surface_value',&
+        UNITS      = 'N s m-3',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
+
+     call MAPL_AddExportSpec(GC,                                  &
+        SHORT_NAME = 'QDFL',                                  &
+        LONG_NAME  = 'change_of_surface_flux_of_specific_humidity_for_unit_change_of_surface_value',&
+        UNITS      = 'kg m-2 s-1',&
+        DIMS       = MAPL_DimsHorzOnly,                           &
+        VLOCATION  = MAPL_VLocationNone,                          &
+                                                       _RC)
 
 !    call MAPL_AddExportSpec(GC,                                              &
 !       LONG_NAME  = 'air_temperature',                                       &
@@ -1232,8 +1382,7 @@ end if
        SHORT_NAME = 'KM',                                                    &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'total_scalar_diffusivity',                              &
@@ -1241,8 +1390,7 @@ end if
        SHORT_NAME = 'KH',                                                    &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Richardson_number',                                     &
@@ -1250,8 +1398,7 @@ end if
        SHORT_NAME = 'RI',                                                    &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'bulk_shear_from_Louis',                                 &
@@ -1259,8 +1406,7 @@ end if
        SHORT_NAME = 'DU',                                                    &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'scalar_diffusivity_from_Louis',                         &
@@ -1268,8 +1414,7 @@ end if
        SHORT_NAME = 'KHLS',                                                  &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'momentum_diffusivity_from_Louis',                       &
@@ -1277,8 +1422,7 @@ end if
        SHORT_NAME = 'KMLS',                                                  &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'surface_driven_scalar_diffusivity_from_Lock_scheme',    &
@@ -1286,8 +1430,7 @@ end if
        SHORT_NAME = 'KHSFC',                                                 &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'radiation_driven_scalar_diffusivity_from_Lock_scheme',  &
@@ -1295,8 +1438,7 @@ end if
        SHORT_NAME = 'KHRAD',                                                 &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'cloudy_LW_radiation_tendency_used_by_Lock_scheme',      &
@@ -1304,8 +1446,7 @@ end if
        SHORT_NAME = 'LWCRT',                                                 &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'entrainment_heat_diffusivity_from_Lock',                &
@@ -1313,8 +1454,7 @@ end if
        SHORT_NAME = 'EKH',                                                   &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'entrainment_momentum_diffusivity_from_Lock',            &
@@ -1322,8 +1462,7 @@ end if
        SHORT_NAME = 'EKM',                                                   &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Blackadar_length_scale_for_scalars',                    &
@@ -1331,8 +1470,7 @@ end if
        SHORT_NAME = 'ALH',                                                   &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Blackadar_length_scale_for_momentum',                   &
@@ -1340,8 +1478,7 @@ end if
        SHORT_NAME = 'ALM',                                                   &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'p-weighted_frictional_heating_rate_from_diffusion',     &
@@ -1349,8 +1486,7 @@ end if
        SHORT_NAME = 'INTDIS',                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'p-weighted_frictional_heating_rate_from_orographic_drag',&
@@ -1358,16 +1494,14 @@ end if
        SHORT_NAME = 'TOPDIS',                                                &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                     &
          SHORT_NAME='DPDTTRB',                                      & 
          LONG_NAME ='layer_pressure_thickness_tendency_from_turbulence', &
          UNITS     ='Pa s-1',                                       &
          DIMS      = MAPL_DimsHorzVert,                             &
-         VLOCATION = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+         VLOCATION = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'p-weighted_frictional_heating_rate_from_surface_drag',  &
@@ -1375,104 +1509,91 @@ end if
        SHORT_NAME = 'SRFDIS',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'HGTLM5',                                    &
          LONG_NAME  = 'height_at_LM5',&
          UNITS      = 'm',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'LM50M',                                    &
          LONG_NAME  = 'LM_at_50_meters',&
          UNITS      = '1',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'QT',                                       &
          LONG_NAME  = 'total_water_after_turbulence',             &
          UNITS      = 'kg kg-1',                                  &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationCenter,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationCenter,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'SL',                                       &
          LONG_NAME  = 'liquid_water_static_energy_after_turbulence', &
          UNITS      = 'J',                                        &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationCenter,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationCenter,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'QTFLXTRB',                                 &
          LONG_NAME  = 'total_water_flux_from_turbulence',         &
          UNITS      = 'kg kg-1 m-1 s-1',                          &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationEdge,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'SLFLXTRB',                                 &
          LONG_NAME  = 'liquid_water_static_energy_flux_from_turbulence', &
          UNITS      = 'J m-1 s-1',                          &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationEdge,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'UFLXTRB',                                  &
          LONG_NAME  = 'turbulent_flux_of_zonal_wind_component',   &
          UNITS      = 'm2 s-2',                                   &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationEdge,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'VFLXTRB',                                  &
          LONG_NAME  = 'turbulent_flux_of_meridional_wind_component', &
          UNITS      = 'm2 s-2',                                   &
          DIMS       = MAPL_DimsHorzVert,                          &
-         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationEdge,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'KETRB',                                    &
          LONG_NAME  = 'vertically_integrated_kinetic_energy_tendency_across_turbulence',&
          UNITS      = 'W m-2',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'KESRF',                                    &
          LONG_NAME  = 'vertically_integrated_kinetic_energy_dissipation_due_to_surface_friction',&
          UNITS      = 'W m-2',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'KEINT',                                    &
          LONG_NAME  = 'vertically_integrated_kinetic_energy_dissipation_due_to_diffusion',&
          UNITS      = 'W m-2',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'KETOP',                                    &
          LONG_NAME  = 'vertically_integrated_kinetic_energy_dissipation_due_to_topographic_friction',&
          UNITS      = 'W m-2',                                    &
          DIMS       = MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,              RC=STATUS  )
-     VERIFY_(STATUS)
+         VLOCATION  = MAPL_VLocationNone,              _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'entrainment_velocity_from_surface_plume',               &
@@ -1480,8 +1601,7 @@ end if
        SHORT_NAME = 'WESFC',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'entrainment_velocity_from_radiation',                   &
@@ -1489,8 +1609,7 @@ end if
        SHORT_NAME = 'WERAD',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'entrainment_velocity_from_buoy_rev',                    &
@@ -1498,8 +1617,7 @@ end if
        SHORT_NAME = 'WEBRV',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'trade_inversion_base_pressure',                         &
@@ -1507,8 +1625,7 @@ end if
        SHORT_NAME = 'TRINVBS',                                               &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'trade_inversion_temperature_jump',                      &
@@ -1516,8 +1633,7 @@ end if
        SHORT_NAME = 'TRINVDELT',                                             &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'trade_inversion_frequency',                             &
@@ -1525,8 +1641,7 @@ end if
        SHORT_NAME = 'TRINVFRQ',                                               &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
 
     call MAPL_AddExportSpec(GC,                                              &
@@ -1535,8 +1650,7 @@ end if
        SHORT_NAME = 'DBUOY',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'turbulent_velocity_scale_for_sfc',                      &
@@ -1544,8 +1658,7 @@ end if
        SHORT_NAME = 'VSCSFC',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'turbulent_velocity_scale_for_cooling',                  &
@@ -1553,8 +1666,7 @@ end if
        SHORT_NAME = 'VSCRAD',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'turbulent_velocity_scale_for_buoy_rev',                 &
@@ -1562,8 +1674,7 @@ end if
        SHORT_NAME = 'VSCBRV',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'turbulent_entrainment_diff_from_cooling',               &
@@ -1571,8 +1682,7 @@ end if
        SHORT_NAME = 'KERAD',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'cloud_top_radiative_forcing',                           &
@@ -1580,8 +1690,7 @@ end if
        SHORT_NAME = 'CLDRF',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_pressure',                                       &
@@ -1589,8 +1698,7 @@ end if
        SHORT_NAME = 'PPBL',                                                  &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_height_for_sfc_plume_LOCK',                      &
@@ -1598,8 +1706,7 @@ end if
        SHORT_NAME = 'ZSML',                                                  &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'depth_for_rad/brv_plume_LOCK',                          &
@@ -1607,8 +1714,7 @@ end if
        SHORT_NAME = 'ZRADML',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'hght_of_base_for_rad/brv_plume_LOCK',                   &
@@ -1616,8 +1722,7 @@ end if
        SHORT_NAME = 'ZRADBS',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_cloud_depth_LOCK',                               &
@@ -1625,8 +1730,7 @@ end if
        SHORT_NAME = 'ZCLD',                                                  &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_cloud_top_height_LOCK',                          &
@@ -1634,8 +1738,7 @@ end if
        SHORT_NAME = 'ZCLDTOP',                                               &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'optimal_mixture_fraction_for_BRV',                      &
@@ -1643,8 +1746,7 @@ end if
        SHORT_NAME = 'CHIS',                                                  &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 's_of_optimal_mixture_for_BRV',                          &
@@ -1652,8 +1754,7 @@ end if
        SHORT_NAME = 'SMIXT',                                                 &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Scaled_Del_s_at_Cloud_top',                             &
@@ -1661,8 +1762,7 @@ end if
        SHORT_NAME = 'DELSINV',                                               &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Siems_buoy_rev_parameter',                              &
@@ -1670,8 +1770,7 @@ end if
        SHORT_NAME = 'DSIEMS',                                                &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'Return_codes_for_Lock_top_driven_plume',                &
@@ -1679,8 +1778,7 @@ end if
        SHORT_NAME = 'RADRCODE',                                              &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ak_for_scalars_over_dt',                &
@@ -1688,8 +1786,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ck_for_scalars_over_dt',                &
@@ -1697,8 +1794,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ak_for_moisture_over_dt',               &
@@ -1706,8 +1802,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ck_for_moisture_over_dt',               &
@@ -1715,8 +1810,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ak_for_winds_over_dt',                  &
@@ -1724,8 +1818,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'matrix_diagonal_ck_for_winds_over_dt',                  &
@@ -1733,8 +1826,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'transcom_planetary_boundary_layer_height',              &
@@ -1742,8 +1834,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_threshold_2',           &
@@ -1751,8 +1842,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_threshold_10p',         &
@@ -1760,8 +1850,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_horiz_tke',             &
@@ -1769,8 +1858,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'turbulent_kinetic_energy',                              &
@@ -1778,8 +1866,7 @@ end if
        UNITS      = 'm+2 s-2',                                               &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationEdge,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_rich_0',                &
@@ -1787,17 +1874,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
-
-    call MAPL_AddExportSpec(GC,                                              &
-       LONG_NAME  = 'planetary_boundary_layer_height_rich_02',               &
-       SHORT_NAME = 'ZPBLRI2',                                               &
-       UNITS      = 'm',                                                     &
-       DIMS       = MAPL_DimsHorzOnly,                                       &
-       VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_thetav',                &
@@ -1805,8 +1882,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'planetary_boundary_layer_height_qv',                    &
@@ -1814,8 +1890,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'boundary_layer_height_from_refractivity_gradient',      &
@@ -1823,8 +1898,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'surface_based_inversion_frequency',                     &
@@ -1832,8 +1906,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'surface_based_inversion_top_height',                    &
@@ -1841,8 +1914,7 @@ end if
        UNITS      = 'm',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_level',                                          &
@@ -1850,8 +1922,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'pbltop_level_for_shallow',                              &
@@ -1859,8 +1930,7 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzOnly,                                       &
        VLOCATION  = MAPL_VLocationNone,                                      &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                &           
        SHORT_NAME = 'ZPBL_SC',                                       &          
@@ -1868,8 +1938,7 @@ end if
        UNITS      = 'm',                                          &          
        FRIENDLYTO = trim(COMP_NAME),                             &           
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'zonal_wind_after_diffuse',                       &
@@ -1877,8 +1946,7 @@ end if
        SHORT_NAME = 'UAFDIFFUSE',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'merdional_wind_after_diffuse',                       &
@@ -1886,8 +1954,7 @@ end if
        SHORT_NAME = 'VAFDIFFUSE',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'dry_static_energy_after_diffuse',                       &
@@ -1895,8 +1962,7 @@ end if
        SHORT_NAME = 'SAFDIFFUSE',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'specific_humidity_after_diffuse',                       &
@@ -1904,8 +1970,7 @@ end if
        SHORT_NAME = 'QAFDIFFUSE',                                            &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                              &
        LONG_NAME  = 'dry_static_energy_after_update',                        &
@@ -1913,88 +1978,77 @@ end if
        SHORT_NAME = 'SAFUPDATE',                                             &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'SHOCPRNUM',                                 &
        LONG_NAME  = 'Prandtl_number_from_SHOC',                  &
        UNITS      = '1',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'TKEDISS',                                   &
        LONG_NAME  = 'tke_dissipation_from_SHOC',                 &
        UNITS      = 'm+2 s-3',                                   &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'TKEBUOY',                                   &
        LONG_NAME  = 'tke_buoyancy_tendency_from_SHOC',           &
        UNITS      = 'm+2 s-3',                                   &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'TKESHEAR',                                  &
        LONG_NAME  = 'tke_shear_production_from_SHOC',            &
        UNITS      = 'm+2 s-3',                                   &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'ISOTROPY',                                  &
        LONG_NAME  = 'return_to_isotropy_timescale',              &
        UNITS      = 's',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'LSHOC',                                     &
        LONG_NAME  = 'eddy_dissipation_length_from_SHOC',         &
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'LSHOC1',                                    &
        LONG_NAME  = 'dissipation_length_term1_from_SHOC',        &
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'LSHOC2',                                    &
        LONG_NAME  = 'dissipation_length_term2_from_SHOC',        &
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'LSHOC3',                                    &
        LONG_NAME  = 'dissipation_length_term3_from_SHOC',        &
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'BRUNTSHOC',                                 &
        LONG_NAME  = 'Brunt_Vaisala_frequency_from_SHOC',         &
        UNITS      = 's-1',                                       &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        LONG_NAME  = 'edge_height_above_surface',                 &
@@ -2002,8 +2056,7 @@ end if
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
        VLOCATION  = MAPL_VLocationEdge,                          &
-                                                        RC=STATUS  )
-    VERIFY_(STATUS)
+                                                        _RC)
 
     call MAPL_AddExportSpec(GC,                                  &
        LONG_NAME  = 'center_height_above_surface',               &
@@ -2011,8 +2064,7 @@ end if
        UNITS      = 'm',                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
        VLOCATION  = MAPL_VLocationCenter,                        &
-                                                        RC=STATUS  )
-    VERIFY_(STATUS)
+                                                        _RC)
 
     if (DO_WAVES/=0 .and. DO_SEA_SPRAY/=0) then
         call MAPL_AddExportSpec(GC,                                  &
@@ -2044,8 +2096,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_s',                      &
@@ -2054,8 +2105,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_s',                         &
@@ -2064,8 +2114,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_s',                                            &
@@ -2074,8 +2123,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_ahat_for_qq',                      &
@@ -2084,8 +2132,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_qq',                      &
@@ -2094,8 +2141,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_qq',                         &
@@ -2104,8 +2150,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_qv',                                            &
@@ -2114,8 +2159,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_ql',                                            &
@@ -2124,8 +2168,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_qi',                                            &
@@ -2134,8 +2177,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_ahat_for_uu',                      &
@@ -2144,8 +2186,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_uu',                      &
@@ -2154,8 +2195,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_uu',                         &
@@ -2164,8 +2204,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_u',                                            &
@@ -2174,8 +2213,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'rhs_for_v',                                            &
@@ -2184,8 +2222,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'SHOC_TKE_dissipation_rate',                             &
@@ -2194,8 +2231,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
 !
 ! end of new internal states for the mass-flux
@@ -2212,8 +2248,7 @@ if (SCM_SL /= 0) then
        FRIENDLYTO = trim(COMP_NAME),                             &
        DEFAULT    = 0.,                                          &
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'ct_scm',                                   &
@@ -2222,8 +2257,7 @@ if (SCM_SL /= 0) then
        FRIENDLYTO = trim(COMP_NAME),                             &
        DEFAULT    = 0.,                                          &
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'ssurf_scm',                                 &
@@ -2232,8 +2266,7 @@ if (SCM_SL /= 0) then
        FRIENDLYTO = trim(COMP_NAME),                             &
        DEFAULT    = 0.,                                          &
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'qsurf_scm',                                   &
@@ -2242,8 +2275,7 @@ if (SCM_SL /= 0) then
        FRIENDLYTO = trim(COMP_NAME),                             &
        DEFAULT    = 0.,                                          &
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
 end if
 !
@@ -2257,8 +2289,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_scalars',                      &
@@ -2267,8 +2298,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_scalars',                         &
@@ -2277,8 +2307,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'sensitivity_of_tendency_to_surface_value_for_scalars',  &
@@ -2287,8 +2316,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_ahat_for_moisture',                     &
@@ -2297,8 +2325,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_moisture',                     &
@@ -2307,8 +2334,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_moisture',                        &
@@ -2317,8 +2343,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'sensitivity_of_tendency_to_surface_value_for_moisture', &
@@ -2327,8 +2352,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_ahat_for_winds',                        &
@@ -2337,8 +2361,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_bhat_for_winds',                        &
@@ -2347,8 +2370,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'matrix_diagonal_c_for_winds',                           &
@@ -2357,8 +2379,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'sensitivity_of_tendency_to_surface_value_for_winds',    &
@@ -2367,8 +2388,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'momentum_mixing_factor',                                &
@@ -2377,8 +2397,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'topographic_roughness_factor',                          &
@@ -2387,8 +2406,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                            &
        LONG_NAME  = 'turbulence_tendency_for_dry_static_energy',             &
@@ -2397,8 +2415,7 @@ end if
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
        RESTART    = MAPL_RestartSkip,                            &
-                                                                  RC=STATUS  )
-    VERIFY_(STATUS)
+                                                                  _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'ZPBL',                                       &
@@ -2406,12 +2423,10 @@ end if
        UNITS      = 'm',                                          &
        FRIENDLYTO = trim(COMP_NAME),                             &
        DIMS       = MAPL_DimsHorzOnly,                           &
-       VLOCATION  = MAPL_VLocationNone,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationNone,               _RC)
 
     call ESMF_ConfigGetAttribute( CF, DO_SHOC, Label=trim(COMP_NAME)//"_DO_SHOC:", &
-                                  default=0, RC=STATUS)
-    VERIFY_(STATUS)
+                                  default=0, _RC)
     FRIENDLIES_SHOC = trim(COMP_NAME)
     if (DO_SHOC /= 0) then
       FRIENDLIES_SHOC = 'DYNAMICS:TURBULENCE'
@@ -2425,8 +2440,7 @@ end if
        FRIENDLYTO = FRIENDLIES_SHOC,                                         &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
-                                                                   RC=STATUS  )
-    VERIFY_(STATUS)    
+                                                                   _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'TKESHOC',                                   &
@@ -2435,8 +2449,7 @@ end if
        DEFAULT    = 1e-4,                                         &
        FRIENDLYTO = FRIENDLIES_SHOC,                             &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'TKH',                                       &
@@ -2445,8 +2458,7 @@ end if
        DEFAULT    = 0.0,                                           &
        FRIENDLYTO = 'TURBULENCE',                             &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'QT2',                                       &
@@ -2455,8 +2467,7 @@ end if
        DEFAULT    = 0.0,                                         &
        FRIENDLYTO = FRIENDLIES_SHOC,                             &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,             RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,             _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'QT3',                                       &
@@ -2465,8 +2476,7 @@ end if
        DEFAULT    = 0.0,                                         &
        FRIENDLYTO = FRIENDLIES_SHOC,                             &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationCenter,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationCenter,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'MFAW',                                      &
@@ -2474,8 +2484,7 @@ end if
        UNITS      = 'm s-1',                                     &
        DEFAULT    = 0.0,                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'SLFLXMF',                                   &
@@ -2483,8 +2492,7 @@ end if
        UNITS      = 'K m s-1',                                   &
        DEFAULT    = 0.0,                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
     call MAPL_AddInternalSpec(GC,                                &
        SHORT_NAME = 'QTFLXMF',                                   &
@@ -2492,60 +2500,123 @@ end if
        UNITS      = 'kg kg-1 m s-1',                             &
        DEFAULT    = 0.0,                                         &
        DIMS       = MAPL_DimsHorzVert,                           &
-       VLOCATION  = MAPL_VLocationEdge,               RC=STATUS  )
-    VERIFY_(STATUS)
+       VLOCATION  = MAPL_VLocationEdge,               _RC)
 
 !EOS
 
 ! Set the Profiling timers
 ! ------------------------
 
-    call MAPL_TimerAdd(GC,   name="-RUN1"       ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="--DIFFUSE"   ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="--REFRESHKS" ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---PRELIMS"  ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---SURFACE" ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---MASSFLUX" ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---SHOC"    ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---LOUIS"    ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---LOCK"     ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="----LOCK_RUN",RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="----LOCK_DATA",RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="----LOCK_ALLOC",RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="----LOCK_DEALLOC",RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---POSTLOCK" ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---BELJAARS" ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="---DECOMP"   ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="-RUN2"       ,RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_TimerAdd(GC,   name="--UPDATE"    ,RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_TimerAdd(GC,   name="-RUN1"       ,_RC)
+    call MAPL_TimerAdd(GC,   name="--DIFFUSE"   ,_RC)
+    call MAPL_TimerAdd(GC,   name="--REFRESHKS" ,_RC)
+    call MAPL_TimerAdd(GC,   name="---PRELIMS"  ,_RC)
+    call MAPL_TimerAdd(GC,   name="---SURFACE" ,_RC)
+    call MAPL_TimerAdd(GC,   name="---MASSFLUX" ,_RC)
+    call MAPL_TimerAdd(GC,   name="---SHOC"    ,_RC)
+    call MAPL_TimerAdd(GC,   name="---LOUIS"    ,_RC)
+    call MAPL_TimerAdd(GC,   name="---LOCK"     ,_RC)
+    call MAPL_TimerAdd(GC,   name="----LOCK_RUN",_RC)
+    call MAPL_TimerAdd(GC,   name="----LOCK_DATA",_RC)
+    call MAPL_TimerAdd(GC,   name="----LOCK_ALLOC",_RC)
+    call MAPL_TimerAdd(GC,   name="----LOCK_DEALLOC",_RC)
+    call MAPL_TimerAdd(GC,   name="---POSTLOCK" ,_RC)
+    call MAPL_TimerAdd(GC,   name="---BELJAARS" ,_RC)
+    call MAPL_TimerAdd(GC,   name="---DECOMP"   ,_RC)
+    call MAPL_TimerAdd(GC,   name="-RUN2"       ,_RC)
+    call MAPL_TimerAdd(GC,   name="--UPDATE"    ,_RC)
     
 ! Set generic init and final methods
 ! ----------------------------------
 
-    call MAPL_GenericSetServices    ( GC, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GenericSetServices    ( GC, _RC)
 
     RETURN_(ESMF_SUCCESS)
   
   end subroutine SetServices
+
+
+!=============================================================================
+!=============================================================================
+
+!BOP
+
+! !IROUTINE: Initialize -- Initialize method for the {\tt GEOS\_TurbulenceGridComp}
+
+! !INTERFACE:
+
+  subroutine Initialize ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+! !ARGUMENTS:
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code
+
+! !DESCRIPTION: Does the generic initialization, then fills the TRI export
+!   bundle with the turbulence tendency exports, so they can be requested in
+!   History as TRI%NAME. Q's tendency, QVIT, is in the bundle as QIT. Bundle
+!   fields are allocated here because History does not allocate them.
+
+!EOP
+
+    character(len=ESMF_MAXSTR)              :: IAm
+    integer                                 :: STATUS
+    character(len=ESMF_MAXSTR)              :: COMP_NAME
+    type (ESMF_Config)                      :: CF
+    type (ESMF_FieldBundle)                 :: TRI
+    type (ESMF_Field)                       :: FIELD
+    real, dimension(:,:,:), pointer         :: PTR
+    character(len=ESMF_MAXSTR), allocatable :: NAMES(:)
+    integer                                 :: I
+
+    character(len=*), parameter :: TRI_FIXED(6) = &
+         [character(len=9) :: 'SIT', 'UIT', 'VIT', 'TKESHOCIT', 'QLLSIT', 'QILSIT']
+
+    Iam = 'Initialize'
+    call ESMF_GridCompGet( GC, CONFIG=CF, NAME=COMP_NAME, _RC)
+    Iam = trim(COMP_NAME) // Iam
+
+    call MAPL_GenericInitialize ( GC, IMPORT, EXPORT, CLOCK, _RC)
+
+    call ESMF_StateGet(EXPORT, 'TRI', TRI, _RC)
+
+    do I = 1, size(TRI_FIXED)
+       call AddToTRI(trim(TRI_FIXED(I)), trim(TRI_FIXED(I)), _RC)
+    end do
+
+    call AddToTRI('QVIT', 'QIT', _RC)
+
+    call GetTriIncrements(CF, NAMES, _RC)
+    do I = 1, size(NAMES)
+       call AddToTRI(trim(NAMES(I))//'IT', trim(NAMES(I))//'IT', _RC)
+    end do
+    deallocate(NAMES)
+
+    RETURN_(ESMF_SUCCESS)
+
+  contains
+
+    subroutine AddToTRI(EXPORT_NAME, BUNDLE_NAME, RC)
+      character(len=*),  intent(in ) :: EXPORT_NAME
+      character(len=*),  intent(in ) :: BUNDLE_NAME
+      integer, optional, intent(out) :: RC
+
+      integer :: STATUS
+
+      call MAPL_GetPointer(EXPORT, PTR, EXPORT_NAME, alloc=.true., _RC)
+      call ESMF_StateGet(EXPORT, EXPORT_NAME, FIELD, _RC)
+      if (BUNDLE_NAME /= EXPORT_NAME) then
+         FIELD = ESMF_NamedAlias(FIELD, name=BUNDLE_NAME, _RC)
+      end if
+      call MAPL_FieldBundleAdd(TRI, FIELD, _RC)
+
+      RETURN_(ESMF_SUCCESS)
+    end subroutine AddToTRI
+
+  end subroutine Initialize
 
 
 !=============================================================================
@@ -2657,15 +2728,13 @@ end if
 ! Get my name and set-up traceback handle
 ! ---------------------------------------
 
-    call ESMF_GridCompGet( GC, NAME=COMP_NAME, RC=STATUS )
-    VERIFY_(STATUS)
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
     Iam = trim(COMP_NAME) // 'Run1'
 
 ! Get my internal MAPL_Generic state
 !-----------------------------------
 
-    call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
 
     call MAPL_TimerOn(MAPL,"TOTAL")
     call MAPL_TimerOn(MAPL,"-RUN1")
@@ -2677,32 +2746,24 @@ end if
          IM=IM, JM=JM, LM=LM,               &
          RUNALARM=ALARM,                    &
          INTERNAL_ESMF_STATE=INTERNAL,      &
-                                  RC=STATUS )
-    VERIFY_(STATUS)
+                                  _RC)
 
 ! Get configuration from component
 !---------------------------------
 
-    call ESMF_GridCompGet( GC, CONFIG = CF, RC=STATUS )
-    VERIFY_(STATUS)
+    call ESMF_GridCompGet( GC, CONFIG = CF, _RC)
 
 ! Sea spray
-    call MAPL_GetResource ( MAPL, DO_WAVES, Label="USE_WAVES:", DEFAULT=0, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource ( MAPL, DO_WAVES, Label="USE_WAVES:", DEFAULT=0, _RC)
 
-    call MAPL_GetResource ( MAPL, DO_SEA_SPRAY, Label="USE_SEA_SPRAY:", DEFAULT=0, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource ( MAPL, DO_SEA_SPRAY, Label="USE_SEA_SPRAY:", DEFAULT=0, _RC)
 
     if (DO_WAVES/=0 .and. DO_SEA_SPRAY/=0) then
-        call MAPL_GetPointer(IMPORT, SH_SPR, 'SHFX_SPRAY', RC=STATUS)
-        VERIFY_(STATUS)
-        call MAPL_GetPointer(IMPORT, LH_SPR, 'LHFX_SPRAY', RC=STATUS)
-        VERIFY_(STATUS)
+        call MAPL_GetPointer(IMPORT, SH_SPR, 'SHFX_SPRAY', _RC)
+        call MAPL_GetPointer(IMPORT, LH_SPR, 'LHFX_SPRAY', _RC)
 
-        call MAPL_GetPointer(EXPORT, SH_SPRX, 'SHFX_SPRAY', RC=STATUS)
-        VERIFY_(STATUS)
-        call MAPL_GetPointer(EXPORT, LH_SPRX, 'LHFX_SPRAY', RC=STATUS)
-        VERIFY_(STATUS)
+        call MAPL_GetPointer(EXPORT, SH_SPRX, 'SHFX_SPRAY', _RC)
+        call MAPL_GetPointer(EXPORT, LH_SPRX, 'LHFX_SPRAY', _RC)
 
         if (associated(SH_SPRX)) SH_SPRX = SH_SPR
         if (associated(LH_SPRX)) LH_SPRX = LH_SPR
@@ -2714,156 +2775,100 @@ end if
 ! Get pressure & height structure; this is instantaneous.
 !-----------------------------------------------
 
-     call MAPL_GetPointer(IMPORT,  PLE,   'PLE',     RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,  ZLE,   'ZLE',     RC=STATUS)
-     VERIFY_(STATUS)
+     call MAPL_GetPointer(IMPORT,  PLE,   'PLE',     _RC)
+     call MAPL_GetPointer(IMPORT,  ZLE,   'ZLE',     _RC)
 
 ! Get surface exchange coefficients
 !----------------------------------
 
-     call MAPL_GetPointer(IMPORT,  CU,     'CM',     RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,  CT,     'CT',     RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,  CQ,     'CQ',     RC=STATUS)
-     VERIFY_(STATUS)
+     call MAPL_GetPointer(IMPORT,  CU,     'CM',     _RC)
+     call MAPL_GetPointer(IMPORT,  CT,     'CT',     _RC)
+     call MAPL_GetPointer(IMPORT,  CQ,     'CQ',     _RC)
 
 !----- variables needed for SHOC and EDMF -----
-    call MAPL_GetPointer(IMPORT, SH,   'SH',    RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(IMPORT, EVAP, 'EVAP',    RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(IMPORT, WTHV2, 'WTHV2',    RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(IMPORT, WQT_DC, 'WQT_DC',    RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(IMPORT, PHIS,   'PHIS',    RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(IMPORT, SH,   'SH',    _RC)
+    call MAPL_GetPointer(IMPORT, EVAP, 'EVAP',    _RC)
+    call MAPL_GetPointer(IMPORT, WTHV2, 'WTHV2',    _RC)
+    call MAPL_GetPointer(IMPORT, WQT_DC, 'WQT_DC',    _RC)
+    call MAPL_GetPointer(IMPORT, PHIS,   'PHIS',    _RC)
 
 !----- Variables for idealized SCM surface layer ------
     call MAPL_GetResource (MAPL, SCM_SL, "SCM_SL:", default=0, RC=STATUS)
     if (SCM_SL /= 0) then
-      call MAPL_GetPointer(INTERNAL, cu_scm,    'cu_scm', RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, ct_scm,    'ct_scm', RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, ssurf_scm, 'ssurf_scm', RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, qsurf_scm, 'qsurf_scm', RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, cu_scm,    'cu_scm', _RC)
+      call MAPL_GetPointer(INTERNAL, ct_scm,    'ct_scm', _RC)
+      call MAPL_GetPointer(INTERNAL, ssurf_scm, 'ssurf_scm', _RC)
+      call MAPL_GetPointer(INTERNAL, qsurf_scm, 'qsurf_scm', _RC)
     end if
 
 ! Get pointers from internal state
 !---------------------------------
-    call MAPL_GetPointer(INTERNAL, AKS,   'AKS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKS,   'BKS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKS,   'CKS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, DKS,   'DKS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, AKQ,   'AKQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKQ,   'BKQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKQ,   'CKQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, DKQ,   'DKQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, AKV,   'AKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKV,   'BKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKV,   'CKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, DKV,   'DKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, EKV,   'EKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, FKV,   'FKV',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, SINC,  'SINC',    RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, ZPBL,  'ZPBL',    RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(INTERNAL, AKS,   'AKS',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKS,   'BKS',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKS,   'CKS',     _RC)
+    call MAPL_GetPointer(INTERNAL, DKS,   'DKS',     _RC)
+    call MAPL_GetPointer(INTERNAL, AKQ,   'AKQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKQ,   'BKQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKQ,   'CKQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, DKQ,   'DKQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, AKV,   'AKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKV,   'BKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKV,   'CKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, DKV,   'DKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, EKV,   'EKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, FKV,   'FKV',     _RC)
+    call MAPL_GetPointer(INTERNAL, SINC,  'SINC',    _RC)
+    call MAPL_GetPointer(INTERNAL, ZPBL,  'ZPBL',    _RC)
 
 !----- SHOC-related variables -----
     call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", &
                            default=0, RC=STATUS)
-    call MAPL_GetPointer(INTERNAL, TKESHOC,'TKESHOC', RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, TKH,    'TKH',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, QT3,    'QT3',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, QT2,    'QT2',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, PDF_A,  'PDF_A',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, MFAW,    'MFAW',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, QTFLXMF, 'QTFLXMF',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, SLFLXMF, 'SLFLXMF',     RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(INTERNAL, TKESHOC,'TKESHOC', _RC)
+    call MAPL_GetPointer(INTERNAL, TKH,    'TKH',     _RC)
+    call MAPL_GetPointer(INTERNAL, QT3,    'QT3',     _RC)
+    call MAPL_GetPointer(INTERNAL, QT2,    'QT2',     _RC)
+    call MAPL_GetPointer(INTERNAL, PDF_A,  'PDF_A',     _RC)
+    call MAPL_GetPointer(INTERNAL, MFAW,    'MFAW',     _RC)
+    call MAPL_GetPointer(INTERNAL, QTFLXMF, 'QTFLXMF',     _RC)
+    call MAPL_GetPointer(INTERNAL, SLFLXMF, 'SLFLXMF',     _RC)
 !
 ! edmf variables
 !
     
 ! a,b,c and rhs for s
-    call MAPL_GetPointer(INTERNAL, AKSS,   'AKSS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKSS,   'BKSS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKSS,   'CKSS',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, YS,   'YS',     RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(INTERNAL, AKSS,   'AKSS',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKSS,   'BKSS',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKSS,   'CKSS',     _RC)
+    call MAPL_GetPointer(INTERNAL, YS,   'YS',     _RC)
 ! a,b,c for moisture and rhs for qv,ql,qi    
-    call MAPL_GetPointer(INTERNAL, AKQQ,   'AKQQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKQQ,   'BKQQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKQQ,   'CKQQ',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, YQV,   'YQV',     RC=STATUS)
-    VERIFY_(STATUS)  
-    call MAPL_GetPointer(INTERNAL, YQL,   'YQL',     RC=STATUS)
-    VERIFY_(STATUS)  
-    call MAPL_GetPointer(INTERNAL, YQI,   'YQI',     RC=STATUS)
-    VERIFY_(STATUS)   
+    call MAPL_GetPointer(INTERNAL, AKQQ,   'AKQQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKQQ,   'BKQQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKQQ,   'CKQQ',     _RC)
+    call MAPL_GetPointer(INTERNAL, YQV,   'YQV',     _RC)
+    call MAPL_GetPointer(INTERNAL, YQL,   'YQL',     _RC)
+    call MAPL_GetPointer(INTERNAL, YQI,   'YQI',     _RC)
 ! a,b,c and rhs for wind speed    
-    call MAPL_GetPointer(INTERNAL, AKUU,   'AKUU',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, BKUU,   'BKUU',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, CKUU,   'CKUU',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, YU,   'YU',     RC=STATUS)
-    VERIFY_(STATUS)
-    call MAPL_GetPointer(INTERNAL, YV,   'YV',     RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(INTERNAL, AKUU,   'AKUU',     _RC)
+    call MAPL_GetPointer(INTERNAL, BKUU,   'BKUU',     _RC)
+    call MAPL_GetPointer(INTERNAL, CKUU,   'CKUU',     _RC)
+    call MAPL_GetPointer(INTERNAL, YU,   'YU',     _RC)
+    call MAPL_GetPointer(INTERNAL, YV,   'YV',     _RC)
 
 
 ! Get application's timestep from configuration
 !----------------------------------------------
 
-    call ESMF_ConfigGetAttribute(CF, DT, Label="RUN_DT:" , RC=STATUS)
-    VERIFY_(STATUS)
+    call ESMF_ConfigGetAttribute(CF, DT, Label="RUN_DT:" , _RC)
 
 ! If its time, do the refresh
 ! ---------------------------
 
     if ( ESMF_AlarmIsRinging(ALARM, rc=status) ) then
        VERIFY_(STATUS)
-       call ESMF_AlarmRingerOff(ALARM, RC=STATUS)
-       VERIFY_(STATUS)
+       call ESMF_AlarmRingerOff(ALARM, _RC)
 
        call MAPL_TimerOn (MAPL,"--REFRESHKS")
-        call REFRESH(IM,JM,LM,RC=STATUS)
-        VERIFY_(STATUS)
+        call REFRESH(IM,JM,LM,_RC)
        call MAPL_TimerOff(MAPL,"--REFRESHKS")
     endif
 
@@ -2871,8 +2876,7 @@ end if
 ! ---------------------------------
 
     call MAPL_TimerOn (MAPL,"--DIFFUSE")
-     call DIFFUSE(IM,JM,LM,RC=STATUS)
-     VERIFY_(STATUS)
+     call DIFFUSE(IM,JM,LM,_RC)
     call MAPL_TimerOff(MAPL,"--DIFFUSE")
 
 !  All done with RUN1
@@ -2991,7 +2995,6 @@ end if
      real, dimension(:,:  ), pointer     :: ZPBLHTKE => null()
      real, dimension(:,:,:), pointer     :: TKE => null()
      real, dimension(:,:  ), pointer     :: ZPBLRI => null()
-     real, dimension(:,:  ), pointer     :: ZPBLRI2 => null()
      real, dimension(:,:  ), pointer     :: ZPBLTHV => null()
      real, dimension(:,:  ), pointer     :: ZPBLQV => null()
      real, dimension(:,:  ), pointer     :: ZPBLRFRCT => null()
@@ -3012,7 +3015,7 @@ end if
                                             TKEBUOY,TKESHEAR,TKEDISS,TKEDISSx, &
                                             SL2, SL3, W2, W3, WSL, SLQT !, W3CANUTO, QT2DIAG,SL2DIAG,SLQTDIAG
      real, dimension(:,:), pointer       :: edmf_depth, lobukhov
-     real                                :: obukhov_denom
+     real                               :: obukhov_denom
 
 ! EDMF variables
      real, dimension(:,:,:), pointer     :: edmf_dry_a,edmf_moist_a,edmf_frc, edmf_dry_w,edmf_moist_w, &
@@ -3036,6 +3039,7 @@ end if
      logical                             :: ALLOC_TCZPBL, CALC_TCZPBL
      logical                             :: ALLOC_ZPBL2, CALC_ZPBL2
      logical                             :: ALLOC_ZPBL10p, CALC_ZPBL10p
+     logical                             :: ALLOC_ZPBLRI, CALC_ZPBLRI          
      logical                             :: PDFALLOC
 
      real                                :: LOUIS_B_KH, LOUIS_B_KM
@@ -3050,7 +3054,7 @@ end if
      real                                :: AKHMMAX
      real                                :: C_B, LAMBDA_B
      logical                             :: USE_EIS
-     real                                :: PRANDTLSFC,PRANDTLRAD,BETA_RAD,BETA_SURF,KHRADFAC,TPFAC_MIN,TPFAC_MAX,ENTRATE_SURF
+     real                                :: PRANDTLSFC,PRANDTLRAD,BETA_RAD,BETA_SURF,KHRADFAC,TPFAC,ENTRATE_SURF
      real                                :: PCEFF_SURF, VSCALE_SURF, KHSFCFAC_LND, KHSFCFAC_OCN
 
      real                                :: SMTH_HGT
@@ -3103,7 +3107,7 @@ end if
                                     edmfmoistqc
      real, dimension(im,jm,lm)   :: zlo, pk, rho
      real, dimension(im,jm)      :: edmfZCLD
-     real, dimension(im,jm,0:lm) :: RHOE, RHOAW3, edmf_mf, mfwsl, mfwqt, mftke
+     real, dimension(im,jm,0:lm) :: RHOE, RHOAW3, edmf_mf, mfwsl, mfwqt, mftke, EXFH
      real, dimension(im,jm,lm)   :: buoyf, mfw2, mfw3, mfqt3,     &
                                     mfsl3, mfqt2, mfsl2,   &
                                     mfslqt, edmf_ent
@@ -3118,6 +3122,7 @@ end if
 ! variables associated with SHOC
      real, dimension( IM, JM, LM )       :: QPL,QPI
      integer                             :: DO_SHOC, DOPROGQT2
+     real                                :: SYNCUV
      real                                :: SL2TUNE, QT2TUNE, SLQT2TUNE,          &
                                             SKEW_TGEN, SKEW_TDIS, QT2_TDIS, FREE_ATM_SIGS
      real    :: PDFSHAPE
@@ -3126,20 +3131,25 @@ end if
 
      integer :: locmax
      real    :: maxkh,minlval
-     real, dimension(IM,JM) :: thetavs,thetavh,uv2h,kpbltc,kpbl2,kpbl10p
+     real, dimension(IM,JM) :: thetavs,thetavh,uv2h,kpbltc,kpbl2,kpbl10p,kpblri
      real    :: maxdthvdz,dthvdz
+     real    :: u_shear, v_shear, z_diff
+     logical :: has_solid_deck
 
      ! PBL-top diagnostic
      ! -----------------------------------------
 
      real, parameter :: tcri_crit = 0.25
-     real, parameter :: ri_crit = 0.00
-     real, parameter :: ri_crit2 = 0.20
+
+     logical :: is_marine_stratocumulus, is_shallow_cumulus
+     integer :: cloud_base_idx, cloud_top_idx
+     real :: cloud_fraction_mean, cloud_thickness
+      
 
      real(kind=MAPL_R8), dimension(IM,JM,LM) :: AKX, BKX
      real, dimension(IM,JM,LM) :: DZ, DTM, TM
 
-     logical :: JASON_TRB, JASON_BELJAARS, JASON_LOUIS, JASON_LOCK
+     logical :: JASON_BELJAARS, JASON_LOUIS, JASON_LOCK, JASON_PBL_SC
      real(kind=MAPL_R8), dimension(IM,JM,LM) :: AERTOT
      real, dimension(:,:,:), pointer     :: S
      integer :: NTR, K, LTOP, LMAX
@@ -3161,138 +3171,144 @@ end if
 ! Get tracer bundle for aerosol PBL calculation
 !-----------------------------------
 
-    call ESMF_StateGet(IMPORT, 'TR' ,    TR,     RC=STATUS); VERIFY_(STATUS)
+    call ESMF_StateGet(IMPORT, 'TR' ,    TR,     _RC)
 
-    call ESMF_FieldBundleGet(TR, fieldCOUNT=NTR, RC=STATUS)
-    VERIFY_(STATUS)
+    call ESMF_FieldBundleGet(TR, fieldCOUNT=NTR, _RC)
 
 ! Get Sounding from the import state
 !-----------------------------------
 
-     call MAPL_GetPointer(IMPORT,     T,       'T', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,     Q,      'QV', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,    TH,      'TH', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,     U,       'U', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,     V,       'V', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, OMEGA,   'OMEGA', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,  AREA,   'AREA',  RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,VARFLT,  'VARFLT', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,  PREF,    'PREF', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, RADLW,   'RADLW', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,RADLWC,  'RADLWC', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, QLTOT,   'QLTOT', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, QITOT,   'QITOT', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, QRTOT,   'QRTOT', RC=STATUS); VERIFY_(STATUS) 
-     call MAPL_GetPointer(IMPORT, QSTOT,   'QSTOT', RC=STATUS); VERIFY_(STATUS) 
-     call MAPL_GetPointer(IMPORT, QGTOT,   'QGTOT', RC=STATUS); VERIFY_(STATUS) 
-     call MAPL_GetPointer(IMPORT,  FCLD,    'FCLD', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, BSTAR,   'BSTAR', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT, USTAR,   'USTAR', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,FRLAND,  'FRLAND', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,    Z0,      'Z0', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,   Z0H,     'Z0H', RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetPointer(IMPORT,   EIS,     'EIS', RC=STATUS); VERIFY_(STATUS)
+     call MAPL_GetPointer(IMPORT,     T,       'T', _RC)
+     call MAPL_GetPointer(IMPORT,     Q,      'QV', _RC)
+     call MAPL_GetPointer(IMPORT,    TH,      'TH', _RC)
+! Under SYNCUV the coefficients use the winds after Moist; the winds
+!  that are diffused are always the U and V imports (see DIFFUSE).
+     call MAPL_GetResource(MAPL, SYNCUV, 'SYNCUV:', DEFAULT=1.0, _RC)
+     if ( SYNCUV.ge.1. ) then
+        call MAPL_GetPointer(IMPORT,  U, 'UAFMOIST', _RC)
+        call MAPL_GetPointer(IMPORT,  V, 'VAFMOIST', _RC)
+     else
+        call MAPL_GetPointer(IMPORT,  U,        'U', _RC)
+        call MAPL_GetPointer(IMPORT,  V,        'V', _RC)
+     end if
+     call MAPL_GetPointer(IMPORT, OMEGA,   'OMEGA', _RC)
+     call MAPL_GetPointer(IMPORT,  AREA,   'AREA',  _RC)
+     call MAPL_GetPointer(IMPORT,VARFLT,  'VARFLT', _RC)
+     call MAPL_GetPointer(IMPORT,  PREF,    'PREF', _RC)
+     call MAPL_GetPointer(IMPORT, RADLW,   'RADLW', _RC)
+     call MAPL_GetPointer(IMPORT,RADLWC,  'RADLWC', _RC)
+     call MAPL_GetPointer(IMPORT, QLTOT,   'QLTOT', _RC)
+     call MAPL_GetPointer(IMPORT, QITOT,   'QITOT', _RC)
+     call MAPL_GetPointer(IMPORT, QRTOT,   'QRTOT', _RC) 
+     call MAPL_GetPointer(IMPORT, QSTOT,   'QSTOT', _RC) 
+     call MAPL_GetPointer(IMPORT, QGTOT,   'QGTOT', _RC) 
+     call MAPL_GetPointer(IMPORT,  FCLD,    'FCLD', _RC)
+     call MAPL_GetPointer(IMPORT, BSTAR,   'BSTAR', _RC)
+     call MAPL_GetPointer(IMPORT, USTAR,   'USTAR', _RC)
+     call MAPL_GetPointer(IMPORT,FRLAND,  'FRLAND', _RC)
+     call MAPL_GetPointer(IMPORT,    Z0,      'Z0', _RC)
+     call MAPL_GetPointer(IMPORT,   Z0H,     'Z0H', _RC)
+     call MAPL_GetPointer(IMPORT,   EIS,     'EIS', _RC)
 
 
 ! Get turbulence parameters from configuration
 !---------------------------------------------
-     call MAPL_GetResource (MAPL, JASON_TRB, "JASON_TRB:", default=.FALSE.,  RC=STATUS); VERIFY_(STATUS)
-     if ( (LM .eq. 72) .OR. (JASON_TRB) ) then
-       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.TRUE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.TRUE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.TRUE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PBLHT_OPTION  , trim(COMP_NAME)//"_PBLHT_OPTION:", default=4,      RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, SMTH_HGT      , trim(COMP_NAME)//"_SMTH_HGT:",     default=0.0,    RC=STATUS); VERIFY_(STATUS)
+     if (LM .eq. 72) then
+       call MAPL_GetResource (MAPL, JASON_PBL_SC  , "JASON_PBL_SC:"  , default=.TRUE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.TRUE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.TRUE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.TRUE.,  _RC)
+       call MAPL_GetResource (MAPL, PBLHT_OPTION  , trim(COMP_NAME)//"_PBLHT_OPTION:", default=4,      _RC)
+       call MAPL_GetResource (MAPL, SMTH_HGT      , trim(COMP_NAME)//"_SMTH_HGT:",     default=0.0,    _RC)
      else
-       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.FALSE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.FALSE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.FALSE.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PBLHT_OPTION, trim(COMP_NAME)//"_PBLHT_OPTION:", default=3,      RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, SMTH_HGT,     trim(COMP_NAME)//"_SMTH_HGT:",     default=300.0,  RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, JASON_PBL_SC  , "JASON_PBL_SC:"  , default=.FALSE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.FALSE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.FALSE.,  _RC)
+       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.FALSE.,  _RC)
+       call MAPL_GetResource (MAPL, PBLHT_OPTION, trim(COMP_NAME)//"_PBLHT_OPTION:", default=5,      _RC)
+       call MAPL_GetResource (MAPL, SMTH_HGT,     trim(COMP_NAME)//"_SMTH_HGT:",     default=300.0,  _RC)
      endif
 
      ! Beljaars
      if (JASON_BELJAARS) then
-       call MAPL_GetResource (MAPL, C_B,          trim(COMP_NAME)//"_C_B:",          default=6.0,    RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, C_B,          trim(COMP_NAME)//"_C_B:",          default=6.0,    _RC)
      else
-       call MAPL_GetResource (MAPL, C_B,          trim(COMP_NAME)//"_C_B:",          default=-3.0,   RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, C_B,          trim(COMP_NAME)//"_C_B:",          default=-3.0,   _RC)
      endif
      ! Louis
      if (JASON_LOUIS) then
-       call MAPL_GetResource (MAPL, LOUIS_B_KH,   trim(COMP_NAME)//"_LOUIS_B_KH:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_C_KH,   trim(COMP_NAME)//"_LOUIS_C_KH:",   default=7.5,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_D_KH,   trim(COMP_NAME)//"_LOUIS_D_KH:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_B_KM,   trim(COMP_NAME)//"_LOUIS_B_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_C_KM,   trim(COMP_NAME)//"_LOUIS_C_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_D_KM,   trim(COMP_NAME)//"_LOUIS_D_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ALHFAC,       trim(COMP_NAME)//"_ALHFAC:",       default=1.2,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ALMFAC,       trim(COMP_NAME)//"_ALMFAC:",       default=1.2,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAM,      trim(COMP_NAME)//"_LAMBDAM:",      default=160.0,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAM2,     trim(COMP_NAME)//"_LAMBDAM2:",     default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAH,      trim(COMP_NAME)//"_LAMBDAH:",      default=160.0,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAH2,     trim(COMP_NAME)//"_LAMBDAH2:",     default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ZKHMENV,      trim(COMP_NAME)//"_ZKHMENV:",      default=3000.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MINTHICK,     trim(COMP_NAME)//"_MINTHICK:",     default=2.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MINSHEAR,     trim(COMP_NAME)//"_MINSHEAR:",     default=0.0030, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDA_B,     trim(COMP_NAME)//"_LAMBDA_B:",     default=1500.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, AKHMMAX,      trim(COMP_NAME)//"_AKHMMAX:",      default=500.,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MO_MAX_ITER, trim(COMP_NAME)//"_MO_MAX_ITER:",   default=0,      RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, LOUIS_B_KH,   trim(COMP_NAME)//"_LOUIS_B_KH:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_C_KH,   trim(COMP_NAME)//"_LOUIS_C_KH:",   default=7.5,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_D_KH,   trim(COMP_NAME)//"_LOUIS_D_KH:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_B_KM,   trim(COMP_NAME)//"_LOUIS_B_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_C_KM,   trim(COMP_NAME)//"_LOUIS_C_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_D_KM,   trim(COMP_NAME)//"_LOUIS_D_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, ALHFAC,       trim(COMP_NAME)//"_ALHFAC:",       default=1.2,    _RC)
+       call MAPL_GetResource (MAPL, ALMFAC,       trim(COMP_NAME)//"_ALMFAC:",       default=1.2,    _RC)
+       call MAPL_GetResource (MAPL, LAMBDAM,      trim(COMP_NAME)//"_LAMBDAM:",      default=160.0,  _RC)
+       call MAPL_GetResource (MAPL, LAMBDAM2,     trim(COMP_NAME)//"_LAMBDAM2:",     default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, LAMBDAH,      trim(COMP_NAME)//"_LAMBDAH:",      default=160.0,  _RC)
+       call MAPL_GetResource (MAPL, LAMBDAH2,     trim(COMP_NAME)//"_LAMBDAH2:",     default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, ZKHMENV,      trim(COMP_NAME)//"_ZKHMENV:",      default=3000.,  _RC)
+       call MAPL_GetResource (MAPL, MINTHICK,     trim(COMP_NAME)//"_MINTHICK:",     default=2.0,    _RC)
+       call MAPL_GetResource (MAPL, MINSHEAR,     trim(COMP_NAME)//"_MINSHEAR:",     default=0.0030, _RC)
+       call MAPL_GetResource (MAPL, LAMBDA_B,     trim(COMP_NAME)//"_LAMBDA_B:",     default=1500.,  _RC)
+       call MAPL_GetResource (MAPL, AKHMMAX,      trim(COMP_NAME)//"_AKHMMAX:",      default=500.,   _RC)
+       call MAPL_GetResource (MAPL, MO_MAX_ITER, trim(COMP_NAME)//"_MO_MAX_ITER:",   default=0,      _RC)
      else
-       call MAPL_GetResource (MAPL, LOUIS_B_KH,   trim(COMP_NAME)//"_LOUIS_B_KH:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_C_KH,   trim(COMP_NAME)//"_LOUIS_C_KH:",   default=7.5,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_D_KH,   trim(COMP_NAME)//"_LOUIS_D_KH:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_B_KM,   trim(COMP_NAME)//"_LOUIS_B_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_C_KM,   trim(COMP_NAME)//"_LOUIS_C_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOUIS_D_KM,   trim(COMP_NAME)//"_LOUIS_D_KM:",   default=5.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ALHFAC,       trim(COMP_NAME)//"_ALHFAC:",       default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ALMFAC,       trim(COMP_NAME)//"_ALMFAC:",       default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAM,      trim(COMP_NAME)//"_LAMBDAM:",      default=150.0,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAM2,     trim(COMP_NAME)//"_LAMBDAM2:",     default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAH,      trim(COMP_NAME)//"_LAMBDAH:",      default=200.0,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDAH2,     trim(COMP_NAME)//"_LAMBDAH2:",     default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ZKHMENV,      trim(COMP_NAME)//"_ZKHMENV:",      default=3200.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MINTHICK,     trim(COMP_NAME)//"_MINTHICK:",     default=2.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MINSHEAR,     trim(COMP_NAME)//"_MINSHEAR:",     default=0.0030, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LAMBDA_B,     trim(COMP_NAME)//"_LAMBDA_B:",     default=1500.,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, AKHMMAX,      trim(COMP_NAME)//"_AKHMMAX:",      default=500.,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, MO_MAX_ITER, trim(COMP_NAME)//"_MO_MAX_ITER:",   default=0,      RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, LOUIS_B_KH,   trim(COMP_NAME)//"_LOUIS_B_KH:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_C_KH,   trim(COMP_NAME)//"_LOUIS_C_KH:",   default=7.5,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_D_KH,   trim(COMP_NAME)//"_LOUIS_D_KH:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_B_KM,   trim(COMP_NAME)//"_LOUIS_B_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_C_KM,   trim(COMP_NAME)//"_LOUIS_C_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, LOUIS_D_KM,   trim(COMP_NAME)//"_LOUIS_D_KM:",   default=5.0,    _RC)
+       call MAPL_GetResource (MAPL, ALHFAC,       trim(COMP_NAME)//"_ALHFAC:",       default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, ALMFAC,       trim(COMP_NAME)//"_ALMFAC:",       default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, LAMBDAM,      trim(COMP_NAME)//"_LAMBDAM:",      default=150.0,  _RC)
+       call MAPL_GetResource (MAPL, LAMBDAM2,     trim(COMP_NAME)//"_LAMBDAM2:",     default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, LAMBDAH,      trim(COMP_NAME)//"_LAMBDAH:",      default=200.0,  _RC)
+       call MAPL_GetResource (MAPL, LAMBDAH2,     trim(COMP_NAME)//"_LAMBDAH2:",     default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, ZKHMENV,      trim(COMP_NAME)//"_ZKHMENV:",      default=3200.,  _RC)
+       call MAPL_GetResource (MAPL, MINTHICK,     trim(COMP_NAME)//"_MINTHICK:",     default=2.0,    _RC)
+       call MAPL_GetResource (MAPL, MINSHEAR,     trim(COMP_NAME)//"_MINSHEAR:",     default=0.0030, _RC)
+       call MAPL_GetResource (MAPL, LAMBDA_B,     trim(COMP_NAME)//"_LAMBDA_B:",     default=1500.,  _RC)
+       call MAPL_GetResource (MAPL, AKHMMAX,      trim(COMP_NAME)//"_AKHMMAX:",      default=500.,   _RC)
+       call MAPL_GetResource (MAPL, MO_MAX_ITER, trim(COMP_NAME)//"_MO_MAX_ITER:",   default=0,      _RC)
      endif
      ! Lock
      if (JASON_LOCK) then
-       call MAPL_GetResource (MAPL, LAMBDADISS,   trim(COMP_NAME)//"_LAMBDADISS:",   default=50.0,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHRADFAC,     trim(COMP_NAME)//"_KHRADFAC:",     default=0.85,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHSFCFAC_LND, trim(COMP_NAME)//"_KHSFCFAC_LND:", default=0.60,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHSFCFAC_OCN, trim(COMP_NAME)//"_KHSFCFAC_OCN:", default=0.30,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PRANDTLSFC,   trim(COMP_NAME)//"_PRANDTLSFC:",   default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PRANDTLRAD,   trim(COMP_NAME)//"_PRANDTLRAD:",   default=0.75,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, BETA_RAD,     trim(COMP_NAME)//"_BETA_RAD:",     default=0.20,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, BETA_SURF,    trim(COMP_NAME)//"_BETA_SURF:",    default=0.25,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ENTRATE_SURF, trim(COMP_NAME)//"_ENTRATE_SURF:", default=1.5e-3, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, TPFAC_MIN,    trim(COMP_NAME)//"_TPFAC_MIN:",    default=20.0,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, TPFAC_MAX,    trim(COMP_NAME)//"_TPFAC_MAX:",    default=20.0,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PCEFF_SURF,   trim(COMP_NAME)//"_PCEFF_SURF:",   default=0.5,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOCK_ON,      trim(COMP_NAME)//"_LOCK_ON:",      default=1,      RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, VSCALE_SURF,  trim(COMP_NAME)//"_VSCALE_SURF:",  default=2.5e-3, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, USE_EIS,      trim(COMP_NAME)//"_USE_EIS:",      default=.false.,RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, LAMBDADISS,   trim(COMP_NAME)//"_LAMBDADISS:",   default=50.0,   _RC)
+       call MAPL_GetResource (MAPL, KHRADFAC,     trim(COMP_NAME)//"_KHRADFAC:",     default=0.85,   _RC)
+       call MAPL_GetResource (MAPL, KHSFCFAC_LND, trim(COMP_NAME)//"_KHSFCFAC_LND:", default=0.60,   _RC)
+       call MAPL_GetResource (MAPL, KHSFCFAC_OCN, trim(COMP_NAME)//"_KHSFCFAC_OCN:", default=0.30,   _RC)
+       call MAPL_GetResource (MAPL, PRANDTLSFC,   trim(COMP_NAME)//"_PRANDTLSFC:",   default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, PRANDTLRAD,   trim(COMP_NAME)//"_PRANDTLRAD:",   default=0.75,   _RC)
+       call MAPL_GetResource (MAPL, BETA_RAD,     trim(COMP_NAME)//"_BETA_RAD:",     default=0.20,   _RC)
+       call MAPL_GetResource (MAPL, BETA_SURF,    trim(COMP_NAME)//"_BETA_SURF:",    default=0.25,   _RC)
+       call MAPL_GetResource (MAPL, ENTRATE_SURF, trim(COMP_NAME)//"_ENTRATE_SURF:", default=1.5e-3, _RC)
+       call MAPL_GetResource (MAPL, TPFAC,        trim(COMP_NAME)//"_TPFAC:",        default=20.0,   _RC)
+       call MAPL_GetResource (MAPL, PCEFF_SURF,   trim(COMP_NAME)//"_PCEFF_SURF:",   default=0.5,    _RC)
+       call MAPL_GetResource (MAPL, LOCK_ON,      trim(COMP_NAME)//"_LOCK_ON:",      default=1,      _RC)
+       call MAPL_GetResource (MAPL, VSCALE_SURF,  trim(COMP_NAME)//"_VSCALE_SURF:",  default=2.5e-3, _RC)
+       call MAPL_GetResource (MAPL, USE_EIS,      trim(COMP_NAME)//"_USE_EIS:",      default=.false.,_RC)
      else
-       call MAPL_GetResource (MAPL, LAMBDADISS,   trim(COMP_NAME)//"_LAMBDADISS:",   default=15.,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHRADFAC,     trim(COMP_NAME)//"_KHRADFAC:",     default=0.8,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHSFCFAC_LND, trim(COMP_NAME)//"_KHSFCFAC_LND:", default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, KHSFCFAC_OCN, trim(COMP_NAME)//"_KHSFCFAC_OCN:", default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PRANDTLSFC,   trim(COMP_NAME)//"_PRANDTLSFC:",   default=1.0,    RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PRANDTLRAD,   trim(COMP_NAME)//"_PRANDTLRAD:",   default=0.75,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, BETA_RAD,     trim(COMP_NAME)//"_BETA_RAD:",     default=0.15,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, BETA_SURF,    trim(COMP_NAME)//"_BETA_SURF:",    default=0.10,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, ENTRATE_SURF, trim(COMP_NAME)//"_ENTRATE_SURF:", default=1.5e-3, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, TPFAC_MIN,    trim(COMP_NAME)//"_TPFAC_MIN:",    default=10.0,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, TPFAC_MAX,    trim(COMP_NAME)//"_TPFAC_MAX:",    default=20.0,   RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, PCEFF_SURF,   trim(COMP_NAME)//"_PCEFF_SURF:",   default=0.375,  RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, LOCK_ON,      trim(COMP_NAME)//"_LOCK_ON:",      default=1,      RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, VSCALE_SURF,  trim(COMP_NAME)//"_VSCALE_SURF:",  default=2.5e-3, RC=STATUS); VERIFY_(STATUS)
-       call MAPL_GetResource (MAPL, USE_EIS,      trim(COMP_NAME)//"_USE_EIS:",      default=.false.,RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, LAMBDADISS,   trim(COMP_NAME)//"_LAMBDADISS:",   default=15.,    _RC)
+       call MAPL_GetResource (MAPL, KHRADFAC,     trim(COMP_NAME)//"_KHRADFAC:",     default=0.8,    _RC)
+       call MAPL_GetResource (MAPL, KHSFCFAC_LND, trim(COMP_NAME)//"_KHSFCFAC_LND:", default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, KHSFCFAC_OCN, trim(COMP_NAME)//"_KHSFCFAC_OCN:", default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, PRANDTLSFC,   trim(COMP_NAME)//"_PRANDTLSFC:",   default=1.0,    _RC)
+       call MAPL_GetResource (MAPL, PRANDTLRAD,   trim(COMP_NAME)//"_PRANDTLRAD:",   default=0.75,   _RC)
+       call MAPL_GetResource (MAPL, BETA_RAD,     trim(COMP_NAME)//"_BETA_RAD:",     default=0.15,   _RC)
+       call MAPL_GetResource (MAPL, BETA_SURF,    trim(COMP_NAME)//"_BETA_SURF:",    default=0.10,   _RC)
+       call MAPL_GetResource (MAPL, ENTRATE_SURF, trim(COMP_NAME)//"_ENTRATE_SURF:", default=1.5e-3, _RC)
+       call MAPL_GetResource (MAPL, TPFAC,        trim(COMP_NAME)//"_TPFAC:",        default=0.0,   _RC)
+       call MAPL_GetResource (MAPL, PCEFF_SURF,   trim(COMP_NAME)//"_PCEFF_SURF:",   default=0.375,  _RC)
+       call MAPL_GetResource (MAPL, LOCK_ON,      trim(COMP_NAME)//"_LOCK_ON:",      default=1,      _RC)
+       call MAPL_GetResource (MAPL, VSCALE_SURF,  trim(COMP_NAME)//"_VSCALE_SURF:",  default=2.5e-3, _RC)
+       call MAPL_GetResource (MAPL, USE_EIS,      trim(COMP_NAME)//"_USE_EIS:",      default=.false.,_RC)
      endif
 
-     call MAPL_GetResource (MAPL, DO_SHOC,      trim(COMP_NAME)//"_DO_SHOC:",       default=0,           RC=STATUS); VERIFY_(STATUS)
+     call MAPL_GetResource (MAPL, DO_SHOC,      trim(COMP_NAME)//"_DO_SHOC:",       default=0,           _RC)
      if (DO_SHOC /= 0) then
         call MAPL_GetResource(MAPL, USE_PYTURB_SHOC, 'USE_PYTURB_SHOC:', default=.FALSE., RC=STATUS); VERIFY_(STATUS)
         if (USE_PYTURB_SHOC) then
@@ -3325,242 +3341,133 @@ end if
             call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , RC=STATUS); VERIFY_(STATUS)
          endif !ENDIF USE_PYTURB_SHOC
      else
-       call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 1.0 , RC=STATUS); VERIFY_(STATUS)
+       call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 1.0 , _RC)
      end if
 
-     call MAPL_GetResource (MAPL, DOPROGQT2,  'DOPROGQT2:',  DEFAULT = 1     , RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, SL2TUNE,    'SL2TUNE:',    DEFAULT = 4.0   , RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, QT2TUNE,    'QT2TUNE:',    DEFAULT = 1.0   , RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, SLQT2TUNE,  'SLQT2TUNE:',  DEFAULT = 7.0   , RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, SKEW_TDIS,  'SKEW_TDIS:',  DEFAULT = 900.0,  RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, SKEW_TGEN,  'SKEW_TGEN:',  DEFAULT = 900.0,  RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, QT2_TDIS,   'QT2_TDIS:',   DEFAULT = 900.0,  RC=STATUS); VERIFY_(STATUS)
-     call MAPL_GetResource (MAPL, FREE_ATM_SIGS, 'FREE_ATM_SIGS:', DEFAULT = 0.05, RC=STATUS); VERIFY_(STATUS)
+     call MAPL_GetResource (MAPL, DOPROGQT2,  'DOPROGQT2:',  DEFAULT = 1     , _RC)
+     call MAPL_GetResource (MAPL, SL2TUNE,    'SL2TUNE:',    DEFAULT = 4.0   , _RC)
+     call MAPL_GetResource (MAPL, QT2TUNE,    'QT2TUNE:',    DEFAULT = 1.0   , _RC)
+     call MAPL_GetResource (MAPL, SLQT2TUNE,  'SLQT2TUNE:',  DEFAULT = 7.0   , _RC)
+     call MAPL_GetResource (MAPL, SKEW_TDIS,  'SKEW_TDIS:',  DEFAULT = 900.0,  _RC)
+     call MAPL_GetResource (MAPL, SKEW_TGEN,  'SKEW_TGEN:',  DEFAULT = 900.0,  _RC)
+     call MAPL_GetResource (MAPL, QT2_TDIS,   'QT2_TDIS:',   DEFAULT = 900.0,  _RC)
+     call MAPL_GetResource (MAPL, FREE_ATM_SIGS, 'FREE_ATM_SIGS:', DEFAULT = 0.05, _RC)
 
 ! Get pointers from export state...
 !-----------------------------------
 
      PDFALLOC = (PDFSHAPE.ge.5)
-     
 
-     call MAPL_GetPointer(EXPORT,      KH,      'KH', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,      KM,      'KM', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,      RI,      'RI', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,      DU,      'DU',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,     EKH,     'EKH', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,     EKM,     'EKM', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    KHLS,    'KHLS', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    KMLS,    'KMLS',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   KHSFC,   'KHSFC', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   KHRAD,   'KHRAD', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    PPBL,    'PPBL',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    KPBL,    'KPBL',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    KPBL_SC, 'KPBL_SC', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBL_SC, 'ZPBL_SC',            RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    TCZPBL,  'TCZPBL',             RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBL2,  'ZPBL2',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBL10p,  'ZPBL10p',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLHTKE,  'ZPBLHTKE',         RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    TKE,  'TKE',         RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLRI,  'ZPBLRI',             RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLRI2,  'ZPBLRI2',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLTHV,  'ZPBLTHV',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLQV,  'ZPBLQV',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZPBLRFRCT, 'ZPBLRFRCT',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    SBIFRQ,  'SBIFRQ',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    SBITOP,  'SBITOP',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   LWCRT,   'LWCRT', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   WERAD,   'WERAD',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   WESFC,   'WESFC',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   DBUOY,   'DBUOY',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, TRINVBS, 'TRINVBS',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, TRINVDELT, 'TRINVDELT',           RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, TRINVFRQ, 'TRINVFRQ',             RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  VSCRAD,  'VSCRAD',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  VSCsfc,  'VSCSFC',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   KERAD,   'KERAD',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  VSCBRV,  'VSCBRV',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   WEBRV,   'WEBRV',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    CHIS,    'CHIS',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  DSIEMS,  'DSIEMS',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZCLD,    'ZCLD', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZSML,    'ZSML', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  ZRADML,  'ZRADML', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  ZRADBS,  'ZRADBS', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, ZCLDTOP, 'ZCLDTOP',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, DELSINV, 'DELSINV',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,RADRCODE,'RADRCODE',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   SMIXT,   'SMIXT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,   CLDRF,   'CLDRF',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,     ALH,     'ALH',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,     ALM,     'ALM',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  AKSODT,  'AKSODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  CKSODT,  'CKSODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  AKQODT,  'AKQODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  CKQODT,  'CKQODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  AKVODT,  'AKVODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  CKVODT,  'CKVODT',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,     ZLS,     'ZLS',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,    ZLES,    'ZLES',               RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_W, 'EDMF_PLUMES_W',   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_QT, 'EDMF_PLUMES_QT', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_THL, 'EDMF_PLUMES_THL', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dqrdt,  'EDMF_DQRDT', ALLOC=.true., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dqsdt,  'EDMF_DQSDT', ALLOC=.true., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_buoyf, 'EDMF_BUOYF',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_slqt, 'EDMF_SLQT', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_w2,   'EDMF_W2', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_w3,   'EDMF_W3', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_qt3,  'EDMF_QT3', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_sl3,  'EDMF_SL3', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  slqt,  'SLQT', ALLOC=PDFALLOC,   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  w3,    'W3', ALLOC=PDFALLOC,   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  w2,    'W2', ALLOC=PDFALLOC,   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  sl3,   'SL3', ALLOC=PDFALLOC,   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  sl2,   'SL2', ALLOC=PDFALLOC,   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  lobukhov,  'LOBUKHOV', ALLOC=(DO_SHOC/=0), RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_wqt,    'EDMF_WQT', ALLOC=PDFALLOC, RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_wsl,    'EDMF_WSL', ALLOC=PDFALLOC, RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_tke,    'EDMF_TKE', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_mfx,    'EDMF_MF', ALLOC=PDFALLOC, RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dmfx,   'EDMF_DMF', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_a,  'EDMF_DRY_A',       RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_a, 'EDMF_MOIST_A',   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  EDMF_FRC,    'EDMF_FRC', ALLOC=PDFALLOC, RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_u,  'EDMF_DRY_U',      RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_u, 'EDMF_MOIST_U',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_v,   'EDMF_DRY_V',       RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_v, 'EDMF_MOIST_V',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_w,   'EDMF_DRY_W',      RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_w, 'EDMF_MOIST_W',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_qt,  'EDMF_DRY_QT',    RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_qt,  'EDMF_MOIST_QT',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_dry_thl,   'EDMF_DRY_THL',     RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_thl, 'EDMF_MOIST_THL',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_moist_qc,  'EDMF_MOIST_QC',    RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_entx,      'EDMF_ENTR', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT,  edmf_depth,     'EDMF_DEPTH', RC=STATUS)
-     VERIFY_(STATUS)
+     call MAPL_GetPointer(EXPORT,      KH,      'KH', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,      KM,      'KM', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,      RI,      'RI', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,      DU,      'DU',               _RC)
+     call MAPL_GetPointer(EXPORT,     EKH,     'EKH', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,     EKM,     'EKM', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,    KHLS,    'KHLS', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,    KMLS,    'KMLS',               _RC)
+     call MAPL_GetPointer(EXPORT,   KHSFC,   'KHSFC', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,   KHRAD,   'KHRAD', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,    PPBL,    'PPBL',               _RC)
+     call MAPL_GetPointer(EXPORT,    KPBL,    'KPBL',               _RC)
+     call MAPL_GetPointer(EXPORT,    KPBL_SC, 'KPBL_SC', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBL_SC, 'ZPBL_SC',            _RC)
+     call MAPL_GetPointer(EXPORT,    TCZPBL,  'TCZPBL',             _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBL2,  'ZPBL2',               _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBL10p,  'ZPBL10p',           _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBLHTKE,  'ZPBLHTKE',         _RC)
+     call MAPL_GetPointer(EXPORT,    TKE,  'TKE',         _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBLRI,  'ZPBLRI',             _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBLTHV,  'ZPBLTHV',           _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBLQV,  'ZPBLQV',           _RC)
+     call MAPL_GetPointer(EXPORT,    ZPBLRFRCT, 'ZPBLRFRCT',           _RC)
+     call MAPL_GetPointer(EXPORT,    SBIFRQ,  'SBIFRQ',           _RC)
+     call MAPL_GetPointer(EXPORT,    SBITOP,  'SBITOP',           _RC)
+     call MAPL_GetPointer(EXPORT,   LWCRT,   'LWCRT', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,   WERAD,   'WERAD',               _RC)
+     call MAPL_GetPointer(EXPORT,   WESFC,   'WESFC',               _RC)
+     call MAPL_GetPointer(EXPORT,   DBUOY,   'DBUOY',               _RC)
+     call MAPL_GetPointer(EXPORT, TRINVBS, 'TRINVBS',               _RC)
+     call MAPL_GetPointer(EXPORT, TRINVDELT, 'TRINVDELT',           _RC)
+     call MAPL_GetPointer(EXPORT, TRINVFRQ, 'TRINVFRQ',             _RC)
+     call MAPL_GetPointer(EXPORT,  VSCRAD,  'VSCRAD',               _RC)
+     call MAPL_GetPointer(EXPORT,  VSCsfc,  'VSCSFC',               _RC)
+     call MAPL_GetPointer(EXPORT,   KERAD,   'KERAD',               _RC)
+     call MAPL_GetPointer(EXPORT,  VSCBRV,  'VSCBRV',               _RC)
+     call MAPL_GetPointer(EXPORT,   WEBRV,   'WEBRV',               _RC)
+     call MAPL_GetPointer(EXPORT,    CHIS,    'CHIS',               _RC)
+     call MAPL_GetPointer(EXPORT,  DSIEMS,  'DSIEMS',               _RC)
+     call MAPL_GetPointer(EXPORT,    ZCLD,    'ZCLD', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,    ZSML,    'ZSML', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,  ZRADML,  'ZRADML', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,  ZRADBS,  'ZRADBS', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT, ZCLDTOP, 'ZCLDTOP',               _RC)
+     call MAPL_GetPointer(EXPORT, DELSINV, 'DELSINV',               _RC)
+     call MAPL_GetPointer(EXPORT,RADRCODE,'RADRCODE',               _RC)
+     call MAPL_GetPointer(EXPORT,   SMIXT,   'SMIXT',               _RC)
+     call MAPL_GetPointer(EXPORT,   CLDRF,   'CLDRF',               _RC)
+     call MAPL_GetPointer(EXPORT,     ALH,     'ALH',               _RC)
+     call MAPL_GetPointer(EXPORT,     ALM,     'ALM',               _RC)
+     call MAPL_GetPointer(EXPORT,  AKSODT,  'AKSODT',               _RC)
+     call MAPL_GetPointer(EXPORT,  CKSODT,  'CKSODT',               _RC)
+     call MAPL_GetPointer(EXPORT,  AKQODT,  'AKQODT',               _RC)
+     call MAPL_GetPointer(EXPORT,  CKQODT,  'CKQODT',               _RC)
+     call MAPL_GetPointer(EXPORT,  AKVODT,  'AKVODT',               _RC)
+     call MAPL_GetPointer(EXPORT,  CKVODT,  'CKVODT',               _RC)
+     call MAPL_GetPointer(EXPORT,     ZLS,     'ZLS',               _RC)
+     call MAPL_GetPointer(EXPORT,    ZLES,    'ZLES',               _RC)
+     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_W, 'EDMF_PLUMES_W',   _RC)
+     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_QT, 'EDMF_PLUMES_QT', _RC)
+     call MAPL_GetPointer(EXPORT, EDMF_PLUMES_THL, 'EDMF_PLUMES_THL', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dqrdt,  'EDMF_DQRDT', ALLOC=.true., _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dqsdt,  'EDMF_DQSDT', ALLOC=.true., _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_buoyf, 'EDMF_BUOYF',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_slqt, 'EDMF_SLQT', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_w2,   'EDMF_W2', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_w3,   'EDMF_W3', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_qt3,  'EDMF_QT3', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_sl3,  'EDMF_SL3', _RC)
+     call MAPL_GetPointer(EXPORT,  slqt,  'SLQT', ALLOC=PDFALLOC,   _RC)
+     call MAPL_GetPointer(EXPORT,  w3,    'W3', ALLOC=PDFALLOC,   _RC)
+     call MAPL_GetPointer(EXPORT,  w2,    'W2', ALLOC=PDFALLOC,   _RC)
+     call MAPL_GetPointer(EXPORT,  sl3,   'SL3', ALLOC=PDFALLOC,   _RC)
+     call MAPL_GetPointer(EXPORT,  sl2,   'SL2', ALLOC=PDFALLOC,   _RC)
+     call MAPL_GetPointer(EXPORT,  lobukhov,  'LOBUKHOV', ALLOC=(DO_SHOC/=0), _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_wqt,    'EDMF_WQT', ALLOC=PDFALLOC, _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_wsl,    'EDMF_WSL', ALLOC=PDFALLOC, _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_tke,    'EDMF_TKE', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_mfx,    'EDMF_MF', ALLOC=PDFALLOC, _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dmfx,   'EDMF_DMF', _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_a,  'EDMF_DRY_A',       _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_a, 'EDMF_MOIST_A',   _RC)
+     call MAPL_GetPointer(EXPORT,  EDMF_FRC,    'EDMF_FRC', ALLOC=PDFALLOC, _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_u,  'EDMF_DRY_U',      _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_u, 'EDMF_MOIST_U',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_v,   'EDMF_DRY_V',       _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_v, 'EDMF_MOIST_V',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_w,   'EDMF_DRY_W',      _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_w, 'EDMF_MOIST_W',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_qt,  'EDMF_DRY_QT',    _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_qt,  'EDMF_MOIST_QT',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_dry_thl,   'EDMF_DRY_THL',     _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_thl, 'EDMF_MOIST_THL',  _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_moist_qc,  'EDMF_MOIST_QC',    _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_entx,      'EDMF_ENTR', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT,  edmf_depth,     'EDMF_DEPTH', _RC)
 
 !========== SHOC ===========
-     call MAPL_GetPointer(EXPORT, TKEDISSx, 'TKEDISS',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, TKEBUOY, 'TKEBUOY',  RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, TKESHEAR,'TKESHEAR', RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, ISOTROPY,'ISOTROPY', ALLOC=.TRUE., RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, LSHOC,   'LSHOC',    RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, LSHOC1,  'LSHOC1',   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, LSHOC2,  'LSHOC2',   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, LSHOC3,  'LSHOC3',   RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, BRUNTSHOC, 'BRUNTSHOC', ALLOC=PDFALLOC, RC=STATUS)
-     VERIFY_(STATUS)
-     call MAPL_GetPointer(EXPORT, SHOCPRNUM,'SHOCPRNUM', RC=STATUS)
-     VERIFY_(STATUS)
+     call MAPL_GetPointer(EXPORT, TKEDISSx, 'TKEDISS',  _RC)
+     call MAPL_GetPointer(EXPORT, TKEBUOY, 'TKEBUOY',  _RC)
+     call MAPL_GetPointer(EXPORT, TKESHEAR,'TKESHEAR', _RC)
+     call MAPL_GetPointer(EXPORT, ISOTROPY,'ISOTROPY', ALLOC=.TRUE., _RC)
+     call MAPL_GetPointer(EXPORT, LSHOC,   'LSHOC',    _RC)
+     call MAPL_GetPointer(EXPORT, LSHOC1,  'LSHOC1',   _RC)
+     call MAPL_GetPointer(EXPORT, LSHOC2,  'LSHOC2',   _RC)
+     call MAPL_GetPointer(EXPORT, LSHOC3,  'LSHOC3',   _RC)
+     call MAPL_GetPointer(EXPORT, BRUNTSHOC, 'BRUNTSHOC', ALLOC=PDFALLOC, _RC)
+     call MAPL_GetPointer(EXPORT, SHOCPRNUM,'SHOCPRNUM', _RC)
 
-     call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , RC=STATUS); VERIFY_(STATUS)
+     call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , _RC)
 ! Initialize some arrays
 
       LWCRT = RADLW - RADLWC
@@ -3599,6 +3506,14 @@ end if
       if(.not.associated(TCZPBL)) then
                 allocate(TCZPBL(IM,JM))
                    ALLOC_TCZPBL = .TRUE.
+      endif
+
+      ALLOC_ZPBLRI = .FALSE.
+      CALC_ZPBLRI = .FALSE.
+      if(associated(ZPBLRI).OR.PBLHT_OPTION==5) CALC_ZPBLRI = .TRUE.
+      if(.not.associated(ZPBLRI)) then
+                allocate(ZPBLRI(IM,JM))
+                   ALLOC_ZPBLRI = .TRUE.
       endif
 
       do L=0,LM
@@ -3686,9 +3601,10 @@ end if
       call MAPL_TimerOff(MAPL,"---PRELIMS")
 
    ! Calculate liquid water potential temperature (THL) and total water (QT)
-    EXF=T/TH 
-    THL=TH-(MAPL_ALHL*QL+MAPL_ALHS*QI)/(MAPL_CP*EXF)
-    QT=Q+QL+QI
+    EXF=T/TH
+    EXFH = (PLE/MAPL_P00)**MAPL_KAPPA
+    THL=TH-(MAPL_ALHL*QLTOT+MAPL_ALHS*QITOT)/(MAPL_CP*EXF)
+    QT=Q+QLTOT+QITOT
 
 ! get updraft constants
     call MAPL_GetResource (MAPL, DOMF, "EDMF_DOMF:", default=0,  RC=STATUS)
@@ -3752,10 +3668,8 @@ if (SCM_SL /= 0) then
 
        call MAPL_TimerOn(MAPL,"---SURFACE")
 
-       call MAPL_GetPointer(IMPORT, SHOBS,'SHOBS', RC=STATUS)
-       VERIFY_(STATUS)
-       call MAPL_GetPointer(IMPORT, LHOBS,'LHOBS', RC=STATUS)
-       VERIFY_(STATUS)
+       call MAPL_GetPointer(IMPORT, SHOBS,'SHOBS', _RC)
+       call MAPL_GetPointer(IMPORT, LHOBS,'LHOBS', _RC)
 
 
        if ( SCM_SL_FLUX == 1 ) then
@@ -3847,7 +3761,9 @@ end if
                     THV,                      & 
                     Q,                        & 
                     QLTOT,                    & 
-                    QITOT,                    & 
+                    QITOT,                    &
+                    EXF,                      &
+                    EXFH,                     &
                     SH,                       & 
                     EVAP,                     & 
                     FRLAND,                   &
@@ -3996,10 +3912,10 @@ end if
 
    if ( DO_SHOC /= 0 ) then
 
-      LOCK_ON = 0
-      ISOTROPY = 600.
-      call MAPL_TimerOn (MAPL,name="---SHOC" ,RC=STATUS)
-      VERIFY_(STATUS)
+        LOCK_ON = 0
+        ISOTROPY = 600.
+
+        call MAPL_TimerOn (MAPL,name="---SHOC" ,_RC)
 
       call ESMF_VMGetCurrent(vm, rc=status)
       call ESMF_VMGet(vm, mpiCommunicator=comm)
@@ -4069,16 +3985,14 @@ end if
          call MAPL_pybridge_gcfinalize( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT )
       endif
 
-      call MAPL_TimerOff (MAPL,name="---SHOC" ,RC=STATUS)
-      VERIFY_(STATUS)
+        call MAPL_TimerOff (MAPL,name="---SHOC" ,_RC)
 
    end if  ! DOSHOC condition
 
 !   Refresh diffusivities: First compute Louis...
 !   ---------------------------------------------
 
-      call MAPL_TimerOn (MAPL,name="---LOUIS" ,RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_TimerOn (MAPL,name="---LOUIS" ,_RC)
 
       if (DO_SHOC == 0) then
         if (JASON_LOUIS) then
@@ -4109,11 +4023,9 @@ end if
       end if
 
 
-      call MAPL_TimerOff(MAPL,name="---LOUIS" ,RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_TimerOff(MAPL,name="---LOUIS" ,_RC)
 
-      call MAPL_TimerOn (MAPL,name="---LOCK" ,RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_TimerOn (MAPL,name="---LOCK" ,_RC)
 
       !   ...then add Lock.
       !--------------------
@@ -4307,7 +4219,7 @@ end if
                                       USE_EIS, &
                                       PRANDTLSFC, PRANDTLRAD,   &
                                       BETA_SURF, BETA_RAD,      &
-                                      TPFAC_MIN, TPFAC_MAX, ENTRATE_SURF, &
+                                      TPFAC, ENTRATE_SURF, &
                                       PCEFF_SURF, VSCALE_SURF, KHRADFAC, KHSFCFAC_LND, KHSFCFAC_OCN )
 
 
@@ -4513,7 +4425,7 @@ end if
                       USE_EIS,                  &
                       PRANDTLSFC, PRANDTLRAD,   &
                       BETA_SURF, BETA_RAD,      &
-                      TPFAC_MIN, TPFAC_MAX, ENTRATE_SURF, &
+                      TPFAC, ENTRATE_SURF, &
                       PCEFF_SURF, VSCALE_SURF, KHRADFAC, KHSFCFAC_LND, KHSFCFAC_OCN )
 
 #endif
@@ -4525,8 +4437,7 @@ end if
          KHRAD = 0.0
       end if DO_ENTRAIN
 
-      call MAPL_TimerOff(MAPL,name="---LOCK" ,RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_TimerOff(MAPL,name="---LOCK" ,_RC)
 
       call MAPL_TimerOn (MAPL,"---POSTLOCK")
 
@@ -4696,45 +4607,109 @@ end if
          ZPBLHTKE = MAPL_UNDEF
       end if ! ZPBLHTKE
 
-      ! RI local diagnostic for pbl height thresh 0.
-      if (associated(ZPBLRI)) then
+      if (CALC_ZPBLRI) then
          ZPBLRI = MAPL_UNDEF
-         where (RI(:,:,LM-1)>ri_crit) ZPBLRI = Z(:,:,LM)
-
+         
+         thetavs = T(:,:,LM)*(1.0+MAPL_VIREPS*Q(:,:,LM)/(1.0-Q(:,:,LM)))*(TH(:,:,LM)/T(:,:,LM))
+         tcrib(:,:,LM) = 0.0
+         
          do I = 1, IM
             do J = 1, JM
-               do L=LM-1,1,-1
-                  if( (RI(I,J,L-1)>ri_crit) .and. (ZPBLRI(I,J) == MAPL_UNDEF) ) then
-                     ZPBLRI(I,J) = Z(I,J,L+1)+(ri_crit-RI(I,J,L))/(RI(I,J,L-1)-RI(I,J,L))*(Z(I,J,L)-Z(I,J,L+1))
+               
+               ! -----------------------------------------------------------------------
+               ! Step 1: Identify boundary layer regime
+               ! -----------------------------------------------------------------------
+               is_marine_stratocumulus = .false.
+               is_shallow_cumulus = .false.
+               cloud_base_idx = -1
+               cloud_top_idx = -1
+               cloud_fraction_mean = 0.0
+               cloud_thickness = 0.0
+
+               ! Scan for low clouds (below 3 km only - ignore mid/high clouds)
+               do L = LM-1, 1, -1
+                  if (Z(I,J,L) > 3000.0) exit  ! Stop searching above 3 km
+                  if (FCLD(I,J,L) > 0.05) then
+                     if (cloud_base_idx < 0) cloud_base_idx = L  ! First cloud level from bottom
+                     cloud_top_idx = L  ! Keep updating as we go up
+                     cloud_fraction_mean = cloud_fraction_mean + FCLD(I,J,L)
+                     cloud_thickness = cloud_thickness + 1.0
+                  else
+                     if (cloud_base_idx > 0) exit  ! Found cloud top, stop
                   end if
                end do
-            end do 
-         end do 
 
-         where ( ZPBLRI .eq. MAPL_UNDEF ) ZPBLRI = Z(:,:,LM)
-         ZPBLRI = MIN(ZPBLRI,Z(:,:,KPBLMIN))
-         where ( ZPBLRI < 0.0 ) ZPBLRI = Z(:,:,LM)
-      end if ! ZPBLRI
-
-      ! RI local diagnostic for pbl height thresh 0.2
-      if (associated(ZPBLRI2)) then
-         ZPBLRI2 = MAPL_UNDEF
-         where (RI(:,:,LM-1) > ri_crit2) ZPBLRI2 = Z(:,:,LM)
-
-         do I = 1, IM
-            do J = 1, JM
-               do L=LM-1,1,-1
-                  if( (RI(I,J,L-1)>ri_crit2) .and. (ZPBLRI2(I,J) == MAPL_UNDEF) ) then
-                     ZPBLRI2(I,J) = Z(I,J,L+1)+(ri_crit2-RI(I,J,L))/(RI(I,J,L-1)-RI(I,J,L))*(Z(I,J,L)-Z(I,J,L+1))
+               ! Classify cloud regime (only if low clouds exist)
+               if (cloud_base_idx > 0 .and. cloud_thickness > 0.0) then
+                  cloud_fraction_mean = cloud_fraction_mean / cloud_thickness
+                  cloud_thickness = Z(I,J,cloud_top_idx) - Z(I,J,cloud_base_idx)
+                  ! Marine stratocumulus: solid deck, moderate thickness
+                  if (cloud_fraction_mean > 0.6 .and. cloud_thickness > 200.0 .and. &
+                      Z(I,J,cloud_base_idx) < 2000.0) then
+                     is_marine_stratocumulus = .true.
+                  ! Shallow cumulus: broken clouds, thin
+                  else if (cloud_fraction_mean < 0.4 .and. cloud_thickness < 800.0 .and. &
+                           Z(I,J,cloud_base_idx) < 1500.0) then
+                     is_shallow_cumulus = .true.
                   end if
+               end if
+
+               ! -----------------------------------------------------------------------
+               ! Step 2: Compute Richardson number profile
+               ! -----------------------------------------------------------------------
+               do L=LM-1,1,-1
+                  thetavh(I,J) = T(I,J,L)*(1.0+MAPL_VIREPS*Q(I,J,L)/(1.0-Q(I,J,L)))*(TH(I,J,L)/T(I,J,L))
+                  uv2h(I,J) = max(U(I,J,L)**2+V(I,J,L)**2, 1.0E-8)
+                  tcrib(I,J,L) = MAPL_GRAV*(thetavh(I,J)-thetavs(I,J))*Z(I,J,L)/(thetavs(I,J)*uv2h(I,J))
                end do
+
+               ! -----------------------------------------------------------------------
+               ! Step 3: Apply regime-specific PBL height diagnostic
+               ! -----------------------------------------------------------------------
+              
+               ! REGIME 1: Marine Stratocumulus
+               ! Place PBL top at cloud top (where strong inversion exists)
+               if (is_marine_stratocumulus) then
+                  ! Find the inversion at/above cloud top
+                  do L = cloud_top_idx, 1, -1
+                     if (tcrib(I,J,L) >= tcri_crit) then
+                        ZPBLRI(I,J) = Z(I,J,L+1)+(tcri_crit-tcrib(I,J,L+1))/(tcrib(I,J,L)-tcrib(I,J,L+1))*(Z(I,J,L)-Z(I,J,L+1))
+                        KPBLRI(I,J) = float(L)
+                        exit
+                     end if
+                  end do
+                  ! Fallback: if no inversion found above cloud, use cloud top
+                  if (ZPBLRI(I,J) .eq. MAPL_UNDEF) then
+                     ZPBLRI(I,J) = Z(I,J,cloud_top_idx)
+                     KPBLRI(I,J) = float(cloud_top_idx)
+                  end if
+              
+               ! REGIME 2: Shallow Cumulus
+               ! Place PBL top at cloud base (sub-cloud mixed layer)
+               else if (is_shallow_cumulus) then
+                  ZPBLRI(I,J) = Z(I,J,cloud_base_idx)
+                  KPBLRI(I,J) = float(cloud_base_idx)
+              
+               ! REGIME 3: Clear or Non-Boundary-Layer Clouds
+               ! Use standard bulk Richardson criterion
+               else
+                  do L=LM-1,1,-1
+                     if (tcrib(I,J,L) >= tcri_crit) then
+                        ZPBLRI(I,J) = Z(I,J,L+1)+(tcri_crit-tcrib(I,J,L+1))/(tcrib(I,J,L)-tcrib(I,J,L+1))*(Z(I,J,L)-Z(I,J,L+1))
+                        KPBLRI(I,J) = float(L)
+                        exit
+                     end if
+                  end do
+               end if
+
             end do
-         end do
-
-         where ( ZPBLRI2 .eq. MAPL_UNDEF ) ZPBLRI2 = Z(:,:,LM)
-         ZPBLRI2 = MIN(ZPBLRI2,Z(:,:,KPBLMIN))
-         where ( ZPBLRI2 < 0.0 ) ZPBLRI2 = Z(:,:,LM)
-      end if ! ZPBLRI2
+         end do 
+         
+         where (ZPBLRI<0.)
+            ZPBLRI = Z(:,:,LM)
+            KPBLRI = float(LM)
+         end where
+      end if
 
       ! thetav gradient based pbl height diagnostic
       if (associated(ZPBLTHV)) then
@@ -4919,6 +4894,10 @@ end if
 
          END WHERE
 
+      CASE( 5 )
+         ZPBL = ZPBLRI
+         KPBL = KPBLRI
+
       END SELECT
 
       ZPBL = MIN(ZPBL,Z(:,:,KPBLMIN))
@@ -4929,61 +4908,41 @@ end if
         KPBL_SC = MAPL_UNDEF
         do I = 1, IM
           do J = 1, JM
-            if (DO_SHOC==0) then
-              temparray(1:LM+1) = KHSFC(I,J,0:LM)
-            else
-              temparray(1:LM+1) = KH(I,J,0:LM)
-            endif
-            if ( (LM .eq. 72) .OR. (JASON_TRB) ) then
+            if ( JASON_PBL_SC ) then
+                ! ----------------------------------------------------------------
+                ! Use old 10% of HKHSFC
+                ! ----------------------------------------------------------------
+                temparray(1:LM+1) = KHSFC(I,J,0:LM)
                 maxkh = maxval(temparray)
                 kh_thresh = 0.1
-                do L=LM-1,2,-1
+                do L = LM-1, 2, -1
                   if ( (temparray(L) < kh_thresh*maxkh) .and. (temparray(L+1) >= kh_thresh*maxkh)  &
                   .and. (KPBL_SC(I,J) == MAPL_UNDEF ) ) then
                      KPBL_SC(I,J) = float(L)
                   end if
                 end do
-            else
-                ! -----------------------------------------------------------------
-                ! Find max turbulence, but ignore the lowest 50 meters 
-                ! to safely bypass grid-dependent numerical surface spikes
-                ! -----------------------------------------------------------------
-                maxkh = 0.0
-                do L = 1, LM
-                   ! Assuming Z(I,J,L) is height. 
-                   ! (If Z is altitude MSL, use: Z(I,J,L) - Z(I,J,LM) > 50.0)
-                   if ( Z(I,J,L) > 50.0 ) then  
-                      if (temparray(L) > maxkh) then
-                         maxkh = temparray(L)   
-                      endif
-                   endif                        
-                end do
-                ! Safety fallback: If maxkh is still 0.0 (e.g., highly stable arctic night),
-                ! just grab the absolute maximum of the whole column.
-                if (maxkh == 0.0) then  
-                   maxkh = maxval(temparray)
+                ! =================================================================
+                ! ROBUST FALLBACK FOR CALM / LAMINAR CONDITIONS
+                ! =================================================================
+                if ( KPBL_SC(I,J) == MAPL_UNDEF .or. maxkh < 1.0 ) then
+                  KPBL_SC(I,J) = float(LM)
                 endif
-                ! -----------------------------------------------------------------
-                kh_thresh = 0.1*maxkh
-                ! Search TOP-DOWN to find the true PBL top
-                do L = 2, LM-1
-                  if ( (temparray(L) >= kh_thresh) .and. &
-                       (KPBL_SC(I,J) == MAPL_UNDEF ) ) then
-                     KPBL_SC(I,J) = float(L)
-                     exit ! Break the loop once we hit the top of the turbulence
-                  end if
-                end do
-            endif
-            if (  KPBL_SC(I,J) .eq. MAPL_UNDEF .or. (maxkh.lt.1.)) then        
-              KPBL_SC(I,J) = float(LM)
+            else
+                ! ----------------------------------------------------------------
+                ! Use KPBL from PBLHT_OPTION
+                ! ----------------------------------------------------------------
+                KPBL_SC = KPBL
             endif
           end do
         end do
       endif
+      ! =================================================================
+      ! POST-PROCESSING LOOP (COHERENT LAYER SNAP)
+      ! =================================================================
       if (associated(KPBL_SC) .and. associated(ZPBL_SC)) then
         do I = 1, IM
           do J = 1, JM
-             ZPBL_SC(I,J) = Z(I,J,KPBL_SC(I,J))
+             ZPBL_SC(I,J) = Z(I,J, int(KPBL_SC(I,J)))
           end do
         end do
       endif
@@ -5257,9 +5216,9 @@ end if
 !  {\tt DIFFUSE} for that field. {\tt DiffuseLike} can be either 'U', 'Q', or 'S'; the default is 'Q'.
 !  {\tt FriendlyToTURBULENCE}, and {\tt WeightedTendency} are ESMF logicals.
 !  If {\tt FriendlyToTURBULENCE} is true, the field in TR is updated directly; otherwise
-!  it is left untouched. In either case, If the corresponding pointer TRI bundle is associated, the
-!  tendencies are returned there. If {\tt WeightedTendency} is true, the tendency in TRI, if any,
-!  is pressure weighted.
+!  it is left untouched. In either case, if the corresponding tendency export
+!  (NAMEIT, or QVIT for Q) is allocated, the tendencies are returned there. If
+!  {\tt WeightedTendency} is true, the tendency, if any, is pressure weighted.
 
 !EOP
 
@@ -5271,10 +5230,6 @@ end if
     type (ESMF_Field)                   :: FIELD
     type (ESMF_Array)                   :: ARRAY
     type (ESMF_FieldBundle)             :: TR
-    type (ESMF_FieldBundle)             :: TRI
-    type (ESMF_FieldBundle)             :: TRG
-    type (ESMF_FieldBundle)             :: FSTAR
-    type (ESMF_FieldBundle)             :: DFSTAR
     real, dimension(:,:,:), pointer     :: S, SOI, SOD
     real, dimension(:,:),   pointer     :: SG, SF, SDF, CX, SRG
     real, dimension(:,:,:), pointer     :: DX
@@ -5319,45 +5274,33 @@ end if
 
 
     ! Get info for idealized SCM surface layer
-    call MAPL_GetResource(MAPL, SCM_SL, 'SCM_SL:', default=0, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetResource(MAPL, SCM_SL, 'SCM_SL:', default=0, _RC)
 
     ! Prescribed surface exchange coefficients
     if ( SCM_SL /= 0 ) then
-       call MAPL_GetResource(MAPL, SCM_SL_FLUX, 'SCM_SL_FLUX:', default=0, RC=STATUS)
-       VERIFY_(STATUS)
-       call MAPL_GetResource(MAPL, SCM_SH,   'SCM_SH:',   default=0., RC=STATUS)
-       VERIFY_(STATUS)
-       call MAPL_GetResource(MAPL, SCM_LH,   'SCM_LH:', default=0., RC=STATUS)
-       VERIFY_(STATUS)
+       call MAPL_GetResource(MAPL, SCM_SL_FLUX, 'SCM_SL_FLUX:', default=0, _RC)
+       call MAPL_GetResource(MAPL, SCM_SH,   'SCM_SH:',   default=0., _RC)
+       call MAPL_GetResource(MAPL, SCM_LH,   'SCM_LH:', default=0., _RC)
 
        CU => cu_scm
        CT => ct_scm
        CQ => ct_scm
 
-       call MAPL_GetPointer(IMPORT, SHOBS,'SHOBS', RC=STATUS)
-       VERIFY_(STATUS)
-       call MAPL_GetPointer(IMPORT, LHOBS,'LHOBS', RC=STATUS)
-       VERIFY_(STATUS)
+       call MAPL_GetPointer(IMPORT, SHOBS,'SHOBS', _RC)
+       call MAPL_GetPointer(IMPORT, LHOBS,'LHOBS', _RC)
     end if
 
 
 
-! Get the bundles containing the quantities to be diffused, 
-!     their tendencies, their surface values, their surface
-!     fluxes, and the derivatives of their surface fluxes
-!     wrt the surface values. 
-!----------------------------------------------------------
+! Get the bundle containing the quantities to be diffused.
+!---------------------------------------------------------
 
-    call ESMF_StateGet(IMPORT, 'TR' ,    TR,     RC=STATUS); VERIFY_(STATUS)
-    call ESMF_StateGet(IMPORT, 'TRG',    TRG,    RC=STATUS); VERIFY_(STATUS)
+    call ESMF_StateGet(IMPORT, 'TR' ,    TR,     _RC)
 
     if (DO_WAVES/=0 .and. DO_SEA_SPRAY/=0) then
-       call MAPL_GetPointer(IMPORT, SH_SPRAY_, 'SHFX_SPRAY',   RC=STATUS)
-       VERIFY_(STATUS)
+       call MAPL_GetPointer(IMPORT, SH_SPRAY_, 'SHFX_SPRAY',   _RC)
 
-       call MAPL_GetPointer(IMPORT, LH_SPRAY_, 'LHFX_SPRAY',   RC=STATUS)
-       VERIFY_(STATUS)
+       call MAPL_GetPointer(IMPORT, LH_SPRAY_, 'LHFX_SPRAY',   _RC)
 
        SH_SPRAY = SH_SPRAY_
        LH_SPRAY = LH_SPRAY_
@@ -5369,43 +5312,22 @@ end if
        where (LH_SPRAY > LH_SPRAY_MAX)  LH_SPRAY = LH_SPRAY_MAX
     end if
 
-    call ESMF_StateGet(EXPORT, 'TRI',    TRI,    RC=STATUS); VERIFY_(STATUS)
-    call ESMF_StateGet(EXPORT, 'FSTAR',  FSTAR,  RC=STATUS); VERIFY_(STATUS)
-    call ESMF_StateGet(EXPORT, 'DFSTAR', DFSTAR, RC=STATUS); VERIFY_(STATUS)
-
 ! Get pointers to exports of U,V and S that diffuse sees
 !  Required for SYNCTQ (ALLOC=.TRUE.)
-    call MAPL_GetPointer(EXPORT, UAFDIFFUSE ,  'UAFDIFFUSE' , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetPointer(EXPORT, VAFDIFFUSE ,  'VAFDIFFUSE' , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetPointer(EXPORT, SAFDIFFUSE ,  'SAFDIFFUSE' , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetPointer(EXPORT, QAFDIFFUSE ,  'QAFDIFFUSE' , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetPointer(EXPORT, UAFDIFFUSE ,  'UAFDIFFUSE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, VAFDIFFUSE ,  'VAFDIFFUSE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, SAFDIFFUSE ,  'SAFDIFFUSE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, QAFDIFFUSE ,  'QAFDIFFUSE' , ALLOC=.TRUE., _RC)
 
 
-    call MAPL_GetPointer(EXPORT,  edmf_mf,    'EDMF_MF', RC=STATUS); VERIFY_(STATUS)
-    call MAPL_GetPointer(EXPORT,  edmf_entx,  'EDMF_ENTR', RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetPointer(EXPORT,  edmf_mf,    'EDMF_MF', _RC)
+    call MAPL_GetPointer(EXPORT,  edmf_entx,  'EDMF_ENTR', _RC)
 
     
-! Count the firlds in TR...
-!--------------------------
+! Count the fields in TR
+!-----------------------
 
-    call ESMF_FieldBundleGet(TR, fieldCOUNT=KM, RC=STATUS)
-    VERIFY_(STATUS)
-
-! ...and make sure the other bundles are the same.
-!-------------------------------------------------
-
-    call ESMF_FieldBundleGet(TRI,    FieldCount=K , RC=STATUS)
-    VERIFY_(STATUS)
-    _ASSERT(KM==K,'needs informative message')
-    call ESMF_FieldBundleGet(TRG,    FieldCount=K , RC=STATUS)
-    VERIFY_(STATUS)
-    _ASSERT(KM==K,'needs informative message')
-    call ESMF_FieldBundleGet(FSTAR,  FieldCount=K , RC=STATUS)
-    VERIFY_(STATUS)
-    _ASSERT(KM==K,'needs informative message')
-    call ESMF_FieldBundleGet(DFSTAR, FieldCount=K , RC=STATUS)
-    VERIFY_(STATUS)
-    _ASSERT(KM==K,'needs informative message')
+    call ESMF_FieldBundleGet(TR, fieldCOUNT=KM, _RC)
 
 ! Pressure thickness of layers
 !-----------------------------
@@ -5413,55 +5335,73 @@ end if
     DP = PLE(:,:,1:LM)-PLE(:,:,0:LM-1)
     DZ = ZLE(:,:,0:LM-1)-ZLE(:,:,1:LM)
 
-! Loop over all quantities to be diffused.
-!----------------------------------------
+! Loop over all quantities to be diffused: first those diffused directly
+!  (see DIRECT_NAME), then the fields in the TR bundle.
+!----------------------------------------------------------------------
 
-    do K=1,KM
+    do K=1,KM+NDIRECT
+
+       if (K <= NDIRECT) then
+
+          NAME     = DIRECT_NAME(K)
+          TYPE     = DIRECT_TYPE(K)
+          WEIGHTED = DIRECT_WEIGHTED(K)
+          FRIENDLY = DIRECT_FRIENDLY(K)
+          if (DIRECT_INTERNAL(K)) then
+             call MAPL_GetPointer(INTERNAL, S, trim(NAME), _RC)
+          else
+             call MAPL_GetPointer(IMPORT,   S, trim(NAME), _RC)
+          end if
+
+       else
 
 ! Get the Kth Field and its name from tracer bundle
 !--------------------------------------------------
 
-       call ESMF_FieldBundleGet(TR, K, FIELD, RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMF_FieldBundleGet(TR, K-NDIRECT, FIELD, _RC)
 
-       call ESMF_FieldGet(FIELD, name=NAME, RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMF_FieldGet(FIELD, name=NAME, _RC)
 
 ! Get item's diffusion type (U, S or Q; default is Q)
 !----------------------------------------------------
 
-       call ESMF_AttributeGet(FIELD, NAME="DiffuseLike",         &
-            VALUE=TYPE, DEFAULTVALUE=dflt_q,    RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMF_AttributeGet(FIELD, NAME="DiffuseLike",         &
+               VALUE=TYPE, DEFAULTVALUE=dflt_q,    _RC)
 
 ! Get item's friendly status (default is not friendly)
 !-----------------------------------------------------
 
-       call ESMF_AttributeGet(FIELD, NAME="FriendlyToTURBULENCE", &
-            VALUE=FRIENDLY, DEFAULTVALUE=dflt_false,    RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMF_AttributeGet(FIELD, NAME="FriendlyToTURBULENCE", &
+               VALUE=FRIENDLY, DEFAULTVALUE=dflt_false,    _RC)
 
 ! Get item's weighting (default is unweighted tendencies)
 !--------------------------------------------------------
 
-       call ESMF_AttributeGet(FIELD, NAME="WeightedTendency",   &
-            VALUE=WEIGHTED, DEFAULTVALUE=dflt_false,    RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMF_AttributeGet(FIELD, NAME="WeightedTendency",   &
+               VALUE=WEIGHTED, DEFAULTVALUE=dflt_false,    _RC)
 
-! Get pointer to the quantity, its tendency, its surface value,
-!   the surface flux, and the sensitivity of the surface flux.
-! -------------------------------------------------------------
+! Get pointer to the quantity
+! ---------------------------
 
-       call ESMFL_BundleGetPointerToData(TR    ,      NAME,         S  , RC=STATUS)
-       VERIFY_(STATUS)
-       call ESMFL_BundleGetPointerToData(TRI   , trim(NAME)//'IT' , SOI, RC=STATUS)
-       VERIFY_(STATUS)
-       call ESMFL_BundleGetPointerToData(TRG   , trim(NAME)//'HAT', SRG, RC=STATUS)
-       VERIFY_(STATUS)
-       call ESMFL_BundleGetPointerToData(FSTAR , trim(NAME)//'FLX', SF , RC=STATUS)
-       VERIFY_(STATUS)
-       call ESMFL_BundleGetPointerToData(DFSTAR, trim(NAME)//'DFL', SDF, RC=STATUS)
-       VERIFY_(STATUS)
+          call ESMFL_BundleGetPointerToData(TR    ,      NAME,         S  , _RC)
+
+       end if
+
+! Get pointer to its tendency, if requested
+! -----------------------------------------
+
+       call GetTendency(EXPORT, NAME, SOI, _RC)
+
+! Surface values, fluxes and sensitivities exist only for S, U, V and Q;
+!  all other quantities are left unassociated (zero flux).
+!------------------------------------------------------------------
+       nullify(SRG, SF, SDF)
+       select case (trim(NAME))
+       case ('S','U','V','Q')
+          call MAPL_GetPointer(IMPORT, SRG, trim(NAME)//'HAT', _RC)
+          call MAPL_GetPointer(EXPORT, SF , trim(NAME)//'FLX', _RC)
+          call MAPL_GetPointer(EXPORT, SDF, trim(NAME)//'DFL', _RC)
+       end select
 
 ! The quantity must exist; others are optional.
 !----------------------------------------------
@@ -5744,15 +5684,13 @@ end subroutine RUN1
 ! Get my name and set-up traceback handle
 ! ---------------------------------------
 
-    call ESMF_GridCompGet( GC, NAME=COMP_NAME, RC=STATUS )
-    VERIFY_(STATUS)
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
     Iam = trim(COMP_NAME) // 'Run2'
 
 ! Get my internal MAPL_Generic state
 !-----------------------------------
 
-    call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
 
     call MAPL_TimerOn(MAPL,"TOTAL")
     call MAPL_TimerOn(MAPL,"-RUN2")
@@ -5763,31 +5701,26 @@ end subroutine RUN1
           call MAPL_Get( MAPL, IM=IM, JM=JM, LM=LM,          &
                                LATS = LATS,                  &
                                INTERNAL_ESMF_STATE=INTERNAL, &
-                                                   RC=STATUS )
-      VERIFY_(STATUS)
+                                                   _RC)
 
 ! Get configuration from component
 !---------------------------------
 
-    call ESMF_GridCompGet( GC, CONFIG = CF, RC=STATUS )
-    VERIFY_(STATUS)
+    call ESMF_GridCompGet( GC, CONFIG = CF, _RC)
 
 ! Get application's timestep from configuration
 !----------------------------------------------
 
-    call ESMF_ConfigGetAttribute( CF, DT, Label="RUN_DT:" , RC=STATUS)
-    VERIFY_(STATUS)
+    call ESMF_ConfigGetAttribute( CF, DT, Label="RUN_DT:" , _RC)
 
 
-    call MAPL_GetPointer(IMPORT,VARFLT,  'VARFLT', RC=STATUS)
-    VERIFY_(STATUS)
+    call MAPL_GetPointer(IMPORT,VARFLT,  'VARFLT', _RC)
 
 ! Solve the free atmosphere problem
 ! ---------------------------------
 
     call MAPL_TimerOn (MAPL,"--UPDATE")
-      call UPDATE(IM,JM,LM,LATS,RC=STATUS)
-      VERIFY_(STATUS)
+      call UPDATE(IM,JM,LM,LATS,_RC)
     call MAPL_TimerOff(MAPL,"--UPDATE")
 
 !  All done with RUN
@@ -5825,10 +5758,6 @@ end subroutine RUN1
       character(len=ESMF_MAXSTR)          :: NAME
       type (ESMF_Field)                   :: FIELD
       type (ESMF_FieldBundle)             :: TR
-      type (ESMF_FieldBundle)             :: TRI
-      type (ESMF_FieldBundle)             :: DTG
-      type (ESMF_FieldBundle)             :: FSTAR
-      type (ESMF_FieldBundle)             :: DFSTAR
       real, dimension(:,:,:), pointer     :: PLE
       real, dimension(:,:,:), pointer     :: ZLE
       real, dimension(:,:,:), pointer     :: S, SOI, SINC, INTDIS, TOPDIS
@@ -5849,7 +5778,6 @@ end subroutine RUN1
       real, dimension(IM,JM,LM)           :: QT,SL,U,V,ZLO
       real, dimension(IM,JM,0:LM)         :: ZL0
       real, allocatable                   :: tmp3d(:,:,:)
-      integer, allocatable                :: KK(:)
       !  pointers to export of S after update
       real, dimension(:,:,:), pointer     :: SAFUPDATE
 
@@ -5868,7 +5796,7 @@ end subroutine RUN1
       real                                :: SHVC_ALPHA, SHVC_EFFECT, SHVC_SCALING 
       logical                             :: DO_SHVC
       logical                             :: ALLOC_TMP
-      integer                             :: KS, DO_SHOC
+      integer                             :: DO_SHOC
       real                                :: HGT_SURFACE, WGTSUM, CAP_INTDIS, CAP_TOPDIS
 
       ! For idealized SCM surface layer
@@ -5884,80 +5812,70 @@ end subroutine RUN1
 
       ALLOC_TMP = .FALSE.
 
-      call MAPL_GetPointer(INTERNAL, TKH , 'TKH' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, TKH , 'TKH' , _RC)
+      call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , _RC)
 
-      call MAPL_GetPointer(EXPORT, QTX      , 'QT'       , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, SLX      , 'SL'       , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, QTFLXTRB , 'QTFLXTRB' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, SLFLXTRB , 'SLFLXTRB' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, UFLXTRB  , 'UFLXTRB'  , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, VFLXTRB  , 'VFLXTRB'  , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, QTX      , 'QT'       , ALLOC=.TRUE., _RC)
+      call MAPL_GetPointer(EXPORT, SLX      , 'SL'       , ALLOC=.TRUE., _RC)
+      call MAPL_GetPointer(EXPORT, QTFLXTRB , 'QTFLXTRB' , _RC)
+      call MAPL_GetPointer(EXPORT, SLFLXTRB , 'SLFLXTRB' , _RC)
+      call MAPL_GetPointer(EXPORT, UFLXTRB  , 'UFLXTRB'  , _RC)
+      call MAPL_GetPointer(EXPORT, VFLXTRB  , 'VFLXTRB'  , _RC)
 
       ! MF contribution, used to calculate TRB fluxes above
-      call MAPL_GetPointer(INTERNAL, SLFLXMF  , 'SLFLXMF'  , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, QTFLXMF  , 'QTFLXMF'  , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, MFAW     , 'MFAW'     , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, SLFLXMF  , 'SLFLXMF'  , _RC)
+      call MAPL_GetPointer(INTERNAL, QTFLXMF  , 'QTFLXMF'  , _RC)
+      call MAPL_GetPointer(INTERNAL, MFAW     , 'MFAW'     , _RC)
       
       ! Used in update_moments for ADG PDF (requires all of above)
-      call MAPL_GetPointer(EXPORT, WSL,     'WSL'   , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, WQT,     'WQT'   , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, WSL,     'WSL'   , ALLOC=.TRUE., _RC)
+      call MAPL_GetPointer(EXPORT, WQT,     'WQT'   , ALLOC=.TRUE., _RC)
 
-      call MAPL_GetPointer(EXPORT, KETRB ,  'KETRB' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, KESRF ,  'KESRF' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, KETOP ,  'KETOP' , RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(EXPORT, KEINT ,  'KEINT' , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, KETRB ,  'KETRB' , _RC)
+      call MAPL_GetPointer(EXPORT, KESRF ,  'KESRF' , _RC)
+      call MAPL_GetPointer(EXPORT, KETOP ,  'KETOP' , _RC)
+      call MAPL_GetPointer(EXPORT, KEINT ,  'KEINT' , _RC)
 
-      call MAPL_GetPointer(EXPORT, DPDTTRB,  'DPDTTRB', RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, DPDTTRB,  'DPDTTRB', _RC)
 
       call MAPL_GetPointer(EXPORT, SRFDIS,  'SRFDIS',                  &
                        alloc=associated(KETRB) .or. associated(KESRF), &
-                                                              RC=STATUS)
-      VERIFY_(STATUS)
+                                                              _RC)
       call MAPL_GetPointer(EXPORT, INTDIS,  'INTDIS',                  &
                        alloc=associated(KETRB) .or. associated(KEINT), &
-                                                              RC=STATUS)
-      VERIFY_(STATUS)
+                                                              _RC)
       call MAPL_GetPointer(EXPORT, TOPDIS,  'TOPDIS',                  &
                        alloc=associated(KETRB) .or. associated(KETOP), &
-                                                              RC=STATUS)
-      VERIFY_(STATUS)
+                                                              _RC)
 
                       HGT_SURFACE = 50.0
       if (LM .eq. 72) HGT_SURFACE =  0.0
-      call MAPL_GetResource( MAPL, HGT_SURFACE, 'HGT_SURFACE:', default=HGT_SURFACE, RC=STATUS )
-      VERIFY_(STATUS)
+      call MAPL_GetResource( MAPL, HGT_SURFACE, 'HGT_SURFACE:', default=HGT_SURFACE, _RC)
 
                       CAP_INTDIS = 1.0 ! Kelvin [per time step done when applied]                 
       if (LM .eq. 72) CAP_INTDIS = 0.0
-      call MAPL_GetResource (MAPL, CAP_INTDIS,   trim(COMP_NAME)//"_CAP_INTDIS:",     default=CAP_INTDIS,  RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetResource (MAPL, CAP_INTDIS,   trim(COMP_NAME)//"_CAP_INTDIS:",     default=CAP_INTDIS,  _RC)
 
                       CAP_TOPDIS = 1.0 ! Kelvin [per time step done when applied]                 
       if (LM .eq. 72) CAP_TOPDIS = 0.0
-      call MAPL_GetResource (MAPL, CAP_TOPDIS,   trim(COMP_NAME)//"_CAP_TOPDIS:",     default=CAP_TOPDIS,  RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetResource (MAPL, CAP_TOPDIS,   trim(COMP_NAME)//"_CAP_TOPDIS:",     default=CAP_TOPDIS,  _RC)
 
-      call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", default=0, RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", default=0, _RC)
 
 
 ! SHVC Resource parameters. SHVC_EFFECT can be set to zero to turn-off SHVC.
 ! SHVC_EFFECT = 1. is the tuned value for  2 degree horizontal resolution.
 ! It should be set to a lower number at higher resolution.
 
-      call MAPL_GetResource( MAPL, SHVC_EFFECT, 'SHVC_EFFECT:', default=0.   , RC=STATUS )
-      VERIFY_(STATUS)
+      call MAPL_GetResource( MAPL, SHVC_EFFECT, 'SHVC_EFFECT:', default=0.   , _RC)
 
       DO_SHVC = SHVC_EFFECT > 0.0
 
       if(DO_SHVC) then
-         call MAPL_GetResource( MAPL, SHVC_CRIT,   'SHVC_CRIT:'  , default=300. , RC=STATUS )
-         VERIFY_(STATUS)
-         call MAPL_GetResource( MAPL, SHVC_ALPHA,  'SHVC_ALPHA:' , default=1.   , RC=STATUS )
-         VERIFY_(STATUS)
-         call MAPL_GetResource( MAPL, SHVC_1500,   'SHVC_1500:'  , default=2100., RC=STATUS )
-         VERIFY_(STATUS)
-         call MAPL_GetResource( MAPL, SHVC_ZDEPTH, 'SHVC_ZDEPTH:', default=3500., RC=STATUS )
-         VERIFY_(STATUS)
+         call MAPL_GetResource( MAPL, SHVC_CRIT,   'SHVC_CRIT:'  , default=300. , _RC)
+         call MAPL_GetResource( MAPL, SHVC_ALPHA,  'SHVC_ALPHA:' , default=1.   , _RC)
+         call MAPL_GetResource( MAPL, SHVC_1500,   'SHVC_1500:'  , default=2100., _RC)
+         call MAPL_GetResource( MAPL, SHVC_ZDEPTH, 'SHVC_ZDEPTH:', default=3500., _RC)
          call MAPL_GetResource( MAPL, SHVC_SCALING,'SHVC_SCALING:',default=1.0  , RC=STATUS )
       end if
 
@@ -5969,62 +5887,29 @@ end subroutine RUN1
 ! Get imports
 !------------
 
-      call MAPL_GetPointer(IMPORT,    PLE,     'PLE', RC=STATUS); VERIFY_(STATUS)
-      call MAPL_GetPointer(IMPORT,    ZLE,     'ZLE', RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(IMPORT,    PLE,     'PLE', _RC)
+      call MAPL_GetPointer(IMPORT,    ZLE,     'ZLE', _RC)
 
 ! Get the tendecy sensitivities computed in RUN1
 !-----------------------------------------------
 
-      call MAPL_GetPointer(INTERNAL, DKS,   'DKS',   RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, DKV,   'DKV',   RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, DKQ,   'DKQ',   RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, DKS,   'DKS',   _RC)
+      call MAPL_GetPointer(INTERNAL, DKV,   'DKV',   _RC)
+      call MAPL_GetPointer(INTERNAL, DKQ,   'DKQ',   _RC)
 
-      call MAPL_GetPointer(INTERNAL, EKV,   'EKV',   RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, FKV,   'FKV',   RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(INTERNAL, SINC,  'SINC',    RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, EKV,   'EKV',   _RC)
+      call MAPL_GetPointer(INTERNAL, FKV,   'FKV',   _RC)
+      call MAPL_GetPointer(INTERNAL, SINC,  'SINC',    _RC)
 
-! Get the bundles containing the quantities to be diffused, 
-!     their tendencies, their surface values, their surface
-!     fluxes, and the derivatives of their surface fluxes
-!     wrt the surface values. 
-!----------------------------------------------------------
+! Get the bundle containing the quantities to be diffused.
+!---------------------------------------------------------
 
-      call ESMF_StateGet(IMPORT, 'TR' ,    TR,     RC=STATUS); VERIFY_(STATUS)
-      call ESMF_StateGet(IMPORT, 'DTG',    DTG,    RC=STATUS); VERIFY_(STATUS)
+      call ESMF_StateGet(IMPORT, 'TR' ,    TR,     _RC)
 
-      call ESMF_StateGet(EXPORT, 'TRI',    TRI,    RC=STATUS); VERIFY_(STATUS)
-      call ESMF_StateGet(EXPORT, 'FSTAR' , FSTAR,  RC=STATUS); VERIFY_(STATUS)
-      call ESMF_StateGet(EXPORT, 'DFSTAR', DFSTAR, RC=STATUS); VERIFY_(STATUS)
+! Count them
+!-----------
 
-! Count them...
-!--------------
-
-      call ESMF_FieldBundleGet(TR , FieldCount=KM, RC=STATUS)
-      VERIFY_(STATUS)
-
-! and make sure the other bundles are the same.
-!----------------------------------------------
-
-      call ESMF_FieldBundleGet(DTG, FieldCount=K , RC=STATUS)
-      VERIFY_(STATUS)
-
-      _ASSERT(KM==K,'needs informative message')
-
-! KK gives the order in which quantities will be process.
-!--------------------------------------------------------
-
-      allocate(KK(KM), stat=STATUS)
-      VERIFY_(STATUS)
-
-      do K = 1,KM
-         KK(K) = K
-      end do
+      call ESMF_FieldBundleGet(TR , FieldCount=KM, _RC)
 
 ! Clear the accumulators for the dissipation.
 !--------------------------------------------
@@ -6050,11 +5935,11 @@ end subroutine RUN1
       DZ = ZLE(:,:,0:LM-1) - ZLE(:,:,1:LM) ! Layer thickness (positive m)
 
 ! Diagnostics
-      call MAPL_GetPointer(EXPORT, HGTLM5 ,  'HGTLM5' , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, HGTLM5 ,  'HGTLM5' , _RC)
       if(associated(HGTLM5)) then
          HGTLM5 = ZL0(:,:,LM-5)
       end if
-      call MAPL_GetPointer(EXPORT, LM50M ,  'LM50M' , RC=STATUS); VERIFY_(STATUS)
+      call MAPL_GetPointer(EXPORT, LM50M ,  'LM50M' , _RC)
       if(associated(LM50M)) then
          LM50M = LM
          do L=LM,2,-1
@@ -6103,24 +5988,9 @@ end subroutine RUN1
 
       SHVC_INIT: if(DO_SHVC) then
 
-! Ensure that S is processed first. This only matters for SHVC
-!-------------------------------------------------------------
-
-         KS = 0
-
-         do K = 1,KM
-            call ESMF_FieldBundleGet(TR, K, FIELD, RC=STATUS)
-            VERIFY_(STATUS)
-
-            call ESMF_FieldGet(FIELD, name=NAME, RC=STATUS)
-            VERIFY_(STATUS)
-
-            if    (NAME == 'S') then
-               KS=KK(1); KK(1)=K; KK(K)=KS
-            end if
-         end do
-
-         _ASSERT(KS /= 0 ,'needs informative message')
+! SHVC requires S to be processed before Q; S is always the first quantity
+!  diffused (see the TRACERS loop below).
+!-------------------------------------------------------------------------
 
 ! SHVC super-layers
 !------------------
@@ -6172,64 +6042,80 @@ end subroutine RUN1
 
 ! Get pointer to export S after update required for SYNCTQ (ALLOC=.TRUE.)
 !----------------------------------------------------
-    call MAPL_GetPointer(EXPORT, SAFUPDATE ,  'SAFUPDATE' , ALLOC=.TRUE., RC=STATUS); VERIFY_(STATUS)
-
-! Loop over all quantities to be diffused.
-!-----------------------------------------
+    call MAPL_GetPointer(EXPORT, SAFUPDATE ,  'SAFUPDATE' , ALLOC=.TRUE., _RC)
 
        if (associated(INTDIS) .and. DO_SHOC /= 0) then
           INTDIS(:,:,1:LM) = -1.*TKEDISS(:,:,1:LM)*DP(:,:,1:LM)/MAPL_CP
        endif
 
-       TRACERS: do KS=1,KM
+! Loop over all quantities to be diffused: first those diffused directly
+!  (see DIRECT_NAME; S is first, as SHVC requires), then the fields in the
+!  TR bundle.
+!----------------------------------------------------------------------
 
-         K = KK(KS)
+       TRACERS: do K=1,KM+NDIRECT
+
+         if (K <= NDIRECT) then
+
+            NAME     = DIRECT_NAME(K)
+            TYPE     = DIRECT_TYPE(K)
+            WEIGHTED = DIRECT_WEIGHTED(K)
+            FRIENDLY = DIRECT_FRIENDLY(K)
+            if (DIRECT_INTERNAL(K)) then
+               call MAPL_GetPointer(INTERNAL, S, trim(NAME), _RC)
+            else
+               call MAPL_GetPointer(IMPORT,   S, trim(NAME), _RC)
+            end if
+
+         else
 
 ! Get Kth field from bundle
 !--------------------------
           
-         call ESMF_FieldBundleGet(TR, K, FIELD, RC=STATUS)
-         VERIFY_(STATUS)
+            call ESMF_FieldBundleGet(TR, K-NDIRECT, FIELD, _RC)
 
-         call ESMF_FieldGet(FIELD, name=NAME, RC=STATUS)
-         VERIFY_(STATUS)
+            call ESMF_FieldGet(FIELD, name=NAME, _RC)
 
 ! Get item's diffusion type (U, S or Q; default is Q)
 !----------------------------------------------------
 
-         call ESMF_AttributeGet(FIELD, NAME="DiffuseLike",         &
-              VALUE=TYPE, DEFAULTVALUE=dflt_Q,    RC=STATUS)
-         VERIFY_(STATUS)
+            call ESMF_AttributeGet(FIELD, NAME="DiffuseLike",         &
+                 VALUE=TYPE, DEFAULTVALUE=dflt_Q,    _RC)
 
 ! Get item's friendly status (default is not friendly)
 !-----------------------------------------------------
 
-         call ESMF_AttributeGet(FIELD, NAME="FriendlyToTURBULENCE", &
-              VALUE=Friendly, DEFAULTVALUE=dflt_false,    RC=STATUS)
-         VERIFY_(STATUS)
+            call ESMF_AttributeGet(FIELD, NAME="FriendlyToTURBULENCE", &
+                 VALUE=Friendly, DEFAULTVALUE=dflt_false,    _RC)
 
 ! Get item's weighting (default is unweighted tendencies)
 !--------------------------------------------------------
 
-         call ESMF_AttributeGet(FIELD, NAME="WeightedTendency",    &
-              VALUE=WEIGHTED, DEFAULTVALUE=dflt_false,    RC=STATUS)
-         VERIFY_(STATUS)
+            call ESMF_AttributeGet(FIELD, NAME="WeightedTendency",    &
+                 VALUE=WEIGHTED, DEFAULTVALUE=dflt_false,    _RC)
 
-! Get pointers to the quantity, its tendency, its surface increment,
-!   the preliminary surface flux, and the sensitivity of the surface
-!   flux to the surface value.
+! Get pointer to the quantity
+! ---------------------------
+
+            call ESMFL_BundleGetPointerToData(TR    ,      NAME,         S  , _RC)
+
+         end if
+
+! Get pointer to its tendency, if requested
+! -----------------------------------------
+
+         call GetTendency(EXPORT, NAME, SOI, _RC)
+
+! Get pointers to the surface increment, the preliminary surface flux,
+!   and the sensitivity of the surface flux to the surface value.
 ! ------------------------------------------------------------------
-
-         call ESMFL_BundleGetPointerToData(TR    ,      NAME,         S  , RC=STATUS)
-         VERIFY_(STATUS)
-         call ESMFL_BundleGetPointerToData(TRI   , trim(NAME)//'IT' , SOI, RC=STATUS)
-         VERIFY_(STATUS)
-         call ESMFL_BundleGetPointerToData(DTG   , trim(NAME)//'DEL', DSG, RC=STATUS)
-         VERIFY_(STATUS)
-         call ESMFL_BundleGetPointerToData(FSTAR , trim(NAME)//'FLX', SF , RC=STATUS)
-         VERIFY_(STATUS)
-         call ESMFL_BundleGetPointerToData(DFSTAR, trim(NAME)//'DFL', SDF, RC=STATUS)
-         VERIFY_(STATUS)
+         nullify(DSG, SF, SDF)
+         select case (trim(NAME))
+         case ('S','U','V','Q')
+            call MAPL_GetPointer(IMPORT, DSG, trim(NAME)//'DEL', _RC)
+            call MAPL_GetPointer(EXPORT, SF , trim(NAME)//'FLX', _RC)
+            call MAPL_GetPointer(EXPORT, SDF, trim(NAME)//'DFL', _RC)
+         end select
 
 !  Point to the appropriate sensitivity
 !--------------------------------------
@@ -6479,8 +6365,6 @@ end subroutine RUN1
 
 ! End loop over all quantities to be diffused
 !--------------------------------------------
-
-      deallocate(KK)
 
       if (ALLOC_TMP) allocate(tmp3d(IM,JM,0:LM))
 
@@ -7421,26 +7305,83 @@ end subroutine ComputeMOScalingInterlevel
     return
   end subroutine VTRISOLVE
 
-!   subroutine SHOC_Finalize(gc, import, export, rc)
+!=============================================================================
 
-!    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component
-!    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
-!    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
-!    integer, optional,   intent(  out) :: RC     ! Error code
-   
-!    type (MAPL_MetaComp), pointer   :: MAPL
-   
-!    ! Get my internal MAPL_Generic state
-!    !-----------------------------------
-!    call MAPL_GetObjectFromGC ( GC, MAPL, RC=STATUS)
-!    VERIFY_(STATUS)
+! Points PTR at the turbulence tendency export for the diffused quantity
+!  NAME (QVIT for Q, otherwise NAMEIT). PTR is left unassociated if there
+!  is no such export or it has not been allocated.
 
+  subroutine GetTendency(EXPORT, NAME, PTR, RC)
+    type(ESMF_State),                intent(inout) :: EXPORT
+    character(len=*),                intent(in   ) :: NAME
+    real, dimension(:,:,:), pointer                :: PTR
+    integer, optional,               intent(  out) :: RC
 
-!    if (USE_PYTURB_SHOC) then
-!       call MAPL_pybridge_gcfinalize( "pyMoist.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT )
-!    endif
+    character(len=ESMF_MAXSTR), parameter :: IAm='GetTendency'
+    integer                               :: STATUS
+    character(len=ESMF_MAXSTR)            :: TNAME
+    type(ESMF_StateItem_Flag)             :: itemType
 
-! end subroutine SHOC_Finalize
+    if (trim(NAME) == 'Q') then
+       TNAME = 'QVIT'
+    else
+       TNAME = trim(NAME)//'IT'
+    end if
+
+    nullify(PTR)
+    call ESMF_StateGet(EXPORT, TNAME, itemType=itemType, _RC)
+    if (itemType == ESMF_STATEITEM_FIELD) then
+       call MAPL_GetPointer(EXPORT, PTR, TNAME, _RC)
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine GetTendency
+
+!=============================================================================
+
+! Returns the names listed under TRI_increments:: in CF (empty if none).
+!  bundleParser.py adds a name for every TRI%NAMEIT requested in History, so
+!  names whose tendency is already a built-in export (S, U, V, TKESHOC, Q,
+!  QLLS, QILS) are skipped, as are repeated names.
+
+  subroutine GetTriIncrements(CF, NAMES, RC)
+    type(ESMF_Config),                       intent(inout) :: CF
+    character(len=ESMF_MAXSTR), allocatable, intent(  out) :: NAMES(:)
+    integer, optional,                       intent(  out) :: RC
+
+    character(len=ESMF_MAXSTR), parameter :: IAm='GetTriIncrements'
+    integer                               :: STATUS
+    integer                               :: I, N, NQ, nCols
+    character(len=ESMF_MAXSTR)            :: NAME
+    character(len=ESMF_MAXSTR), allocatable :: ALL_NAMES(:)
+
+    character(len=*), parameter :: BUILTIN(7) = &
+         [character(len=7) :: 'S', 'U', 'V', 'TKESHOC', 'Q', 'QLLS', 'QILS']
+
+    NQ = 0
+    call ESMF_ConfigGetDim (CF, NQ, nCols, label=('TRI_increments::'), rc=STATUS)
+    if (STATUS /= ESMF_SUCCESS) NQ = 0
+
+    allocate (ALL_NAMES(NQ), __STAT__)
+    N = 0
+    if (NQ > 0) then
+       call ESMF_ConfigFindLabel (CF, ('TRI_increments::'), _RC)
+       do I = 1, NQ
+          call ESMF_ConfigNextLine(CF, _RC)
+          call ESMF_ConfigGetAttribute(CF, NAME, _RC)
+          if (any(BUILTIN == NAME)) cycle
+          if (any(ALL_NAMES(1:N) == NAME)) cycle
+          N = N + 1
+          ALL_NAMES(N) = NAME
+       end do
+    end if
+
+    allocate (NAMES(N), __STAT__)
+    NAMES = ALL_NAMES(1:N)
+    deallocate (ALL_NAMES)
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine GetTriIncrements
 
 
 end module GEOS_TurbulenceGridCompMod

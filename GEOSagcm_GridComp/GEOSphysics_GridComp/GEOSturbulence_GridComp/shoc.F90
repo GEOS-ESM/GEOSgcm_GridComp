@@ -567,6 +567,7 @@ contains
 ! Local variables
     real    wrk, wrk1, wrk2, wrk3
     integer i, j, k, kk, kl, ku, kb, kc
+    real :: z_target, z_transition_width, kludge_weight, kludge_factor
 
     do k=1,nzm
       kb = k-1
