@@ -14,7 +14,7 @@ module GeosLisTransfer
    implicit none
    private
 
-     public :: geos_to_lis, lis_to_geos
+   public :: geos_to_lis, lis_to_geos
    public :: create_lis_grid
    public :: convert_mapl_locstream_to_esmf
    public :: make_lis_to_geos_route
@@ -159,7 +159,8 @@ contains
       real(real32), allocatable, target :: grid_values(:, :), tile_values(:)
 
       call ESMF_LocStreamGetBounds(geos_esmf_locstream, localDE=0, exclusiveCount=local_count, _RC)
-      allocate(grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), tile_values(local_count), _STAT)
+      allocate(grid_values(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), source=0.0_real32, _STAT)
+      allocate(tile_values(local_count), source=0.0_real32, _STAT)
       src_field = wrap_lis_grid_values(lis_grid, grid_values, _RC)
       dst_field = wrap_geos_tile_values(geos_esmf_locstream, tile_values, _RC)
 

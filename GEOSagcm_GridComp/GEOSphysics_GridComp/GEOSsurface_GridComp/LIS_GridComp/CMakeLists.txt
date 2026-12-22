@@ -35,3 +35,5 @@ set_target_properties (${this} PROPERTIES LINKER_LANGUAGE Fortran)
 # -z notext tells the linker to allow the resulting text relocations
 # instead of requiring PIC everywhere.
 target_link_options (${this} PRIVATE -Wl,-z,notext)
+
+add_subdirectory (tests EXCLUDE_FROM_ALL)
