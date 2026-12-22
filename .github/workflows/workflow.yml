@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [ifort, gfortran-15, ifx]
+        compiler: [gfortran-15, ifx]
         build-type: [Debug]
         # Turn off GEOSldas until we can update for FMS 2026
         #fixture-repo: [GEOS-ESM/GEOSgcm, GEOS-ESM/GEOSldas]
