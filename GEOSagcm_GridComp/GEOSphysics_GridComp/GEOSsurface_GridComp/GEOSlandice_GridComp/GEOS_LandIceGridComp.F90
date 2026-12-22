@@ -673,6 +673,15 @@ module GEOS_LandiceGridCompMod
                                            RC=STATUS  )
   VERIFY_(STATUS)
 
+  call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'rate_of_energy_change_due_to_repartition',   &
+    UNITS              = 'W m-2 '                ,&
+    SHORT_NAME         = 'DHREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
 
   call MAPL_AddExportSpec(GC,                    &
     LONG_NAME          = 'frozen_runoff_due_to_fixed_max_depth',   &
@@ -2693,6 +2702,7 @@ contains
    real, pointer, dimension(:,:)  :: WEPERC
    real, pointer, dimension(:,:)  :: WEREP
    real, pointer, dimension(:  )  :: WEREPT
+   real, pointer, dimension(:  )  :: DHREPT
    real, pointer, dimension(:  )  :: WEBOT
    real, pointer, dimension(:,:)  :: WEDENS
    real, pointer, dimension(:  )  :: EVAPOUT
@@ -2871,6 +2881,8 @@ contains
    real,    allocatable           :: WESNN(:,:)
    real,    allocatable           :: HTSNN(:,:)
    real,    allocatable           :: SNDZN(:,:)
+
+   real,    allocatable           :: HTSNREPAR(:,:)
 
 
    ! snow albedo calculation stuff
@@ -3063,6 +3075,7 @@ end if
    call MAPL_GetPointer(EXPORT,WEDENS , 'WESNDENS' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEREP  , 'WESNREPAR', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEREPT  , 'WESNREPART', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,DHREPT  , 'DHREPART', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEBOT  , 'WESNBOT', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,QST    , 'QST'    , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,TST    , 'TST'    , RC=STATUS); VERIFY_(STATUS)
@@ -3250,6 +3263,7 @@ end if
     allocate(WESNPERC(NT,NUM_SNOW_LAYERS),            &
              WESNDENS(NT,NUM_SNOW_LAYERS),            &
              WESNREPAR(NT,NUM_SNOW_LAYERS),           &
+             HTSNREPAR(NT,NUM_SNOW_LAYERS),           &
              STAT=STATUS)
     VERIFY_(STATUS)
     allocate(LANDICELT(NT) , STAT=STATUS)
@@ -3451,6 +3465,7 @@ end if
     WESNPERC  = 0.0
     WESNDENS  = 0.0
     WESNREPAR = 0.0
+    HTSNREPAR = 0.0
     RAINRF    = 0.0
     MLT       = 0.0
     LNDVR     = 0.0
@@ -3734,7 +3749,7 @@ end if
                   EVAPO(k),SHFO(k),LHFO(k),HCORR(k),ghflxsno(k),              &  ! out
                   SNDZSC(k), WESNPREC(k), SNDZPREC(k),SNDZ1PERC(k),           &  ! out
                   WESNPERC(k,:), WESNDENS(k,:), WESNREPAR(k,:), MLT(k),       &  ! out
-                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k)       )       ! out
+                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k), HTSNREPAR(k,:) )       ! out
 
              ! Snow impurities update
              if (N_CONST_LANDICE4SNWALB /= 0) then
@@ -4038,6 +4053,10 @@ end if
 
     if(associated(WEREPT )) then
        WEREPT =  sum(WESNREPAR,dim=2) / DT
+    end if
+
+    if(associated(DHREPT )) then
+       DHREPT =  sum(HTSNREPAR,dim=2) / DT 
     end if
 
     if(associated(WEBOT )) then
