@@ -643,7 +643,7 @@ contains
 !             qsatt =     omn  * qsatw(tabs(i,j,k),prsl(i,j,k))                &
 !                   + (1.-omn) * qsati(tabs(i,j,k),prsl(i,j,k))
 
-             ! COMMENTED OUT FOR NOW, USING GEOS_QSAT INSTEAD OF MAPL_QSAT KMF 10/28/26
+            !  Use GEOS_Qsat instead of MAPL_EQsat
             !  qsatt =     omn  * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqw)     &
             !        + (1.-omn) * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqi,OverIce=.TRUE.)
              qsatt =     omn  * GEOS_QsatLqu(tabs(i,j,k),prsl(i,j,k),dtqw)     &
