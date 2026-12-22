@@ -4,10 +4,10 @@
 ! Synthetic test of the production LIS-to-GEOS transfer
 ! No LIS configuration or input data are needed. From the build directory:
 !   make build-tests && ctest -L GEOS-LIS --output-on-failure
-! The ctests run 1 PET, 2 PETs, and 2 PETs with `empty` (PET 1 has no destination points).
-! Each run first checks the mapping, on the one-to-one layout and with one owned cell deactivated.
-! It then checks four value patterns with one stored route and newly allocated buffers.
-! Success prints PASS on each PET and exits normally; a failed check aborts the MPI run.
+! The ctests run 1 PET, 2 PETs, and 2 PETs with `empty` or `shared` destinations
+! Each run checks the baseline mapping, one deactivated cell, one moved centre, and two guards
+! It then checks four value patterns with one stored route and newly allocated buffers
+! Success prints PASS on each PET and exits normally; a failed check aborts the MPI run
 
 program test_lis_to_geos
 
@@ -32,7 +32,7 @@ program test_lis_to_geos
    integer, allocatable :: tile_ids(:)
    integer :: rc, pet, column, row, global_column, global_row, flat_index
    integer :: local_count, global_count, point, cell_id, owner, lower_width(2)
-   integer :: mismatch_counts(4)
+   integer :: mismatch_counts(4), expected_counts(4)
    character(len=32) :: mode
 
    call ESMF_Initialize(vm=vm, logkindflag=ESMF_LOGKIND_MULTI, _RC)
@@ -41,7 +41,7 @@ program test_lis_to_geos
    ! no argument - distribute destinations across PETs
    ! empty - put them all on PET 0 and requires multiple PETs
    call get_command_argument(1, mode)
-   _ASSERT(mode == '' .or. mode == 'empty', 'unknown test mode')
+   _ASSERT(mode == '' .or. mode == 'empty' .or. mode == 'shared', 'unknown test mode')
    _ASSERT(mode /= 'empty' .or. LIS_npes > 1, 'empty mode needs multiple PETs')
 
    ! Synthetic LIS grid
@@ -90,21 +90,22 @@ program test_lis_to_geos
    allocate(LIS_domain(NEST)%lon(LIS_rc%lnc(NEST) * LIS_rc%lnr(NEST)))
    allocate(LIS_domain(NEST)%lat(LIS_rc%lnc(NEST) * LIS_rc%lnr(NEST)))
 
-   ! Fill coordinates for the full local buffer, continuing the pattern through halos.
+   ! Fill coordinates for the full local buffer, continuing the pattern through halos
    do row = 1, LIS_rc%lnr(NEST)
-      ! Convert local row and column indices to global indices using the halo origins.
+      ! Convert local row and column indices to global indices using the halo origins
       global_row = LIS_nss_halo_ind(NEST, pet) + row - 1
       do column = 1, LIS_rc%lnc(NEST)
          global_column = LIS_ews_halo_ind(NEST, pet) + column - 1
-         ! Flatten the local rectangle with columns varying fastest, as LIS expects.
+         ! Flatten the local rectangle with columns varying fastest, as LIS expects
          flat_index = column + (row - 1) * LIS_rc%lnc(NEST)
-         ! Assign degree coordinates with one-degree spacing in each direction.
+         ! Assign degree coordinates with one-degree spacing in each direction
          LIS_domain(NEST)%lon(flat_index) = -100.0 + real(global_column)
          LIS_domain(NEST)%lat(flat_index) = 30.0 + real(global_row)
       end do
    end do
 
    ! Mapping check inputs: one-degree spacing, owned cells active, halo cells inactive
+   LIS_rc%lis_map_proj = 'latlon'
    LIS_domain(NEST)%dx = 1.0
    LIS_domain(NEST)%dy = 1.0
    allocate(LIS_domain(NEST)%gindex(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), source=-1)
@@ -134,6 +135,7 @@ program test_lis_to_geos
       if (owner /= LIS_localPet) cycle
       point = point + 1
       tile_ids(point) = cell_id
+      if (mode == 'shared' .and. cell_id == 2) tile_ids(point) = 1
    end do
 
    ! Create the ESMF LocStream for the local destinations
@@ -147,7 +149,7 @@ program test_lis_to_geos
       do point = 1, local_count
          global_column = mod(tile_ids(point) - 1, LIS_rc%gnc(NEST)) + 1
          global_row = (tile_ids(point) - 1) / LIS_rc%gnc(NEST) + 1
-         ! A small offset avoids coincident points while keeping the named cell uniquely nearest.
+         ! A small offset avoids coincident points while keeping the named cell uniquely nearest
          longitude(point) = -100.0_ESMF_KIND_R8 + global_column + 0.01_ESMF_KIND_R8
          latitude(point) = 30.0_ESMF_KIND_R8 + global_row + 0.01_ESMF_KIND_R8
       end do
@@ -156,13 +158,36 @@ program test_lis_to_geos
    ! Create the route handle for LIS to GEOS transfer
    call make_lis_to_geos_route(grid, stream, route, transpose_route, _RC)
 
-   ! One GEOS tile per owned cell, each 0.01 degrees from its centre: no mismatches
+   ! In shared mode, tiles on different PETs choose cell 1 and leave cell 2 unused.
+   expected_counts = 0
+   if (mode == 'shared') expected_counts = [0, 1, 1, 0]
    call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, _RC)
-   _ASSERT(all(mismatch_counts == 0), 'mapping check reports mismatches for a one-to-one mapping')
+   _ASSERT(all(mismatch_counts == expected_counts), 'unexpected baseline mapping counts')
    ! Deactivating one owned cell on PET 0 must show up as one inactive cell in use
    if (LIS_localPet == 0) LIS_domain(NEST)%gindex(lower_width(1) + 1, lower_width(2) + 1) = -1
+   expected_counts(4) = 1
    call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, _RC)
-   _ASSERT(all(mismatch_counts == [0, 0, 0, 1]), 'mapping check misses an inactive cell in use')
+   _ASSERT(all(mismatch_counts == expected_counts), 'mapping check misses an inactive cell in use')
+   ! The stored route is unchanged when the LIS coordinate array is modified
+   if (LIS_localPet == 0) then
+      LIS_domain(NEST)%gindex(lower_width(1) + 1, lower_width(2) + 1) = 1
+      flat_index = lower_width(1) + 1 + lower_width(2) * LIS_rc%lnc(NEST)
+      LIS_domain(NEST)%lon(flat_index) = LIS_domain(NEST)%lon(flat_index) + 1.0
+   end if
+   expected_counts(4) = 0
+   expected_counts(1) = 1
+   if (mode == 'shared') expected_counts(1) = 2
+   call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, _RC)
+   _ASSERT(all(mismatch_counts == expected_counts), 'mapping check misses tiles too far from their cell')
+
+   LIS_rc%lis_map_proj = 'lambert'
+   call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, rc=rc)
+   _ASSERT(rc /= ESMF_SUCCESS, 'mapping check accepts a non-latlon grid')
+   LIS_rc%lis_map_proj = 'latlon'
+   LIS_domain(NEST)%dy = 0.0
+   call check_lis_to_geos_route(grid, stream, route, transpose_route, mismatch_counts, rc=rc)
+   _ASSERT(rc /= ESMF_SUCCESS, 'mapping check accepts dy = 0')
+   LIS_domain(NEST)%dy = 1.0
 
    ! Run 4 transfers using the same route handle, with different source values
    ! 1: 1.0 - check if every destination receives a value
@@ -186,7 +211,7 @@ program test_lis_to_geos
    deallocate(LIS_ews_ind, LIS_ewe_ind, LIS_nss_ind, LIS_nse_ind)
    deallocate(LIS_ews_halo_ind, LIS_ewe_halo_ind, LIS_nss_halo_ind, LIS_nse_halo_ind)
    write(*, '(a,i0,a,i0,a)') 'PASS: PET ', LIS_localPet, ', ', local_count, &
-        ' destinations, four transfers, two mapping checks'
+      ' destinations, four transfers, three mapping checks, two guard checks'
    call ESMF_Finalize(rc=rc)
    if (rc /= ESMF_SUCCESS) stop 1
 
@@ -198,9 +223,9 @@ contains
       real(real32), allocatable :: original(:, :), expected(:)
       integer :: owned_column, owned_row, source_column, source_row, owned_id
 
-      ! Local allocatables are released on return, so every case wraps newly allocated buffers.
+      ! Local allocatables are released on return, so every case wraps newly allocated buffers
       allocate(source(LIS_rc%lnc(NEST), LIS_rc%lnr(NEST)), destination(local_count), expected(local_count))
-      ! Distinct sentinels expose halo reads and destinations left unwritten.
+      ! Distinct sentinels expose halo reads and destinations left unwritten
       source = -9999.0_real32
       destination = -8888.0_real32
       do owned_row = 1, 3
@@ -211,15 +236,15 @@ contains
             source(source_column, source_row) = test_value(case_number, owned_id)
          end do
       end do
-      ! Expected values come from destination cell IDs, independently of the stored route.
+      ! Expected values come from destination cell IDs, independently of the stored route
       do point = 1, local_count
          expected(point) = test_value(case_number, tile_ids(point))
       end do
       original = source
       call lis_to_geos(route, grid, source, stream, destination, _RC)
-      ! Nearest-neighbor copies these exactly representable integers without interpolation.
+      ! Nearest-neighbor copies these exactly representable integers without interpolation
       _ASSERT(all(destination == expected), 'destination values differ from expected nearest cells')
-      ! Field destruction must preserve the caller-owned source, including its halo padding.
+      ! Field destruction must preserve the caller-owned source, including its halo padding
       _ASSERT(all(source == original), 'source or halo values changed')
    end subroutine run_case
 

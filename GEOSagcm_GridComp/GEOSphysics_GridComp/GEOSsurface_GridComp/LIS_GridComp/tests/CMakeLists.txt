@@ -18,6 +18,9 @@ add_test (NAME LIS_GridComp.lis_to_geos.np2
 add_test (NAME LIS_GridComp.lis_to_geos.np2_empty
   COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${exe}> empty
 )
+add_test (NAME LIS_GridComp.lis_to_geos.np2_shared
+  COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:${exe}> shared
+)
 
 set_tests_properties (LIS_GridComp.lis_to_geos.np1 PROPERTIES LABELS "GEOS-LIS" PROCESSORS 1)
-set_tests_properties (LIS_GridComp.lis_to_geos.np2 LIS_GridComp.lis_to_geos.np2_empty PROPERTIES LABELS "GEOS-LIS" PROCESSORS 2)
+set_tests_properties (LIS_GridComp.lis_to_geos.np2 LIS_GridComp.lis_to_geos.np2_empty LIS_GridComp.lis_to_geos.np2_shared PROPERTIES LABELS "GEOS-LIS" PROCESSORS 2)

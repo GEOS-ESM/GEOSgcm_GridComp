@@ -178,7 +178,7 @@ contains
 
    ! Count GEOS tile/LIS cell mapping mismatches, summed over PETs
    ! mismatch_counts: [too far, shared, unused active, inactive used]
-   ! Assumes a latlon LIS grid (dx and dy in degrees) - call collectively in the component VM
+   ! Needs a latlon LIS grid - call collectively in the component VM
    subroutine check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, rc)
       type(ESMF_Grid), intent(in) :: lis_grid
       type(ESMF_LocStream), intent(in) :: geos_esmf_locstream
@@ -197,14 +197,12 @@ contains
       type(ESMF_Field) :: tile_field, grid_field
       type(ESMF_VM) :: vm
 
+      ! Elsewhere dx/dy are not degrees; LIS sets dy to 0 when DY is missing
+      _ASSERT(LIS_rc%lis_map_proj == 'latlon', 'mapping check needs a latlon LIS grid')
+      _ASSERT(min(LIS_domain(NEST)%dx, LIS_domain(NEST)%dy) > 0, 'dx and dy must be positive')
+
       pet_mismatch_counts = 0
       call ESMF_LocStreamGetBounds(geos_esmf_locstream, localDE=0, exclusiveCount=local_count, _RC)
-
-      ! Checks:
-      ! 1: GEOS tile is too far from the centre of its nearest LIS cell (stored route)
-      ! 2: LIS cell is shared by several GEOS tiles (transpose route)
-      ! 3: active LIS cell has no GEOS tile (transpose route)
-      ! 4: inactive LIS cell is used by a GEOS tile (transpose route)
 
       ! 1: distance from each GEOS tile to the centre of its nearest LIS cell
       ! LIS coordinates are flat, columns fastest, halos included
@@ -264,7 +262,7 @@ contains
 
       ! Sum the counts over PETs; every PET receives the totals
       call ESMF_VMGetCurrent(vm, _RC)
-      call ESMF_VMAllReduce(vm, pet_mismatch_counts, mismatch_counts, 4, ESMF_REDUCE_SUM, _RC)
+      call ESMF_VMAllReduce(vm, pet_mismatch_counts, mismatch_counts, size(pet_mismatch_counts), ESMF_REDUCE_SUM, _RC)
 
       _RETURN(_SUCCESS)
    end subroutine check_lis_to_geos_route

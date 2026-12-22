@@ -1,6 +1,6 @@
 # GEOS Tile to LIS Cell Mapping Check
 
-This note describes how to check the assumption in [TODO.md](TODO.md) that each GEOS land tile matches exactly one participating LIS cell, and each participating cell matches exactly one GEOS tile. The transpose-route check below is implemented and passes the GEOS-LIS ctests (1 PET, 2 PETs, and 2 PETs with an empty PET); it has not been run on a real LIS domain.
+This note describes how to check the assumption in [TODO.md](TODO.md) that each GEOS land tile matches exactly one participating LIS cell, and each participating cell matches exactly one GEOS tile. The transpose-route check below is implemented and passes all four GEOS-LIS ctests (`np1`, `np2`, `np2_empty`, and `np2_shared`), including the mismatch and guard checks; it has not been run on a real LIS domain.
 
 ## Terms
 
@@ -42,7 +42,7 @@ The check depends only on geometry, which is fixed after `Initialize`: GEOS tile
 
 Send LIS cell-centre longitude and latitude to the GEOS tiles through the stored route with `lis_to_geos`, then compare on each GEOS tile with its own coordinates, converted from radians to degrees, wrapping the longitude difference to ±180. Reduce the mismatch count across ranks.
 
-The tolerance is in degrees only when `LIS_rc%lis_map_proj == "latlon"`. `dx` and `dy` are read from the `DX` and `DY` attributes of the LIS domain file; `dy` is set to 0.0 if `DY` is missing. *Inferred:* for Lambert grids they are in km (`LIS_microMetCorrection.F90` treats `dx > 1` as km), so the check should require a latlon projection and positive spacing.
+The tolerance is in degrees only when `LIS_rc%lis_map_proj == "latlon"`. `dx` and `dy` are read from the `DX` and `DY` attributes of the LIS domain file; `dy` is set to 0.0 if `DY` is missing. *Inferred:* for Lambert grids they are in km (`LIS_microMetCorrection.F90` treats `dx > 1` as km), so the check asserts a latlon projection and positive spacing.
 
 ## Counting Methods for Checks 2 to 4
 
@@ -78,16 +78,16 @@ Cost: no new ESMF objects, but two full-domain arrays on every rank. Real32 hold
 All five steps are done. The check uses the transpose route, runs in `Initialize`, and handles latlon LIS grids only.
 
 1. **Return the transpose route:** add an optional `intent(out)` argument `transpose_route` to `make_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, rc)` in [GeosLisTransfer.F90](GeosLisTransfer.F90), passed to the existing `ESMF_FieldRegridStore` call as `transposeRoutehandle`. Callers that omit it get no transpose route.
-2. **Add the check:** a public, collective `check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, rc)` in the same module, returning the four counts summed across ranks.
+2. **Add the check:** a public, collective `check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, rc)` in the same module, returning the four counts summed across ranks. It first asserts `LIS_rc%lis_map_proj == 'latlon'` and positive `dx` and `dy`.
     - Distance: copy `LIS_domain(NEST)%lon` and `%lat` into halo-inclusive `(lnc, lnr)` real32 buffers, send them to the GEOS tiles with `lis_to_geos`, and compare with the LocStream's `ESMF:Lon` and `ESMF:Lat` keys, converted to degrees when the LocStream is `ESMF_COORDSYS_SPH_RAD`, with the longitude difference wrapped to ±180, against `0.5 * min(dx, dy)`.
     - Counts: wrap a GEOS tile field of 1.0 and a zeroed `(lnc, lnr)` LIS grid field with the existing private helpers, apply `ESMF_FieldRegrid` with the transpose route, and test owned cells only, using the same halo offsets as `wrap_lis_grid_values`.
     - Reduce the four integers with `ESMF_VMAllReduce` and `ESMF_REDUCE_SUM`. The check only returns the counts; the caller decides whether to fail.
-3. **Call it in `Initialize`:** in [LIS_GridComp.F90](LIS_GridComp.F90), after `make_lis_to_geos_route`, request the transpose route, run the check, print the counts on PET 0, and release the transpose route with `ESMF_FieldRegridRelease`; it is not kept in `CouplingGeometry`. Fail `Initialize` if any count is nonzero: one-to-one is required for now, and non-one-to-one mappings will be handled later. Add one-line notes there that the check is kept in `Initialize` on purpose, and that it assumes a latlon LIS grid (`dx` and `dy` in degrees) and ignores other projections.
-4. **Extend the ctest:** in [tests/test_lis_to_geos.F90](tests/test_lis_to_geos.F90), set `dx = dy = 1.0` and `gindex` (1 on owned cells, -1 on halo cells), request the transpose route, and right after creating the routes assert all four counts are 0. Then set one owned cell on PET 0 to `gindex = -1`, rerun, and assert the counts are `[0, 0, 0, 1]`. Release the transpose route. `lis_map_proj` is not set because the check does not read it.
+3. **Call it in `Initialize`:** in [LIS_GridComp.F90](LIS_GridComp.F90), after `make_lis_to_geos_route`, request the transpose route, run the check, release the transpose route with `ESMF_FieldRegridRelease` (also when the check fails), and print the counts on PET 0; it is not kept in `CouplingGeometry`. Fail `Initialize` if any count is nonzero: one-to-one is required for now, and non-one-to-one mappings will be handled later.
+4. **Extend the ctest:** in [tests/test_lis_to_geos.F90](tests/test_lis_to_geos.F90), set `lis_map_proj = 'latlon'`, `dx = dy = 1.0` and `gindex` (1 on owned cells, -1 on halo cells), and request the transpose route. Normal and `empty` modes expect `[0, 0, 0, 0]` initially, `[0, 0, 0, 1]` after deactivating PET 0's first owned cell, and `[1, 0, 0, 0]` after reactivating it and moving its centre one degree east. The `np2_shared` ctest moves cell 2's tile to cell 1 without changing its PET, leaving two tiles on different PETs sharing cell 1 and cell 2 unused; it expects `[0, 1, 1, 0]`, `[0, 1, 1, 1]`, and `[2, 1, 1, 0]` for those same checks. Every mode also checks for a nonzero return code with a non-latlon projection and with `dy = 0`, restoring the metadata afterward. All modes retain the four value transfers and release the transpose route. The build and all four GEOS-LIS ctests pass, including the shared-mode and guard additions.
 5. **Update the docs:** mark this note and the mapping item in [TODO.md](TODO.md) as implemented and passing the ctests, pending a run on a real LIS domain.
 
 ## Open Questions
 
 - Handling non-one-to-one mappings (shared cells, active cells without GEOS tiles); deferred, `Initialize` fails on them for now.
 - Whether GEOS tiles should match `gindex > 0` or `landmask == 1.0` cells.
-- The tolerance for non-latlon LIS projections; the check ignores them for now.
+- The tolerance for non-latlon LIS projections; the check fails on them for now.

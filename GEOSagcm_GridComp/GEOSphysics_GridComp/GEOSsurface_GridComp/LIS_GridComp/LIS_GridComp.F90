@@ -189,14 +189,13 @@ contains
       lis_grid = create_lis_grid(_RC)
       call make_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, _RC)
 
-      ! Kept in Initialize on purpose: the mapping is fixed after setup
-      ! Only latlon LIS grids are handled, elsewhere dx/dy are not degrees
-      call check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, _RC)
+      call check_lis_to_geos_route(lis_grid, geos_esmf_locstream, route, transpose_route, mismatch_counts, rc=status)
+      call ESMF_FieldRegridRelease(transpose_route, _RC)
+      _VERIFY(status)
       if (MAPL_Am_I_Root(vm)) then
          write(*, '(a, 4(1x, i0))') trim(IAm)//': GEOS tile/LIS cell mismatches '// &
               '[too far, shared, unused active, inactive used]:', mismatch_counts
       end if
-      call ESMF_FieldRegridRelease(transpose_route, _RC)
       ! Require one-to-one for now, non-one-to-one mappings will be handled later
       _ASSERT(all(mismatch_counts == 0), 'GEOS tiles and LIS cells do not map one-to-one')
 
