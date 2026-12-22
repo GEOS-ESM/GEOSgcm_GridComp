@@ -11,7 +11,6 @@ from .SHOCMF.translate_SetupDerivedInputs import TranslateSetupDerivedInputs
 from .SHOCMF.translate_SolveTke import TranslateSolveTke
 from .SHOCMF.translate_EnvironmentalTke import TranslateEnvironmentalTke
 from .SHOCMF.translate_FlipAndExport import TranslateFlipAndExport
-from .SHOCMF.translate_Diagnostics import TranslateDiagnostics
 from .SHOCMF.translate_RUN_SHOC import TranslateRUN_SHOC
 from .SHOCMF.translate_SetupInputs import TranslateSetupInputs
 from .SHOCMF.translate_SetupPreliminaryInputs import TranslateSetupPreliminaryInputs
@@ -37,7 +36,6 @@ from .SHOCMF.translate_ComputeExplicitSolverTendencies import (
 )
 from .SHOCMF.translate_AdjustSolverTendencies import TranslateAdjustSolverTendencies
 from .SHOCMF.translate_ComputeEntrainment import TranslateComputeEntrainment
-from .SHOCMF.translate_RUN_EDMF import TranslateRUN_EDMF
 
 __all__ = [
     "TranslateInvertInterfaceVars",
