@@ -290,11 +290,15 @@ class GFDL1MInterface(UserCode):
                 self._managed_state.fortran_to_ndsl()
                 # KPBL_SC is Fortran-indexed. Convert to Python index while Python numerics run, then restore before state copy-back.
                 self._state.boundary_layer.boundary_layer_level_for_uw_shallow_conv.field[:] -= 1
+                print("Saving NDSL State before pyGFDL1M call")
+                self._managed_state.record("GFDL1M-In")
 
             with TimedCUDAProfiler("GFDL 1M Numerics", {}):
                 self._get_code()(self._state)
 
             with TimedCUDAProfiler("GFDL 1M - State copy-back", {}):
+                print("Saving NDSL State after pyGFDL1M call")
+                self._managed_state.record("GFDL1M-Out")
                 self._state.boundary_layer.boundary_layer_level_for_uw_shallow_conv.field[:] += 1
                 self._managed_state.ndsl_to_fortran()
 
@@ -308,7 +312,7 @@ class GFDL1MInterface(UserCode):
         import_state: CVoidPointer,
         export_state: CVoidPointer,
     ):
-        pass
+        self._managed_state.save_recorded()
 
 
 CODE = GFDL1MInterface()

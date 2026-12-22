@@ -1,3 +1,4 @@
+import dataclasses
 from typing import Tuple
 
 import numpy.typing as npt
@@ -21,7 +22,7 @@ class MAPLManagedState:
         self._ndsl_state = py_state
         self._state_to_mapl_mapping: dict[str, Tuple[MAPLMemoryRepository, str]] = {}
         self._transfer_type = transfer_type
-        self._recorded_state: dict[str, xr.DataArray] = {}
+        self._recorded_state: dict[str, xr.Dataset] = {}
 
     def register(
         self,
@@ -148,10 +149,27 @@ class MAPLManagedState:
             cp.cuda.runtime.deviceSynchronize()
 
     def record(self, key: str) -> None:
+        def _state_to_dataset(state: State, prefix: str = "") -> xr.Dataset:
+            data_vars = {}
+            for field in dataclasses.fields(state):
+                value = getattr(state, field.name)
+                if value is None:
+                    continue
+
+                name = f"{prefix}.{field.name}" if prefix else field.name
+                if dataclasses.is_dataclass(value):
+                    nested = _state_to_dataset(value, name)
+                    data_vars.update(nested.data_vars)
+                else:
+                    data_vars[name] = value.field_as_xarray
+
+            return xr.Dataset(data_vars=data_vars)
+
+        recorded_state = _state_to_dataset(self._ndsl_state).copy(deep=True)
         if key not in self._recorded_state:
-            self._recorded_state[key] = self._ndsl_state.to_xarray().copy(deep=True)
+            self._recorded_state[key] = recorded_state
         else:
-            self._recorded_state[key] = xr.concat([self._recorded_state[key], self._ndsl_state.to_xarray()], dim="timestep")
+            self._recorded_state[key] = xr.concat([self._recorded_state[key], recorded_state], dim="timestep")
 
     def save_recorded(self) -> None:
         for key, recorded_state in self._recorded_state.items():
