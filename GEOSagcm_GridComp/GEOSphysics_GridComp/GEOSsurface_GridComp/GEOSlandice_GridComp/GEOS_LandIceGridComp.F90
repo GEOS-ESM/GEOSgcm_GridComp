@@ -1015,6 +1015,15 @@ call MAPL_AddExportSpec(GC                  ,&
        VLOCATION          = MAPL_VLocationNone          ,&
        RC=STATUS  )
   VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'spurious_energy_in_ice_from_clipping_top_layer_at_melting_point',&
+       UNITS              = 'W m-2'                     ,&
+       SHORT_NAME         = 'SPICEGLC'                  ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
  
   call MAPL_AddExportSpec(GC                  ,&
        LONG_NAME          = 'snowpack_evaporation_over_glaciated_surface',&
@@ -2704,7 +2713,8 @@ contains
    real, pointer, dimension(:  )  :: DHGLC       ! total energy change over glacier
    real, pointer, dimension(:  )  :: DHGLCSRF    ! total energy change over glacier for surface only
    real, pointer, dimension(:  )  :: DASNOW      ! change in snow fraction over the step
-   real, pointer, dimension(:  )  :: DHGLCFR     ! part of DHGLC caused by the change in snow fraction 
+   real, pointer, dimension(:  )  :: DHGLCFR     ! part of DHGLC caused by the change in snow fraction
+   real, pointer, dimension(:  )  :: SPICE       ! spurious ice energy: surface flux exported at the clipped top-layer temperature but not absorbed by ice or melt 
    real, pointer, dimension(:  )  :: DSNOMAS
    real, pointer, dimension(:  )  :: EVAPSNO 
    real, pointer, dimension(:)   :: RMELTDU001
@@ -2807,6 +2817,7 @@ contains
    real,    allocatable           :: DTS(:)
    real,    allocatable           :: DQS(:)
    real,    allocatable           :: SWN(:)
+   real,    allocatable           :: CLIPF(:)
    real,    allocatable           :: DIF(:)
    real,    allocatable           :: ULW(:)
    real,    allocatable           :: ALWN(:)
@@ -3029,6 +3040,7 @@ end if
    call MAPL_GetPointer(EXPORT,DHGLCFR,'DHGLCFR'   , RC=STATUS); VERIFY_(STATUS)        ! energy change from fraction change  
    call MAPL_GetPointer(EXPORT,DHGLCSRF,'DHGLCSRF' , RC=STATUS); VERIFY_(STATUS)        ! export surface energy change
    call MAPL_GetPointer(EXPORT,DSNOMAS,'DSNOMASGLC', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,SPICE,'SPICEGLC', RC=STATUS); VERIFY_(STATUS)            ! spurious ice energy
    call MAPL_GetPointer(EXPORT,EVAPSNO,'EVAPSNOGLC', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,RUNOFF, 'RUNOFFGLC',  RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,RAINRFZ, 'RAINRFZ', RC=STATUS); VERIFY_(STATUS)
@@ -3142,6 +3154,8 @@ end if
     allocate(MLT (NT), STAT=STATUS)
     VERIFY_(STATUS)
     allocate(DTS (NT), STAT=STATUS)
+    VERIFY_(STATUS)
+    allocate(CLIPF(NT), STAT=STATUS)
     VERIFY_(STATUS)
     allocate(DQS (NT), STAT=STATUS)
     VERIFY_(STATUS)
@@ -3437,6 +3451,7 @@ end if
     SHFO      = 0.0
     LHFO      = 0.0
     DTS       = 0.0
+    CLIPF     = 0.0
 
     ! just to be safe
     DRHO0     = 0.0
@@ -3533,15 +3548,15 @@ end if
           DHGLC = DHGLC - HTSN(:,L)   !HTSN is tile mean when exported from snowrt
        enddo
        do L=1,NUM_ICE_LAYERS
-          DHGLC = DHGLC - FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
-                        - FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
+          DHGLC = DHGLC - FR(:,ICE) *cpw*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
+                        - FR(:,SNOW)*cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
     endif
 
     ! Top (first) snow layer and top (first) ice layer only; DHGLCSRF temporarily holds -(energy before).
     if(associated(DHGLCSRF)) then
        DHGLCSRF = DHGLCSRF -  HTSN(:,1) -                                                  &
-            FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
+            FR(:,ICE)*cpw*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
     endif
 
     ! Snow pack mass (sum of WESN over snow layers) before the update; DELSNOWMASS temporarily holds -(mass before).
@@ -3560,7 +3575,7 @@ end if
     if(associated(DHGLCFR)) then
        DHGLCFR = 0.0
        do L=1,NUM_ICE_LAYERS
-          DHGLCFR = DHGLCFR + MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-TICE(:,ICE,L))
+          DHGLCFR = DHGLCFR + cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-TICE(:,ICE,L))
        enddo
     endif
 
@@ -3641,7 +3656,7 @@ end if
        DIF = 0.0
        ULW = ALWN + BLWN*TS(:,N)
 
-       LANDICECAP = (MAPL_RHOWTR*MAPL_CAPICE*LANDICEDEPTH) !I dont think this is currently used for anything and I am  not sure that it is correct because it uses water density, not ice density.
+       LANDICECAP = (MAPL_RHOWTR*cpw*LANDICEDEPTH) !I dont think this is currently used for anything and I am  not sure that it is correct because it uses water density, not ice density.
 
        EVAPI   = LHF / MAPL_ALHS            ! LHF needed in solveicelayer(); EVAPI   needed in snowrt()
        DEVAPDT = LHD / MAPL_ALHS            ! LHD needed in solveicelayer(); DEVAPDT needed in snowrt()
@@ -3662,7 +3677,7 @@ end if
                                  dlhdtc=LHD(k),dhsdtc=SHD(k),dhlwtc=BLWN(k),rain=RAIN(k),    &
                                  rainrf=RAINRF(k),                                          &
                                  lhflux=LHFO(k),shflux=SHFO(k),hlwout=HLWO(k),evapout=EVAPO(k), &
-                                 ghflxice=ghflxice(k))
+                                 ghflxice=ghflxice(k),clipflx=CLIPF(k))
              else
                 TICE(k,N,:) =  TICE(k,SNOW,:)
              endif
@@ -3672,7 +3687,8 @@ end if
 
           ! runoff from the bare-ice subtile only. Must be seperate from RUNOFF because snow PERC is added to RUNOFF below.
           if(associated(RUNOFFICE)) RUNOFFICE = FR(:,N) * PERC
-   
+          !repeat the same for spurious energy due to clipped temperature
+          if(associated(SPICE)) SPICE = FR(:,N) * CLIPF
           ! repeat the same for evaporation 
           if(associated(EVAPICE)) EVAPICE = FR(:,N) * EVAPO
 
@@ -3868,8 +3884,8 @@ end if
           DHGLC = DHGLC + HTSN(:,L)
        enddo
        do L=1,NUM_ICE_LAYERS
-          DHGLC = DHGLC + FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
-                        + FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
+          DHGLC = DHGLC + FR(:,ICE) *cpw*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
+                        + FR(:,SNOW)*cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
        DHGLC = DHGLC / DT         ! J m-2 per step -> W m-2
        !DHGLC = DHGLC
@@ -3877,7 +3893,7 @@ end if
 
     if(associated(DHGLCSRF)) then
        DHGLCSRF = DHGLCSRF + HTSN(:,1) +                                     &
-                          FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE) 
+                          FR(:,ICE)*cpw*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE) 
        DHGLCSRF = DHGLCSRF / DT   ! J m-2 per step -> W m-2
       ! DHGLCSRF = DHGLCSRF
     endif
@@ -4102,18 +4118,19 @@ end if
     end if
 #endif
 
-    if(allocated (MLT)) deallocate(MLT , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DTS)) deallocate(DTS , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DQS)) deallocate(DQS , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SHF)) deallocate(SHF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (LHF)) deallocate(LHF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SHD)) deallocate(SHD , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (LHD)) deallocate(LHD , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (CFT)) deallocate(CFT , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (CFQ)) deallocate(CFQ , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SWN)) deallocate(SWN , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DIF)) deallocate(DIF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (ULW)) deallocate(ULW , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (MLT  )) deallocate(MLT  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DTS  )) deallocate(DTS  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CLIPF)) deallocate(CLIPF, STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DQS  )) deallocate(DQS  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SHF  )) deallocate(SHF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (LHF  )) deallocate(LHF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SHD  )) deallocate(SHD  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (LHD  )) deallocate(LHD  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CFT  )) deallocate(CFT  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CFQ  )) deallocate(CFQ  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SWN  )) deallocate(SWN  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DIF  )) deallocate(DIF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (ULW  )) deallocate(ULW  , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (PRECIP  )) deallocate(PRECIP  , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (RAIN    )) deallocate(RAIN    , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (RAINRF  )) deallocate(RAINRF  , STAT=STATUS); VERIFY_(STATUS)
@@ -4188,7 +4205,7 @@ end if
                               lhturb,hlwtc,hsturb,raddn,             &
                               dlhdtc,dhsdtc,dhlwtc,rain,rainrf,      &
                               lhflux,shflux,hlwout,evapout,          &
-                              condsno, fhgnd, sndz, ghflxice      )
+                              condsno, fhgnd, sndz, ghflxice,clipflx  )
 
      implicit none
 
@@ -4208,12 +4225,13 @@ end if
      real, optional, intent(out) ::  rainrf
      real, optional, intent(out) ::  lhflux,shflux,hlwout,evapout
      real, optional, intent(out) ::  ghflxice
+     real, optional, intent(out) ::  clipflx                      ! flux change from clipping top layer at 0 C [W m-2]
      !  UPPER_BND == 1
      real, optional, intent(in ) ::  condsno, fhgnd, sndz
 
      ! Locals
      real :: melti,frrain,dtr,tsx,mass,snowd,rainf,denom,alhv,hcorr,            &
-           enew,eold,tdum,fnew,tnew,icedens,densfac,hnew
+           enew,eold,tdum,fnew,tnew,icedens,densfac,hnew,exc,dflx
      integer  ::  i
      real, dimension(size(TICE)  ) :: tpsn
      real, dimension(size(TICE)  ) :: dtc,q,cl,cd,cr
@@ -4226,7 +4244,7 @@ end if
       fhsn   = 0.
 
       MELT   = 0.
-
+      if(present(clipflx)) clipflx = 0.
 
       if(UPPER_BND == 0) then
          rainrf = 0.0
@@ -4288,6 +4306,16 @@ end if
        do i=1,NICE
           if(tpsn(i)+dtc(i) > 0.) then
              melti  = (tpsn(i)+dtc(i))*cpw*MAPL_RHOWTR*ICEDZ(i)/MAPL_ALHF
+     
+             if(i == 1 .and. UPPER_BND == 0) then  !This block does not change the physics, but simply tracks energy loss due to model assumptions. lca 12/21/26
+                ! The exported fluxes below are re-evaluated at the clipped dtc(1), which is lower by 'exc'
+                ! than the dtc(1) the implicit solve used. The surface energy input therefore exceeds what
+                ! the layer took up by dflx = (dlhdtc+dhsdtc+dhlwtc)*exc [W m-2]. Exported (tile mean) as SPICEGLC.
+                exc  = tpsn(i)+dtc(i)
+                dflx = (dlhdtc + dhsdtc + dhlwtc)*exc
+                if(present(clipflx)) clipflx = dflx
+             endif
+
              MELT   = MELT   + melti
              if(UPPER_BND == 0) then
                 RUNOFF = RUNOFF  + melti
@@ -4314,7 +4342,7 @@ end if
                  !*** since AGCM assumes rain has 0 heat content
                  dtr = rain*dts*alhm/(RHOICE*cpw*ICEDZ(i))
                  if(tpsn(i)+dtr > 0.0) then
-                   frrain = max(dtr-(-tpsn(i))/dtr, 1.)
+                   frrain = max(0., min(1., (dtr + tpsn(i))/dtr)) !fraction of rain not frozen = 1 - (energy need to reach 0 C)/(energy released by freezing all rain) (dtr --tpsn(i))/(dtr) without the defensive clamp
                    dtr = -tpsn(i)
                  else
                    frrain = 0.0
