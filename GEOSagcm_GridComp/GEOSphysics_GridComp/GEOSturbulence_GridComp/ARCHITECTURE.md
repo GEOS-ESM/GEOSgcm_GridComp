@@ -38,7 +38,7 @@ Physics calls the phases around Surface (`GEOSagcm_GridComp/GEOSphysics_GridComp
 
 `REFRESH` order, each step optional by resource:
 1. Boundary-layer height options.
-2. EDMF mass flux (`RUN_EDMF`) if `EDMF_DOMF` is non-zero.
+2. EDMF mass flux (`RUN_EDMF`) if `EDMF_DOMF` is non-zero. The updraft area at the surface is scaled by `SIGMA`, a grid-scale-aware factor computed in `REFRESH` from `AREA` (`SIGMA = (1 - 0.9839 exp(-0.09835 sqrt(AREA)/750))^2`, clipped to 0..1; about 1 at 100 km, 0.93 at 25 km, 0.54 at 10 km, 0.06 at 2 km). It reduces the mass flux as the grid becomes finer and has no resource key. The entrainment, `EDMF_ZMAX/ZMIN`, `EDMF_ALPHAW` and `EDMF_WCTHRESH` are not scale aware. `RUN_EDMF` also guards against zero mass flux and zero mean TKE.
 3. SHOC (`RUN_SHOC`) if `TURBULENCE_DO_SHOC` is non-zero; this also sets `LOCK_ON=0`.
 4. Louis diffusivities: `LOUIS_KS` if `JASON_LOUIS`, else `LOUIS_KS_OPTIMIZED` (only when SHOC is off).
 5. Lock entrain scheme (`ENTRAIN`) if `LOCK_ON==1`, and the TKE diagnostics.
@@ -148,6 +148,7 @@ The `TURBULENCE_*` and `EDMF_*`, `SHC_*` values are set in `AGCM.rc.tmpl` in the
 4. **Redundant `'QV'` test in `UPDATE`** (trap 2).
 5. **`SOURCE.txt` refers to an old path.**
 6. **Different defaults for `LM==72`.** The tuning for 72 levels is chosen from `LM`, not from a named configuration, so a 72-level run with a different intended tuning needs explicit keys.
+7. **EDMF scale awareness is partial.** `SIGMA` scales only the surface updraft area (`edmf.F90`, `UPA(kts-1,:)`). A comment in `edmf.F90` outlines an entrainment boost `ENT*(1+ENT_SIGMA_ALPHA*(1-sig))` that is not implemented. The 750 m length in `SIGMA` is fixed in code.
 
 ### Open questions for maintainers
 - **Frictional heating.** Turbulence exports `INTDIS` and `TOPDIS`; Physics adds them to the temperature tendency (trap 6). Question for maintainers: is the split between computing dissipation (Turbulence) and applying it as heating (Physics) intentional?

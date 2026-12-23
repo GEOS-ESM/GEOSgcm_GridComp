@@ -14,6 +14,7 @@ module GEOS_MGB2_2M_InterfaceMod
   use ESMF
   use MAPL, r8 => MAPL_R8
   use GEOS_UtilsMod
+  use GEOS_ConfigMod, only: config_pdfshape
   use GEOSmoist_Process_Library
   use cldwat2m_micro
   use aer_cloud
@@ -362,7 +363,7 @@ subroutine MGB2_2M_Initialize (MAPL, RC)
     !====================large scale condensation tuning/options======
       
 
-    call MAPL_GetResource( MAPL, MGB2_PDFSHAPE   , 'PDFSHAPE:'        , DEFAULT= 6    , RC=STATUS); VERIFY_(STATUS)
+    MGB2_PDFSHAPE = nint(config_pdfshape(MAPL))
     call MAPL_GetResource( MAPL, FAC_RI          , 'FAC_RI:'          , DEFAULT= 1.   , RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, FAC_RL          , 'FAC_RL:'          , DEFAULT= 1.   , RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetResource( MAPL, MIN_RI          , 'MIN_RI:'          , DEFAULT=  5.e-6, RC=STATUS); VERIFY_(STATUS)

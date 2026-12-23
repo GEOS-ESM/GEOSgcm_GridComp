@@ -13,9 +13,10 @@ MODULE ConvPar_GF2020
 
   USE module_gate
   USE MAPL
-  use aer_cloud
+  USE GEOS_ConfigMod, only: sh_sigma, md_sigma, dp_sigma
+  USE aer_cloud
   USE ConvPar_GF_SharedParams
-  USE GEOSmoist_Process_Library, ONLY: sigma, SH_MD_DP, ICE_FRACTION, make_DropletNumber, make_IceNumber
+  USE GEOSmoist_Process_Library, ONLY: SH_MD_DP, ICE_FRACTION, make_DropletNumber, make_IceNumber
   USE GF2020_2M_MicrophysicsMod
 
   IMPLICIT NONE
@@ -34,7 +35,7 @@ MODULE ConvPar_GF2020
             cum_fadj_massflx, cum_use_excess, adv_trigger, &
             evap_fix, output_sound, use_cloud_dissipation, &
             use_smooth_tend, use_inv_layers, beta_sh, use_linear_subcl_mf, &
-            CUM_AVE_LAYER
+            CUM_AVE_LAYER, sequential_plumes, evap_bcb_limit
 
   !=============================================================================
   ! 1. GENERAL SCHEME TOGGLES & NUMERICS
@@ -46,6 +47,8 @@ MODULE ConvPar_GF2020
   INTEGER :: SATUR_CALC          = 1       ! 1 = New saturation specific humidity calc
   LOGICAL :: USE_INV_LAYERS      = .FALSE. ! Turn ON/OFF inversion layer capping for mid clouds
   INTEGER :: USE_SMOOTH_TEND     = 0       ! 0 = OFF, >0 averages tendencies (e.g., 1=avg(k-1,k,k+1))
+  LOGICAL :: SEQUENTIAL_PLUMES   = .FALSE. ! True: shal -> mid -> deep sequential state update (LUGH default .TRUE.)
+  LOGICAL :: EVAP_BCB_LIMIT      = .TRUE.  ! True: limit below-cloud rain evaporation to the available precip (LUGH default .FALSE.)
   REAL    :: MAX_TQ_TEND         = 100.    ! Max T,Q tendency allowed (K/day)
   INTEGER :: OUTPUT_SOUND        = 0       ! Diagnostic profile output flag
 
@@ -844,9 +847,9 @@ CONTAINS
    !$OMP        icumulus_gf, cum_hei_down_land, cum_hei_down_ocean, &
    !$OMP        cum_hei_updf_land, cum_hei_updf_ocean, cum_min_edt_land, &
    !$OMP        cum_min_edt_ocean, cum_max_edt_land, cum_max_edt_ocean, &
-   !$OMP        cum_fadj_massflx, cum_use_excess, closure_choice, &
+   !$OMP        cum_fadj_massflx, cum_use_excess, cumulus_type, closure_choice, &
    !$OMP        cum_entr_rate, cum_cap_maxs, FIX_NEGATIVES, USE_MOMENTUM_TRANSP, &
-   !$OMP        CONVECTION_TRACER, do_this_column, &
+   !$OMP        CONVECTION_TRACER, do_this_column, SEQUENTIAL_PLUMES, &
    !$OMP        ierr4d, jmin4d, klcl4d, k224d, kbcon4d, ktop4d, kstabi4d, kstabm4d, &
    !$OMP        cprr4d, xmb4d, edt4d, pwav4d, sigma4d, pcup5d, entr5d, &
    !$OMP        up_massentr5d, up_massdetr5d, dd_massentr5d, dd_massdetr5d, &
@@ -1007,12 +1010,12 @@ CONTAINS
       ENDDO
 
       !===========================================================================
-      ! 4. PLUME ITERATION LOOP (Call CUP_gf for Deep, Mid, Shallow)
+      ! 4. PLUME ITERATION LOOP (Call CUP_gf for Shallow, Mid, Deep)
       !===========================================================================
       DO ii_plume = 1, maxiens
 
          !-- Set processing order
-         if(SH_MD_DP) then
+         if(SH_MD_DP .or. SEQUENTIAL_PLUMES) then
             if(ii_plume == 1) plume = shal
             if(ii_plume == 2) plume = mid
             if(ii_plume == 3) plume = deep
@@ -1120,6 +1123,25 @@ CONTAINS
          DO i = its, itf
             CONPRR(i,j) = CONPRR(i,j) + cprr4d(i,j,plume)
          ENDDO
+
+         !-- Update environmental profiles sequentially for downstream plumes (shal -> mid -> deep)
+         IF (SEQUENTIAL_PLUMES .and. ii_plume < maxiens) THEN
+            DO i = its, itf
+               IF (ierr4d(i,j,plume) == 0) THEN
+                  last_ierr(i) = 0
+                  DO k = kts, ktop4d(i,j,plume)
+                     temp_old(i,k) = temp_old(i,k) + outt(i,k,plume) * dt
+                     qv_old(i,k)   = max(smallerqv, qv_old(i,k) + outq(i,k,plume) * dt)
+
+                     temp_new_ADV(i,k) = temp_new_ADV(i,k) + outt(i,k,plume) * dt
+                     qv_new_ADV(i,k)   = max(smallerqv, qv_new_ADV(i,k) + outq(i,k,plume) * dt)
+
+                     rhoi(i,k) = 1.e2 * po(i,k) / (287.04 * temp_old(i,k) * (1. + 0.608 * qv_old(i,k)))
+                  ENDDO
+               ENDIF
+            ENDDO
+         ENDIF
+
       ENDDO ! End Plume loop
 
       !===========================================================================
@@ -1545,17 +1567,23 @@ CONTAINS
   enddo
 
   ! --- Scale Dependence Factor (sig)
-  if( USE_SCALE_DEP == 0 .or. trim(cumulus) == 'shallow' ) then
+  if( USE_SCALE_DEP == 0 ) then
      sig(:) = 1.0
   else
+     select case (trim(cumulus))
+     case ('shallow')
+        sig = sh_sigma(dx)
+     case ('mid')
+        sig = md_sigma(dx)
+     case ('deep')
+        sig = dp_sigma(dx)
+     end select
      do i = its, itf
-        sig(i) = 0.0
         if (stochastic_sig(i) < 0.0) then
            ierr(i)  = 1
            ierrc(i) = 'scale_dep renders convection insignificant'
         endif
         if(ierr(i) /= 0) cycle  !<-- Applied to ALL previous errors
-        sig(i) = sigma(dx(i))
         if (stochastic_sig(i) /= 1.0) then
            sig(i) = sig(i)**(stochastic_sig(i) * MAX(1.0, sig(i)))
         endif
@@ -3638,7 +3666,7 @@ CONTAINS
      real      ::     dh,dz,dq_eva,denom,fix_evap
  !
      bu  =0.  !-- buoyancy
-     qcd =0.  !-- in-downdradt water vapor mixing ratio
+     qcd =0.  !-- in-downdraft water vapor mixing ratio
      qrcd=0.  !-- saturation water vapor mixing ratio
      pwev=0.  !-- column integrated rain evaporation (normalized)
      pwd =0.  !-- rain evaporation at layer k
@@ -7594,10 +7622,10 @@ loop0:  do k= kbcon(i),ktop(i)
        enddo
       ENDIF
 
-      !- set the updradt mass flux and do not allow negative values and apply the diurnal cycle closure
+      !- set the updraft mass flux and do not allow negative values and apply the diurnal cycle closure
       DO i=its,itf
           if(ierr(i) /= 0) cycle
-          !- mass flux of updradt at cloud base
+          !- mass flux of updraft at cloud base
           xmb(i) = xmb_ave(i)
 
           !=====================================================================
@@ -8547,7 +8575,6 @@ ENDIF
          evap_bcb(i,k) = eff_c_conv(i) * alpha1 * q_deficit * &
                       ( sqrt(po_cup(i,k)/psur(i))/alpha2 * prec_flx(i,k+1)/eff_c_conv(i) )**alpha3
 
-         !--units here: kg[water]/kg[air}/sec * kg[air]/m3 * m = kg[water]/m2/sec
          !--Limit to ensure precip is non-negative
          evap_bcb(i,k)= min(evap_bcb(i,k)*dp/g,0.9999*(xmb(i)*(pwo(i,k) + edto(i)*pwdo(i,k))+prec_flx(i,k+1)))
 

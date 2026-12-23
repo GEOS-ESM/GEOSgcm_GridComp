@@ -15,6 +15,7 @@ module GEOS_TurbulenceGridCompMod
   use ESMF
   use GEOS_Mod
   use MAPL
+  use GEOS_ConfigMod, only: jason_on, lugh_on, config_shoc, config_pdfshape, config_seq, sh_sigma, config_hgt_surface
   use LockEntrain
   use shoc
   use edmf_mod, only: run_edmf,mfparams
@@ -274,6 +275,7 @@ contains
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_INITIALIZE, Initialize, _RC)
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run1, _RC)
     call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run2, _RC)
+    call MAPL_GridCompSetEntryPoint ( GC, ESMF_METHOD_RUN,  Run3, _RC)
 
 ! Get number of EDMF updrafts
 ! ----------------------------
@@ -489,6 +491,15 @@ contains
         SHORT_NAME         = 'EIS',                               &
         LONG_NAME          = 'estimated_inversion_strength',      &
         UNITS              = 'K',                                 &
+        DIMS               = MAPL_DimsHorzOnly,                   &
+        VLOCATION          = MAPL_VLocationNone,                  &
+        RESTART    = MAPL_RestartSkip,                            &
+                                                       _RC)
+
+     call MAPL_AddImportSpec(GC,                             &
+        SHORT_NAME         = 'CNV_FRC',                           &
+        LONG_NAME          = 'convective_fraction',               &
+        UNITS              = '1',                                 &
         DIMS               = MAPL_DimsHorzOnly,                   &
         VLOCATION          = MAPL_VLocationNone,                  &
         RESTART    = MAPL_RestartSkip,                            &
@@ -1491,6 +1502,38 @@ end if
          VLOCATION  = MAPL_VLocationEdge,              _RC)
 
     call MAPL_AddExportSpec ( gc,                                 &
+         SHORT_NAME = 'QTFLXMF',                                 &
+         LONG_NAME  = 'total_water_flux_from_mass_flux', &
+         UNITS      = 'kg kg-1 m-1 s-1',                          &
+         DIMS       = MAPL_DimsHorzVert,                          &
+         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
+     VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec ( gc,                                 &
+         SHORT_NAME = 'SLFLXMF',                                 &
+         LONG_NAME  = 'liquid_water_static_energy_flux_from_mass_flux', &
+         UNITS      = 'J m-1 s-1',                          &
+         DIMS       = MAPL_DimsHorzVert,                          &
+         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
+     VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec ( gc,                                 &
+         SHORT_NAME = 'QTFLXDIF',                                 &
+         LONG_NAME  = 'total_water_flux_from_diffusion', &
+         UNITS      = 'kg kg-1 m-1 s-1',                          &
+         DIMS       = MAPL_DimsHorzVert,                          &
+         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
+     VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec ( gc,                                 &
+         SHORT_NAME = 'SLFLXDIF',                                 &
+         LONG_NAME  = 'liquid_water_static_energy_flux_from_diffusion', &
+         UNITS      = 'J m-1 s-1',                          &
+         DIMS       = MAPL_DimsHorzVert,                          &
+         VLOCATION  = MAPL_VLocationEdge,              RC=STATUS  )
+     VERIFY_(STATUS)
+
+    call MAPL_AddExportSpec ( gc,                                 &
          SHORT_NAME = 'UFLXTRB',                                  &
          LONG_NAME  = 'turbulent_flux_of_zonal_wind_component',   &
          UNITS      = 'm2 s-2',                                   &
@@ -1917,6 +1960,38 @@ end if
        VLOCATION  = MAPL_VLocationCenter,                                    &
                                                                   _RC)
 
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'zonal_wind_after_update',                               &
+       UNITS      = 'm s-1',                                                 &
+       SHORT_NAME = 'UAFUPDATE',                                             &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'meridional_wind_after_update',                          &
+       UNITS      = 'm s-1',                                                 &
+       SHORT_NAME = 'VAFUPDATE',                                             &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'estimated_boundary_layer_temperature_tendency',         &
+       UNITS      = 'K s-1',                                                 &
+       SHORT_NAME = 'DTDT_BL_EST',                                           &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
+    call MAPL_AddExportSpec(GC,                                              &
+       LONG_NAME  = 'estimated_boundary_layer_specific_humidity_tendency',   &
+       UNITS      = 'kg kg-1 s-1',                                           &
+       SHORT_NAME = 'DQDT_BL_EST',                                           &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationCenter,                                    &
+                                                                  _RC)
+
     call MAPL_AddExportSpec(GC,                                  &
        SHORT_NAME = 'SHOCPRNUM',                                 &
        LONG_NAME  = 'Prandtl_number_from_SHOC',                  &
@@ -2059,6 +2134,24 @@ end if
        UNITS      = '1',                                                     &
        DIMS       = MAPL_DimsHorzVert,                                       &
        VLOCATION  = MAPL_VLocationCenter,                                    &
+       RESTART    = MAPL_RestartSkip,                            &
+                                                                  _RC)
+
+    call MAPL_AddInternalSpec(GC,                                            &
+       LONG_NAME  = 'environment_area_fraction_for_mass_flux',               &
+       SHORT_NAME = 'AE3',                                                   &
+       UNITS      = '1',                                                     &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationEdge,                                      &
+       RESTART    = MAPL_RestartSkip,                            &
+                                                                  _RC)
+
+    call MAPL_AddInternalSpec(GC,                                            &
+       LONG_NAME  = 'updraft_vertical_velocity_area_weighted_for_mass_flux', &
+       SHORT_NAME = 'AW3',                                                   &
+       UNITS      = 'm s-1',                                                 &
+       DIMS       = MAPL_DimsHorzVert,                                       &
+       VLOCATION  = MAPL_VLocationEdge,                                      &
        RESTART    = MAPL_RestartSkip,                            &
                                                                   _RC)
 
@@ -2462,6 +2555,7 @@ end if
     call MAPL_TimerAdd(GC,   name="---DECOMP"   ,_RC)
     call MAPL_TimerAdd(GC,   name="-RUN2"       ,_RC)
     call MAPL_TimerAdd(GC,   name="--UPDATE"    ,_RC)
+    call MAPL_TimerAdd(GC,   name="-RUN3"       ,_RC)
     
 ! Set generic init and final methods
 ! ----------------------------------
@@ -2569,7 +2663,7 @@ end if
 
 ! !INTERFACE:
 
-  subroutine RUN1 ( GC, IMPORT, EXPORT, CLOCK, RC )
+  subroutine RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, PHASE, RC )
 
 ! !ARGUMENTS:
 
@@ -2577,6 +2671,7 @@ end if
     type(ESMF_State),    intent(inout) :: IMPORT
     type(ESMF_State),    intent(inout) :: EXPORT
     type(ESMF_Clock),    intent(inout) :: CLOCK
+    integer,             intent(in   ) :: PHASE   ! 1: REFRESH(+DIFFUSE or estimate); 2: DIFFUSE only
     integer, optional,   intent(  out) :: RC
 
 ! !DESCRIPTION: The first run stage of {\tt GEOS\_TurbulenceGridComp} computes the diffusivities,
@@ -2647,6 +2742,15 @@ end if
    
     real, dimension(:,:), pointer   :: EVAP, SH
 
+! Sequential-physics BL estimate (flag 1, phase 1)
+    real                                :: SEQ
+    logical, save                       :: REFRESH_DONE = .false.
+    type (ESMF_TimeInterval)            :: TSTEP_HB
+    real(kind=ESMF_KIND_R8)             :: HB_DT
+    real, dimension(:,:,:), pointer     :: DTDT_BL_EST, DQDT_BL_EST, S_EST, Q_EST
+    real, dimension(:,:),   pointer     :: SHAT_EST, QHAT_EST
+    real(kind=MAPL_R8), dimension(:,:,:), allocatable :: SX_EST
+
 ! Idealized SCM surface layer variables
     real, dimension(:,:), pointer :: cu_scm, ct_scm, ssurf_scm, qsurf_scm
 
@@ -2675,6 +2779,10 @@ end if
 
     call MAPL_TimerOn(MAPL,"TOTAL")
     call MAPL_TimerOn(MAPL,"-RUN1")
+
+! Sequential physics flag (0: legacy, 1: sequential)
+!---------------------------------------------------
+    SEQ = config_seq(MAPL)
 
 ! Get parameters from generic state.
 !-----------------------------------
@@ -2759,15 +2867,15 @@ end if
 
 !----- SHOC-related variables -----
     call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", &
-                           default=0, RC=STATUS)
+                           default=merge(1,0,config_shoc(MAPL)), RC=STATUS)
     call MAPL_GetPointer(INTERNAL, TKESHOC,'TKESHOC', _RC)
-    call MAPL_GetPointer(INTERNAL, TKH,    'TKH',     _RC)
-    call MAPL_GetPointer(INTERNAL, QT3,    'QT3',     _RC)
-    call MAPL_GetPointer(INTERNAL, QT2,    'QT2',     _RC)
-    call MAPL_GetPointer(INTERNAL, PDF_A,  'PDF_A',     _RC)
-    call MAPL_GetPointer(INTERNAL, MFAW,    'MFAW',     _RC)
-    call MAPL_GetPointer(INTERNAL, QTFLXMF, 'QTFLXMF',     _RC)
-    call MAPL_GetPointer(INTERNAL, SLFLXMF, 'SLFLXMF',     _RC)
+    call MAPL_GetPointer(INTERNAL, TKH,    'TKH', _RC)
+    call MAPL_GetPointer(INTERNAL, QT3,    'QT3', _RC)
+    call MAPL_GetPointer(INTERNAL, QT2,    'QT2', _RC)
+    call MAPL_GetPointer(INTERNAL, PDF_A,  'PDF_A', _RC)
+    call MAPL_GetPointer(INTERNAL, MFAW,    'MFAW', _RC)
+    call MAPL_GetPointer(INTERNAL, QTFLXMF, 'QTFLXMF', _RC)
+    call MAPL_GetPointer(INTERNAL, SLFLXMF, 'SLFLXMF', _RC)
 !
 ! edmf variables
 !
@@ -2797,24 +2905,77 @@ end if
 
     call ESMF_ConfigGetAttribute(CF, DT, Label="RUN_DT:" , _RC)
 
-! If its time, do the refresh
+! If its time, do the refresh (phase 1 only).
+! Flag 1 requires TURBULENCE_DT == HEARTBEAT_DT so that REFRESH rings
+!  every step and the LU/K used by the later DIFFUSE is from this step.
 ! ---------------------------
 
+    if ( PHASE == 1 ) then
+    if ( SEQ >= 1. ) then
+       call ESMF_ClockGet(CLOCK, timeStep=TSTEP_HB, _RC)
+       call ESMF_TimeIntervalGet(TSTEP_HB, s_r8=HB_DT, _RC)
+       _ASSERT(abs(real(DT,kind=MAPL_R8)-HB_DT) < 1.0d-3, 'SEQUENTIAL_PHYSICS=1 requires TURBULENCE_DT == HEARTBEAT_DT')
+    end if
     if ( ESMF_AlarmIsRinging(ALARM, rc=status) ) then
        VERIFY_(STATUS)
        call ESMF_AlarmRingerOff(ALARM, _RC)
 
        call MAPL_TimerOn (MAPL,"--REFRESHKS")
-        call REFRESH(IM,JM,LM,_RC)
+        call REFRESH(IM,JM,LM,0,_RC)
        call MAPL_TimerOff(MAPL,"--REFRESHKS")
+       REFRESH_DONE = .true.
+    endif
     endif
 
+    if ( PHASE == 2 ) then
+       _ASSERT(REFRESH_DONE, 'DIFFUSE called before REFRESH ran; SEQUENTIAL_PHYSICS=1 needs TURBULENCE_DT==HEARTBEAT_DT')
+    end if
+
+! Flag 2, phase 2: rebuild the state-dependent matrices (RHOE, RDZ, DMI,
+!  Beljaars, A/B/C, LU) from the post-MOIST state using the saved K, AE3,
+!  AW3 and Y terms from phase 1.
+! ---------------------------------------------------------------
+
+    if ( PHASE == 2 .and. SEQ >= 2. ) then
+       call MAPL_TimerOn (MAPL,"--REFRESHKS")
+        call REFRESH(IM,JM,LM,2,_RC)
+       call MAPL_TimerOff(MAPL,"--REFRESHKS")
+    end if
+
+! Flag 1, phase 1: non-destructive estimate of the BL tendencies.
+!  Solves the REFRESH tridiagonal systems for S+YS and QV+YQV with the
+!  current LU matrices; S, QV and all state are left untouched.
+! ---------------------------------------------------------------
+
+    if ( PHASE == 1 .and. SEQ >= 1. ) then
+       call MAPL_GetPointer(EXPORT, DTDT_BL_EST, 'DTDT_BL_EST', ALLOC=.TRUE., _RC)
+       call MAPL_GetPointer(EXPORT, DQDT_BL_EST, 'DQDT_BL_EST', ALLOC=.TRUE., _RC)
+       call MAPL_GetPointer(IMPORT, S_EST,  'S',    _RC)
+       call MAPL_GetPointer(IMPORT, Q_EST,  'QV',   _RC)
+       call MAPL_GetPointer(IMPORT, SHAT_EST, 'SHAT', _RC)
+       call MAPL_GetPointer(IMPORT, QHAT_EST, 'QHAT', _RC)
+
+       allocate(SX_EST(IM,JM,LM), stat=STATUS)
+       VERIFY_(STATUS)
+       SX_EST = S_EST + YS
+       call VTRISOLVE(AKSS,BKSS,CKSS,SX_EST,SHAT_EST,.TRUE.)
+       DTDT_BL_EST = ( (SX_EST - S_EST)/DT )/MAPL_CP
+
+       SX_EST = Q_EST + YQV
+       call VTRISOLVE(AKQQ,BKQQ,CKQQ,SX_EST,QHAT_EST,.TRUE.)
+       DQDT_BL_EST = ( (SX_EST - Q_EST)/DT )
+       deallocate(SX_EST)
+    end if
+
 ! Solve the free atmosphere problem
+!  (flag 0: phase 1; flag 1: phase 2)
 ! ---------------------------------
 
+    if ( (PHASE == 1 .and. SEQ < 1.) .or. (PHASE == 2 .and. SEQ >= 1.) ) then
     call MAPL_TimerOn (MAPL,"--DIFFUSE")
      call DIFFUSE(IM,JM,LM,_RC)
     call MAPL_TimerOff(MAPL,"--DIFFUSE")
+    endif
 
 !  All done with RUN1
 !--------------------
@@ -2834,11 +2995,12 @@ end if
 
 ! !INTERFACE:
 
-   subroutine REFRESH(IM,JM,LM,RC)
+   subroutine REFRESH(IM,JM,LM,MODE,RC)
 
 ! !ARGUMENTS:
 
      integer,           intent(IN)       :: IM,JM,LM
+     integer,           intent(IN)       :: MODE   ! 0: physics + matrices; 2: matrices only, rebuilt from current state
      integer, optional, intent(OUT)      :: RC
 
 ! !DESCRIPTION: 
@@ -2921,10 +3083,14 @@ end if
      real, dimension(IM,JM,LM)           :: THV, TV, Z, DMI, PLO, QL, QI, QA, TSM, USM, VSM
      real, dimension(IM,JM,0:LM)         :: ZL0
      real, dimension(IM,JM)              :: drycblh
+     real, dimension(IM,JM)              :: SIGMA
      integer, dimension(IM,JM)           :: SMTH_LEV
 
      real, dimension(:,:,:), pointer     :: EKH, EKM, KHLS, KMLS, KHRAD, KHSFC
-     real, dimension(:,:  ), pointer     :: Z0, Z0H, EIS
+     real, dimension(:,:  ), pointer     :: Z0, Z0H, EIS, CNV_FRC
+     real, dimension(IM,JM)              :: FASIGS2D, FASW
+     integer                             :: FAS_MODE
+     real                                :: FAS_STAB, FAS_CNVREF, FAS_EISLO, FAS_EISHI
      real, dimension(:,:  ), pointer     :: BSTAR, USTAR, PPBL, WERAD, WESFC,VSCRAD,KERAD,DBUOY,ZSML,ZCLD,ZRADML,FRLAND,TRINVBS,TRINVFRQ,TRINVDELT
      real, dimension(:,:  ), pointer     :: TCZPBL => null()
      real, dimension(:,:  ), pointer     :: ZPBL2 => null()
@@ -2967,7 +3133,8 @@ end if
                                             edmf_entx, edmf_tke,          &
                                             edmf_dqrdt, edmf_dqsdt
 
-   real, dimension(IM,JM,0:LM)          ::  ae3,aw3,aws3,awqv3,awql3,awqi3,awu3,awv3
+   real, dimension(:,:,:), pointer      ::  ae3,aw3
+   real, dimension(IM,JM,0:LM)          ::  aws3,awqv3,awql3,awqi3,awu3,awv3
 
    real, dimension(IM,JM) :: zpbl_test
 
@@ -3044,7 +3211,7 @@ end if
                                     edmfmoistqc
      real, dimension(im,jm,lm)   :: zlo, pk, rho
      real, dimension(im,jm)      :: edmfZCLD
-     real, dimension(im,jm,0:lm) :: RHOE, RHOAW3, edmf_mf, mfwsl, mfwqt, mftke, EXFH
+     real, dimension(im,jm,0:lm) :: RHOE, RHOAW3, edmf_mf, mfwsl, mfwqt, mftke
      real, dimension(im,jm,lm)   :: buoyf, mfw2, mfw3, mfqt3,     &
                                     mfsl3, mfqt2, mfsl2,   &
                                     mfslqt, edmf_ent
@@ -3105,6 +3272,9 @@ end if
 
     call ESMF_FieldBundleGet(TR, fieldCOUNT=NTR, _RC)
 
+    call MAPL_GetPointer(INTERNAL, AE3, 'AE3', _RC)
+    call MAPL_GetPointer(INTERNAL, AW3, 'AW3', _RC)
+
 ! Get Sounding from the import state
 !-----------------------------------
 
@@ -3114,7 +3284,7 @@ end if
 ! Under SYNCUV the coefficients use the winds after Moist; the winds
 !  that are diffused are always the U and V imports (see DIFFUSE).
      call MAPL_GetResource(MAPL, SYNCUV, 'SYNCUV:', DEFAULT=1.0, _RC)
-     if ( SYNCUV.ge.1. ) then
+     if ( SYNCUV.ge.1. .and. SEQ < 1. ) then
         call MAPL_GetPointer(IMPORT,  U, 'UAFMOIST', _RC)
         call MAPL_GetPointer(IMPORT,  V, 'VAFMOIST', _RC)
      else
@@ -3139,24 +3309,28 @@ end if
      call MAPL_GetPointer(IMPORT,    Z0,      'Z0', _RC)
      call MAPL_GetPointer(IMPORT,   Z0H,     'Z0H', _RC)
      call MAPL_GetPointer(IMPORT,   EIS,     'EIS', _RC)
+     call MAPL_GetPointer(IMPORT,   CNV_FRC, 'CNV_FRC', _RC)
 
+     ! compute scale aware SIGMA
+     !--------------------------
+     where (AREA > 0.0 .and. AREA /= MAPL_UNDEF)
+        SIGMA = max(0.0, min(1.0, sh_sigma(sqrt(AREA))))
+     elsewhere
+        SIGMA = 0.0
+     end where
 
 ! Get turbulence parameters from configuration
 !---------------------------------------------
-     if (LM .eq. 72) then
-       call MAPL_GetResource (MAPL, JASON_PBL_SC  , "JASON_PBL_SC:"  , default=.TRUE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.TRUE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.TRUE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.TRUE.,  _RC)
-       call MAPL_GetResource (MAPL, PBLHT_OPTION  , trim(COMP_NAME)//"_PBLHT_OPTION:", default=4,      _RC)
-       call MAPL_GetResource (MAPL, SMTH_HGT      , trim(COMP_NAME)//"_SMTH_HGT:",     default=0.0,    _RC)
+     JASON_PBL_SC   = jason_on(MAPL, 'TRB', LM)
+     JASON_BELJAARS = JASON_PBL_SC
+     JASON_LOUIS    = JASON_PBL_SC
+     JASON_LOCK     = JASON_PBL_SC
+     if (JASON_PBL_SC) then
+       call MAPL_GetResource (MAPL, PBLHT_OPTION  , trim(COMP_NAME)//"_PBLHT_OPTION:", default=4, _RC)
+       call MAPL_GetResource (MAPL, SMTH_HGT      , trim(COMP_NAME)//"_SMTH_HGT:",     default=0.0, _RC)
      else
-       call MAPL_GetResource (MAPL, JASON_PBL_SC  , "JASON_PBL_SC:"  , default=.FALSE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_BELJAARS, "JASON_BELJAARS:", default=.FALSE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_LOUIS   , "JASON_LOUIS:"   , default=.FALSE.,  _RC)
-       call MAPL_GetResource (MAPL, JASON_LOCK    , "JASON_LOCK:"    , default=.FALSE.,  _RC)
-       call MAPL_GetResource (MAPL, PBLHT_OPTION, trim(COMP_NAME)//"_PBLHT_OPTION:", default=5,      _RC)
-       call MAPL_GetResource (MAPL, SMTH_HGT,     trim(COMP_NAME)//"_SMTH_HGT:",     default=300.0,  _RC)
+       call MAPL_GetResource (MAPL, PBLHT_OPTION, trim(COMP_NAME)//"_PBLHT_OPTION:", default=5, _RC)
+       call MAPL_GetResource (MAPL, SMTH_HGT,     trim(COMP_NAME)//"_SMTH_HGT:",     default=300.0, _RC)
      endif
 
      ! Beljaars
@@ -3238,32 +3412,54 @@ end if
        call MAPL_GetResource (MAPL, USE_EIS,      trim(COMP_NAME)//"_USE_EIS:",      default=.false.,_RC)
      endif
 
-     call MAPL_GetResource (MAPL, DO_SHOC,      trim(COMP_NAME)//"_DO_SHOC:",       default=0,           _RC)
+     call MAPL_GetResource (MAPL, DO_SHOC,      trim(COMP_NAME)//"_DO_SHOC:",       default=merge(1,0,config_shoc(MAPL)), _RC)
      if (DO_SHOC /= 0) then
        call MAPL_GetResource (MAPL, SHOCPARAMS%PRNUM,   trim(COMP_NAME)//"_SHC_PRNUM:",       default=-0.9, _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LAMBDA,  trim(COMP_NAME)//"_SHC_LAMBDA:",      default=0.25, _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%LAMBDA,  trim(COMP_NAME)//"_SHC_LAMBDA:",      default=0.5, _RC)
        call MAPL_GetResource (MAPL, SHOCPARAMS%TSCALE,  trim(COMP_NAME)//"_SHC_TSCALE:",      default=400., _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CKVAL,   trim(COMP_NAME)//"_SHC_CK:",          default=0.1,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CEFAC,   trim(COMP_NAME)//"_SHC_CEFAC:",       default=1.0,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CESFAC,  trim(COMP_NAME)//"_SHC_CESFAC:",      default=4.,   _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENOPT,  trim(COMP_NAME)//"_SHC_LENOPT:",      default=3,    _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC1, trim(COMP_NAME)//"_SHC_LENFAC1:",     default=5.,   _RC)       
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC2, trim(COMP_NAME)//"_SHC_LENFAC2:",     default=2.,   _RC)       
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2,    _RC)
-       call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%CKVAL,   trim(COMP_NAME)//"_SHC_CK:",          default=0.1, _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%CEFAC,   trim(COMP_NAME)//"_SHC_CEFAC:",       default=1.0, _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%CESFAC,  trim(COMP_NAME)//"_SHC_CESFAC:",      default=4., _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%LENOPT,  trim(COMP_NAME)//"_SHC_LENOPT:",      default=3, _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC1, trim(COMP_NAME)//"_SHC_LENFAC1:",     default=5., _RC)       
+       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC2, trim(COMP_NAME)//"_SHC_LENFAC2:",     default=2., _RC)       
+       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5, _RC)
+       call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2, _RC)
+       PDFSHAPE = config_pdfshape(MAPL)
      else
-       call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 1.0 , _RC)
+       PDFSHAPE = config_pdfshape(MAPL)
      end if
 
-     call MAPL_GetResource (MAPL, DOPROGQT2,  'DOPROGQT2:',  DEFAULT = 1     , _RC)
-     call MAPL_GetResource (MAPL, SL2TUNE,    'SL2TUNE:',    DEFAULT = 4.0   , _RC)
-     call MAPL_GetResource (MAPL, QT2TUNE,    'QT2TUNE:',    DEFAULT = 1.0   , _RC)
-     call MAPL_GetResource (MAPL, SLQT2TUNE,  'SLQT2TUNE:',  DEFAULT = 7.0   , _RC)
-     call MAPL_GetResource (MAPL, SKEW_TDIS,  'SKEW_TDIS:',  DEFAULT = 900.0,  _RC)
-     call MAPL_GetResource (MAPL, SKEW_TGEN,  'SKEW_TGEN:',  DEFAULT = 900.0,  _RC)
-     call MAPL_GetResource (MAPL, QT2_TDIS,   'QT2_TDIS:',   DEFAULT = 900.0,  _RC)
-     call MAPL_GetResource (MAPL, FREE_ATM_SIGS, 'FREE_ATM_SIGS:', DEFAULT = 0.05, _RC)
+     call MAPL_GetResource (MAPL, DOPROGQT2,  'DOPROGQT2:',  DEFAULT = 1    , _RC)
+     call MAPL_GetResource (MAPL, SL2TUNE,    'SL2TUNE:',    DEFAULT = 4.0  , _RC)
+     call MAPL_GetResource (MAPL, QT2TUNE,    'QT2TUNE:',    DEFAULT = 1.0  , _RC)
+     call MAPL_GetResource (MAPL, SLQT2TUNE,  'SLQT2TUNE:',  DEFAULT = 7.0  , _RC)
+     call MAPL_GetResource (MAPL, SKEW_TDIS,  'SKEW_TDIS:',  DEFAULT = 900.0, _RC)
+     call MAPL_GetResource (MAPL, SKEW_TGEN,  'SKEW_TGEN:',  DEFAULT = 900.0, _RC)
+     call MAPL_GetResource (MAPL, QT2_TDIS,   'QT2_TDIS:',   DEFAULT = 900.0, _RC)
+     call MAPL_GetResource (MAPL, FREE_ATM_SIGS, 'FREE_ATM_SIGS:', DEFAULT = 0.045, _RC)
+     ! Separate controls of the QT3 / PDF_A / diagnostic QT2 time scales (< 0: the SKEW_TGEN, SKEW_TDIS pair), MF contribution to the QT variance production,
+     ! KH dependent dissipation, QT std dev limits, single QT3 update, EIS dependent SHOC length scales
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT3_TGEN,  'QT3_TGEN:',    DEFAULT = 150.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT3_TDIS,  'QT3_TDIS:',    DEFAULT = 3600.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%PDFA_TGEN, 'PDFA_TGEN:',   DEFAULT = -1.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%PDFA_TDIS, 'PDFA_TDIS:',   DEFAULT = 3600.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT2_TAUFA, 'QT2_TAUFA:',   DEFAULT = -1.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%MFQTFAC,   'MFQTFAC:',     DEFAULT = 5.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%KHFAC,     'QT_KHFAC:',    DEFAULT = 1.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT2HI,     'QT2_HI:',      DEFAULT = 0.3, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT2LO,     'QT2_LO:',      DEFAULT = 0.01, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%QT3FIX,    'QT3_FIX:',     DEFAULT = 1, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%PRNUMFIX,  'PRNUM_FIX:',   DEFAULT = 0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%EISFAC2,   trim(COMP_NAME)//"_SHC_EISFAC2:", DEFAULT = 0.0, _RC)
+     call MAPL_GetResource (MAPL, SHOCPARAMS%EISFAC3,   trim(COMP_NAME)//"_SHC_EISFAC3:", DEFAULT = 0.0, _RC)
+     ! Regime dependence of FREE_ATM_SIGS (0: uniform; 1: weighted by the convective fraction CNV_FRC; 2: ramp in EIS).
+     ! FREE_ATM_SIGS is the value in the convective / unstable regime (weight 1), FAS_STAB the value in the stable / extratropical regime (weight 0).
+     call MAPL_GetResource (MAPL, FAS_MODE,   'FAS_MODE:',   DEFAULT = 2,      _RC)
+     call MAPL_GetResource (MAPL, FAS_STAB,   'FAS_STAB:',   DEFAULT = 0.04,   _RC)
+     call MAPL_GetResource (MAPL, FAS_CNVREF, 'FAS_CNVREF:', DEFAULT = 0.5,    _RC)
+     call MAPL_GetResource (MAPL, FAS_EISLO,  'FAS_EISLO:',  DEFAULT = 1.0,    _RC)
+     call MAPL_GetResource (MAPL, FAS_EISHI,  'FAS_EISHI:',  DEFAULT = 5.0,    _RC)
 
 ! Get pointers from export state...
 !-----------------------------------
@@ -3382,6 +3578,13 @@ end if
      call MAPL_GetPointer(INTERNAL, TKEDISS, 'TKEDISS' , _RC)
 ! Initialize some arrays
 
+      ALLOC_ZPBL2   = .FALSE.
+      ALLOC_ZPBL10p = .FALSE.
+      ALLOC_TCZPBL  = .FALSE.
+      ALLOC_ZPBLRI  = .FALSE.
+
+      if (MODE /= 2) then
+
       LWCRT = RADLW - RADLWC
 
       KH    = 0.0
@@ -3428,6 +3631,8 @@ end if
                    ALLOC_ZPBLRI = .TRUE.
       endif
 
+      end if   ! MODE /= 2
+
       do L=0,LM
          ZL0(:,:,L) = ZLE(:,:,L) - ZLE(:,:,LM) ! edge height above the surface 
       enddo
@@ -3470,10 +3675,12 @@ end if
       RDZ = RDZ(:,:,1:LM-1) / (Z(:,:,1:LM-1)-Z(:,:,2:LM))
       DMI = (MAPL_GRAV*DT)/(PLE(:,:,1:LM)-PLE(:,:,0:LM-1))
 
+      if (MODE /= 2) then
       TSM = THV
       USM = U
       VSM = V
-      if (DO_SHOC == 0) then
+      end if
+      if (DO_SHOC == 0 .and. MODE /= 2) then
       !===> Running 1-2-1 smooth of bottom levels of THV, U and V
       if (SMTH_HGT > 0) then
         TSM(:,:,LM) = THV(:,:,LM-1)*0.25 + THV(:,:,LM  )*0.75
@@ -3514,12 +3721,11 @@ end if
 
    ! Calculate liquid water potential temperature (THL) and total water (QT)
     EXF=T/TH
-    EXFH = (PLE/MAPL_P00)**MAPL_KAPPA
     THL=TH-(MAPL_ALHL*QLTOT+MAPL_ALHS*QITOT)/(MAPL_CP*EXF)
     QT=Q+QLTOT+QITOT
 
 ! get updraft constants
-    call MAPL_GetResource (MAPL, DOMF, "EDMF_DOMF:", default=0,  RC=STATUS)
+    call MAPL_GetResource (MAPL, DOMF, "EDMF_DOMF:", default=merge(1,0,lugh_on(MAPL, 'TRB') .and. config_shoc(MAPL)),  RC=STATUS)
     
     if ( DOMF /= 0 ) then
       ! number of updrafts
@@ -3540,26 +3746,39 @@ end if
       ! Entrainment rate options
       call MAPL_GetResource (MAPL, MFPARAMS%ET,        "EDMF_ET:",            default=2,     RC=STATUS)
       ! constant entrainment rate   
-      call MAPL_GetResource (MAPL, MFPARAMS%ENT0,      "EDMF_ENT0:",          default=0.35,  RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENT0,      "EDMF_ENT0:",          default=0.38,   RC=STATUS)
       ! L0 if ET==1
       call MAPL_GetResource (MAPL, MFPARAMS%L0,        "EDMF_L0:",            default=100.,  RC=STATUS)
       ! L0fac if ET==2
-      call MAPL_GetResource (MAPL, MFPARAMS%L0fac,     "EDMF_L0FAC:",         default=10.,   RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%L0fac,     "EDMF_L0FAC:",         default=10.0,  RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ZMAX,      "EDMF_ZMAX:",          default=3500., RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ZINV,      "EDMF_ZINV:",          default=1500., RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ZMIN,      "EDMF_ZMIN:",          default= 800., RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%MFLIMFAC,  "EDMF_MFLIMFAC:",      default=2.0,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%ICE_RAMP,  "EDMF_ICE_RAMP:",      default=-40.0, RC=STATUS )
-      call MAPL_GetResource (MAPL, MFPARAMS%ENTRAIN,   "EDMF_ENTRAIN:",       default=0,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENTRAIN,   "EDMF_ENTRAIN:",       default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%STOCHFRAC, "EDMF_STOCHASTIC:",    default=0.4,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%DISCRETE,  "EDMF_DISCRETE_TYPE:", default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%IMPLICIT,  "EDMF_IMPLICIT:",      default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%PRCPCRIT,  "EDMF_PRCPCRIT:",      default=-1.,   RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%UPABUOYDEP,"EDMF_UPABUOYDEP:",    default=1,     RC=STATUS)
       call MAPL_GetResource (MAPL, MFPARAMS%TREFF,     "EDMF_TREFF:",         default=1.,    RC=STATUS)
+      ! 0: as before.  CONDHEAT 1: heating and phase change of the condensation inside the updrafts is computed explicitly (replaces the
+      ! diagnosis from the flux divergence); NEWTON 1: Newton-Raphson saturation adjustment; ENTSPREAD 1: entrainment spread 0.7-1.3;
+      ! RNG 1: thread safe random numbers for the stochastic entrainment
+      call MAPL_GetResource (MAPL, MFPARAMS%CONDHEAT,  "EDMF_CONDHEAT:",      default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%NEWTON,    "EDMF_NEWTON:",        default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%ENTSPREAD, "EDMF_ENTSPREAD:",     default=1,     RC=STATUS)
+      call MAPL_GetResource (MAPL, MFPARAMS%RNG,       "EDMF_RNG:",           default=1,     RC=STATUS)
     else
        MFPARAMS%TREFF = 0.
        MFPARAMS%DOTRACERS = .false.
     end if
 
     call MAPL_GetResource(MAPL, SCM_SL,        'SCM_SL:',        DEFAULT=0 )
+    _ASSERT(MODE /= 2 .or. SCM_SL == 0, 'SEQUENTIAL_PHYSICS=2 not supported with SCM_SL')
+
+    if (MODE /= 2) then
 
 
 if (SCM_SL /= 0) then
@@ -3675,12 +3894,11 @@ end if
                     Q,                        & 
                     QLTOT,                    & 
                     QITOT,                    &
-                    EXF,                      &
-                    EXFH,                     &
                     SH,                       & 
                     EVAP,                     & 
                     FRLAND,                   &
                     ZPBL,                     &
+                    SIGMA,                    &
                     !== Outputs for trisolver ==
                     ae3,                      &
                     aw3,                      &
@@ -3810,13 +4028,11 @@ end if
    if (associated(lobukhov)) then
       do j = 1, JM
          do i = 1, IM
-            obukhov_denom = 0.4*MAPL_GRAV*(sh(i,j)+mapl_epsilon*thv(i,j,LM)*evap(i,j)) / &
-                            (MAPL_CP*rhoe(i,j,LM))
+            obukhov_denom = 0.4*MAPL_GRAV*(sh(i,j)+mapl_epsilon*thv(i,j,LM)*evap(i,j)) / (MAPL_CP*rhoe(i,j,LM))
             if (obukhov_denom /= 0.0) then
                lobukhov(i,j) = -ustar(i,j)**3 * thv(i,j,LM) / obukhov_denom
             else
-               ! SHOC uses zero Obukhov length as the neutral sentinel.
-               lobukhov(i,j) = 0.0
+               lobukhov(i,j) = 0.0     ! SHOC uses a zero Obukhov length as the neutral sentinel
             end if
          end do
       end do
@@ -3836,6 +4052,8 @@ end if
         call RUN_SHOC( IM, JM, LM, LM+1, DT,  &
                        !== Inputs ==
                        SH(:,:),               &
+                       EIS(:,:),              &
+                       FRLAND(:,:),           &
                        LOBUKHOV(:,:),         &
                        PLO(:,:,1:LM),         &
                        ZL0(:,:,0:LM),         &
@@ -4369,6 +4587,16 @@ end if
       ! Update the higher order moments required for the ADG PDF
       if ( (PDFSHAPE.ge.5) ) then
       SL = T + (MAPL_GRAV*Z - MAPL_ALHL*QLTOT - MAPL_ALHS*QITOT)/MAPL_CP
+      ! Regime dependent free-atmosphere QT std-dev target: FREE_ATM_SIGS in the convective / unstable regime (weight 1),
+      ! FAS_STAB in the stable / extratropical regime (weight 0)
+      FASIGS2D = FREE_ATM_SIGS
+      FASW     = 1.0
+      if (FAS_MODE == 1 .and. associated(CNV_FRC)) then
+         FASW = max(0.0, min(1.0, CNV_FRC/max(FAS_CNVREF,1.e-6)))
+      else if (FAS_MODE == 2 .and. associated(EIS)) then
+         FASW = max(0.0, min(1.0, (FAS_EISHI - EIS)/max(FAS_EISHI-FAS_EISLO,1.e-6)))
+      end if
+      if (FAS_MODE == 1 .or. FAS_MODE == 2) FASIGS2D = FAS_STAB + (FREE_ATM_SIGS - FAS_STAB)*FASW
       call update_moments(IM, JM, LM, DT, &
                           SH,             &  ! in
                           EVAP,           &
@@ -4406,7 +4634,7 @@ end if
                           skew_tgen,      &
                           skew_tdis,      &
                           qt2_tdis,      &
-                          free_atm_sigs )
+                          FASIGS2D )
 
        end if
 
@@ -4848,6 +5076,8 @@ end if
          PPBL = MAX(PPBL,PLO(:,:,KPBLMIN))
       end if
 
+      end if   ! MODE /= 2 (end of physics part)
+
       RHOAW3=RHOE*AW3  ! mass flux (positive)
 
       ! Second difference coefficients for scalars; RDZ is RHO/DZ, DMI is (G DT)/DP
@@ -4862,8 +5092,10 @@ end if
       ! Fill KH at level LM+1 with CT / RDZ for diagnostic output
       ! ---------------------------------------------------------
 
+      if (MODE /= 2) then
       KH(:,:,LM) = CT * Z(:,:,LM)*((MAPL_RGAS * TV(:,:,LM))/PLE(:,:,LM))
       TKH = KH
+      end if
 
       ! Water vapor exchange coefficient can differ at the surface
       !-----------------------------------------------------------
@@ -4888,7 +5120,9 @@ end if
       ! Fill KM at level LM with CU / RDZ for diagnostic output
       ! -------------------------------------------------------
 
+      if (MODE /= 2) then
       KM(:,:,LM) = CU * Z(:,:,LM)*(MAPL_RGAS * TV(:,:,LM)) / PLE(:,:,LM)   !Z/rho
+      end if
 
       ! Setup the tridiagonal matrix
       ! ----------------------------
@@ -4962,7 +5196,7 @@ end if
 ! (these are added in the diffuse and vrtisolve)
    
    ! Add prescribed surface fluxes
-   if ( SCM_SL /= 0 .and. (SCM_SL_FLUX == 1 .or. SCM_SL_FLUX == 2) ) then
+   if ( SCM_SL /= 0 .and. (SCM_SL_FLUX == 1 .or. SCM_SL_FLUX == 2) .and. MODE /= 2 ) then
       YS(:,:,LM)  = YS(:,:,LM)  + DMI(:,:,LM)*SH(:,:)!/RHOE(:,:,LM)
       YQV(:,:,LM) = YQV(:,:,LM) + DMI(:,:,LM)*EVAP(:,:)!/RHOE(:,:,LM)
    end if
@@ -4993,7 +5227,7 @@ end if
       if (associated(AKVODT)) AKVODT = -AKV/DT
       if (associated(CKVODT)) CKVODT = -CKV/DT
 
-      call MAPL_TimerOff(MAPL,"---POSTLOCK")
+      if (MODE /= 2) call MAPL_TimerOff(MAPL,"---POSTLOCK")
 
 !BOP
 !
@@ -5518,7 +5752,38 @@ if ( (trim(name) /= 'S'   ) .and. (trim(name) /= 'Q'   ) .and. &
     RETURN_(ESMF_SUCCESS)
   end subroutine DIFFUSE
 
-end subroutine RUN1
+end subroutine RUN1_IMPL
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN1 -- First run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN1 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=0: REFRESH (if alarm rings) + DIFFUSE.
+!    SEQUENTIAL_PHYSICS=1: REFRESH (if alarm rings) + non-destructive
+!    boundary-layer tendency estimate (DTDT_BL_EST, DQDT_BL_EST).
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+
+    Iam = 'Run1'
+    call RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, 1, _RC)
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine RUN1
 
 
 !*********************************************************************
@@ -5532,7 +5797,7 @@ end subroutine RUN1
 
 ! !INTERFACE:
 
-  subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
+  subroutine RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, RC )
 
 ! !ARGUMENTS:
 
@@ -5660,7 +5925,8 @@ end subroutine RUN1
       real, dimension(:,:,:), pointer     :: DPDTTRB
       real, dimension(:,:,:), pointer     :: QTFLXTRB, SLFLXTRB, WSL, WQT, &
                                              TKH, UFLXTRB, VFLXTRB, QTX, SLX, &
-                                             SLFLXMF, QTFLXMF, MFAW, TKEDISS
+                                             SLFLXMF, QTFLXMF, MFAW, TKEDISS, &
+                                             SLFLXDIF, QTFLXDIF, SLFLXMFx, QTFLXMFx
 
       integer                             :: KM, K, L, I, J
       logical                             :: FRIENDLY
@@ -5671,7 +5937,7 @@ end subroutine RUN1
       real, dimension(IM,JM,0:LM)         :: ZL0
       real, allocatable                   :: tmp3d(:,:,:)
       !  pointers to export of S after update
-      real, dimension(:,:,:), pointer     :: SAFUPDATE
+      real, dimension(:,:,:), pointer     :: SAFUPDATE, UAFUPDATE, VAFUPDATE
 
 ! The following variables are for SHVC parameterization
 
@@ -5718,6 +5984,10 @@ end subroutine RUN1
       call MAPL_GetPointer(INTERNAL, SLFLXMF  , 'SLFLXMF'  , _RC)
       call MAPL_GetPointer(INTERNAL, QTFLXMF  , 'QTFLXMF'  , _RC)
       call MAPL_GetPointer(INTERNAL, MFAW     , 'MFAW'     , _RC)
+      call MAPL_GetPointer(EXPORT, QTFLXMFx , 'QTFLXMF' , _RC)
+      call MAPL_GetPointer(EXPORT, SLFLXMFx , 'SLFLXMF' , _RC)
+      call MAPL_GetPointer(EXPORT, QTFLXDIF , 'QTFLXDIF' , _RC)
+      call MAPL_GetPointer(EXPORT, SLFLXDIF , 'SLFLXDIF' , _RC)
       
       ! Used in update_moments for ADG PDF (requires all of above)
       call MAPL_GetPointer(EXPORT, WSL,     'WSL'   , ALLOC=.TRUE., _RC)
@@ -5740,19 +6010,17 @@ end subroutine RUN1
                        alloc=associated(KETRB) .or. associated(KETOP), &
                                                               _RC)
 
-                      HGT_SURFACE = 50.0
-      if (LM .eq. 72) HGT_SURFACE =  0.0
-      call MAPL_GetResource( MAPL, HGT_SURFACE, 'HGT_SURFACE:', default=HGT_SURFACE, _RC)
+      HGT_SURFACE = config_hgt_surface(MAPL)
 
                       CAP_INTDIS = 1.0 ! Kelvin [per time step done when applied]                 
-      if (LM .eq. 72) CAP_INTDIS = 0.0
-      call MAPL_GetResource (MAPL, CAP_INTDIS,   trim(COMP_NAME)//"_CAP_INTDIS:",     default=CAP_INTDIS,  _RC)
+      if (jason_on(MAPL, 'TRB', LM)) CAP_INTDIS = 0.0
+      call MAPL_GetResource (MAPL, CAP_INTDIS,   trim(COMP_NAME)//"_CAP_INTDIS:",     default=CAP_INTDIS, _RC)
 
                       CAP_TOPDIS = 1.0 ! Kelvin [per time step done when applied]                 
-      if (LM .eq. 72) CAP_TOPDIS = 0.0
-      call MAPL_GetResource (MAPL, CAP_TOPDIS,   trim(COMP_NAME)//"_CAP_TOPDIS:",     default=CAP_TOPDIS,  _RC)
+      if (jason_on(MAPL, 'TRB', LM)) CAP_TOPDIS = 0.0
+      call MAPL_GetResource (MAPL, CAP_TOPDIS,   trim(COMP_NAME)//"_CAP_TOPDIS:",     default=CAP_TOPDIS, _RC)
 
-      call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", default=0, _RC)
+      call MAPL_GetResource (MAPL, DO_SHOC, trim(COMP_NAME)//"_DO_SHOC:", default=merge(1,0,config_shoc(MAPL)), _RC)
 
 
 ! SHVC Resource parameters. SHVC_EFFECT can be set to zero to turn-off SHVC.
@@ -5935,6 +6203,8 @@ end subroutine RUN1
 ! Get pointer to export S after update required for SYNCTQ (ALLOC=.TRUE.)
 !----------------------------------------------------
     call MAPL_GetPointer(EXPORT, SAFUPDATE ,  'SAFUPDATE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, UAFUPDATE ,  'UAFUPDATE' , ALLOC=.TRUE., _RC)
+    call MAPL_GetPointer(EXPORT, VAFUPDATE ,  'VAFUPDATE' , ALLOC=.TRUE., _RC)
 
        if (associated(INTDIS) .and. DO_SHOC /= 0) then
           INTDIS(:,:,1:LM) = -1.*TKEDISS(:,:,1:LM)*DP(:,:,1:LM)/MAPL_CP
@@ -6213,6 +6483,12 @@ end subroutine RUN1
        if( name=='S' ) then 
           if(associated(SAFUPDATE)) SAFUPDATE = SX
        endif
+       if( name=='U' ) then 
+          if(associated(UAFUPDATE)) UAFUPDATE = SX
+       endif
+       if( name=='V' ) then 
+          if(associated(VAFUPDATE)) VAFUPDATE = SX
+       endif
 
 ! Update surface fluxes
 ! ---------------------
@@ -6277,6 +6553,8 @@ end subroutine RUN1
             QTFLXMF(:,:,0) = 0.
          end if
          if (associated(QTFLXTRB)) QTFLXTRB = tmp3d + QTFLXMF
+         if (associated(QTFLXDIF)) QTFLXDIF = tmp3d
+         if (associated(QTFLXMFx)) QTFLXMFx = QTFLXMF
          if (associated(WQT)) WQT = 0.5*( tmp3d(:,:,1:LM)+tmp3d(:,:,0:LM-1) + QTFLXMF(:,:,1:LM)+QTFLXMF(:,:,0:LM-1) ) 
       end if
 
@@ -6291,6 +6569,8 @@ end subroutine RUN1
             SLFLXMF(:,:,0) = 0.
          end if
          if (associated(SLFLXTRB)) SLFLXTRB = tmp3d/MAPL_CP + SLFLXMF
+         if (associated(SLFLXDIF)) SLFLXDIF = tmp3d/MAPL_CP
+         if (associated(SLFLXMFx)) SLFLXMFx = SLFLXMF
          if (associated(WSL)) WSL = 0.5*( (tmp3d(:,:,1:LM)+tmp3d(:,:,0:LM-1))/MAPL_CP + SLFLXMF(:,:,1:LM)+SLFLXMF(:,:,0:LM-1) )         
       end if
       if (ALLOC_TMP) deallocate(tmp3d)
@@ -6340,7 +6620,89 @@ end subroutine RUN1
       RETURN_(ESMF_SUCCESS)
     end subroutine UPDATE
 
+  end subroutine RUN2_IMPL
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN2 -- Second run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=0: UPDATE (legacy second stage).
+!    SEQUENTIAL_PHYSICS=1: DIFFUSE only (after MOIST).
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    character(len=ESMF_MAXSTR)          :: COMP_NAME
+    type (MAPL_MetaComp), pointer       :: MAPL
+    real                                :: SEQUENTIAL_PHYSICS
+
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
+    Iam = trim(COMP_NAME) // 'Run2'
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
+    SEQUENTIAL_PHYSICS = config_seq(MAPL)
+
+    if (SEQUENTIAL_PHYSICS >= 1.) then
+       call RUN1_IMPL ( GC, IMPORT, EXPORT, CLOCK, 2, _RC)
+    else
+       call RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, _RC)
+    end if
+
+    RETURN_(ESMF_SUCCESS)
   end subroutine RUN2
+
+!*********************************************************************
+
+!BOP
+
+! !IROUTINE: RUN3 -- Third run entry point of the TURBULENCE component
+
+! !INTERFACE:
+
+  subroutine RUN3 ( GC, IMPORT, EXPORT, CLOCK, RC )
+
+    type(ESMF_GridComp), intent(inout) :: GC     ! Gridded component 
+    type(ESMF_State),    intent(inout) :: IMPORT ! Import state
+    type(ESMF_State),    intent(inout) :: EXPORT ! Export state
+    type(ESMF_Clock),    intent(inout) :: CLOCK  ! The clock
+    integer, optional,   intent(  out) :: RC     ! Error code:
+
+! !DESCRIPTION: SEQUENTIAL_PHYSICS=1: UPDATE (changes at the surface).
+!    SEQUENTIAL_PHYSICS=0: no-op.
+
+!EOP
+
+    character(len=ESMF_MAXSTR)          :: IAm
+    integer                             :: STATUS
+    character(len=ESMF_MAXSTR)          :: COMP_NAME
+    type (MAPL_MetaComp), pointer       :: MAPL
+    real                                :: SEQUENTIAL_PHYSICS
+
+    call ESMF_GridCompGet( GC, NAME=COMP_NAME, _RC)
+    Iam = trim(COMP_NAME) // 'Run3'
+    call MAPL_GetObjectFromGC ( GC, MAPL, _RC)
+    SEQUENTIAL_PHYSICS = config_seq(MAPL)
+
+    if (SEQUENTIAL_PHYSICS >= 1.) then
+       call MAPL_TimerOn(MAPL,"-RUN3")
+       call RUN2_IMPL ( GC, IMPORT, EXPORT, CLOCK, _RC)
+       call MAPL_TimerOff(MAPL,"-RUN3")
+    end if
+
+    RETURN_(ESMF_SUCCESS)
+  end subroutine RUN3
 
 
 !*********************************************************************

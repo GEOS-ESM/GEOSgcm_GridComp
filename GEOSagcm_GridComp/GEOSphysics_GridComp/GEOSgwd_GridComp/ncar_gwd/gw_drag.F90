@@ -17,7 +17,7 @@ module gw_drag_ncar
 
   use gw_rdg, only     : gw_rdg_ifc
   use gw_oro, only     : gw_oro_ifc
-  use gw_convect, only : BeresSourceDesc, gw_beres_ifc
+  use gw_convect, only : BeresSourceDesc, gw_beres_ifc, NGDIAG
   use gw_common, only  : GWBand,gw_prof
 
   private                          ! Make default type private to the module
@@ -62,7 +62,7 @@ subroutine gw_intr_ncar(pcols,      pver,         dt,         nrdg,             
           anixy_dev,     gbxar_dev,     kwvrdg_dev,   effrdg_dev, pref_dev,          & 
           pmid_dev,      pdel_dev,      rpdel_dev,    lnpint_dev, zm_dev,  rlat_dev, &
           phis_dev,                                                                  &
-          bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, &
+          bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, gdiag, &
           dudt_gwd_dev,  dvdt_gwd_dev,  dtdt_gwd_dev,                                &
           dudt_org_dev,  dvdt_org_dev,  dtdt_org_dev,                                &
           tauorox_dev,   tauoroy_dev,   &
@@ -150,6 +150,7 @@ subroutine gw_intr_ncar(pcols,      pver,         dt,         nrdg,             
   real, intent(out) :: bkg_tau_cnv(pcols)        ! Convective source stress (Pa)
   real, intent(out) :: bkg_tau_dry(pcols)        ! Dry/katabatic source stress (Pa)
   real, intent(out) :: bkg_tau_mst(pcols)        ! Moist source stress (Pa)
+  real, intent(out) :: gdiag(pcols,NGDIAG)       ! Source diagnostics (see NGDIAG in gw_convect)
 
   !------ Output: Wind and Temperature Tendencies ------
   real, intent(out) :: dudt_gwd_dev(pcols,pver)  ! Total zonal wind tendency (m/s^2)
@@ -275,7 +276,7 @@ subroutine gw_intr_ncar(pcols,      pver,         dt,         nrdg,             
           zm_dev, zi, &
           nm, ni, rhoi, kvtt, &
           ht_dc_dev, beres_dc_desc, alpha, &
-          bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, &
+          bkg_tau, bkg_tau_cnv, bkg_tau_dry, bkg_tau_mst, gdiag, &
           utgw, vtgw, ttgw, flx_heat, dtdtm_dev, speed_dev, &
           taugwx, taugwy, fegw, fepgw, &
           taugwx_east, taugwx_west, taugwy_east, taugwy_west, &
