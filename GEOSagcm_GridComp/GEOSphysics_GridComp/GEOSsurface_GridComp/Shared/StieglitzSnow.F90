@@ -1265,6 +1265,10 @@ contains
        tol_new(i)=bol_new(i-1)
        bol_new(i)=bol_new(i-1)+thickness(i)
     enddo
+
+   ! force identical bottom boundary (removes depth mismatch from float32 rounding) 
+    bol_new(N_snow)   = bol_old(N_snow)
+    thickness(N_snow) = bol_new(N_snow) - bol_new(N_snow-1)
     
     !**** Redistribute quantities
     
@@ -1299,6 +1303,11 @@ contains
        enddo
        
     enddo
+
+    ! force relayering to conserve snow mass and energy
+    ! residuals accumulated in real(8) are added to the bottom layer
+    s(N_snow,2) = s(N_snow,2) + real( sum(real(wesn,kind=8)) - sum(real(s(:,2),kind=8)), kind=kind(s) )
+    s(N_snow,1) = s(N_snow,1) + real( sum(real(htsnn,kind=8)) - sum(real(s(:,1),kind=8)), kind=kind(s) )
     
     htsnn = s(:,1)
     wesn  = s(:,2)
