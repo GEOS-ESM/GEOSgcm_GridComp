@@ -1599,17 +1599,22 @@ contains
            id_exit = .true.
            go to 333
          end if
-         if (qtsrc.gt.0.1.or.qtsrc.lt.1e-8 ) then
-           print *,"qtsrc outside valid range! qtsrc=",qtsrc
-           id_exit = .true.
-           go to 333
+
+         ! Cap qtsrc within valid physical bounds instead of exiting
+         if (qtsrc .gt. 0.1 .or. qtsrc .lt. 1e-8) then
+            if (scverbose) then
+              print *, "Capping qtsrc from: ", qtsrc
+            end if
+            qtsrc = max(1.0e-8, min(0.1, qtsrc))
          end if
-         if (thlsrc.gt.400..or.thlsrc.lt.100. ) then
-           print *,"thlsrc outside valid range! thlsrc=",thlsrc
-           print *,"pifc0(0)=",pifc0(0)
-           id_exit = .true.
-           go to 333
-        end if
+
+         ! Cap thlsrc within valid physical bounds instead of exiting
+         if (thlsrc .gt. 400. .or. thlsrc .lt. 100.) then
+            if (scverbose) then
+              print *, "Capping thlsrc from: ", thlsrc, " pifc0(0)=", pifc0(0)
+            end if
+            thlsrc = max(100.0, min(400.0, thlsrc))
+         end if
 
          plcl = qsinvert(qtsrc,thlsrc,pifc0(0))
          do k = 0, k0

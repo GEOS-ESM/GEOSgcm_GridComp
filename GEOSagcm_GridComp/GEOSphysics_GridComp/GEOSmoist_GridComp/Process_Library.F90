@@ -332,6 +332,7 @@ module GEOSmoist_Process_Library
   public :: GLAC_SHIFT_LANDICE, GLAC_SHIFT_SEAICE, GLAC_SHIFT_SNOW, GLAC_SHIFT_LAND, GLAC_SHIFT_OCEAN, GLAC_SHIFT_CONV
   public :: ICE_FRACTION, EVAP3, SUBL3, LDRADIUS4, BUOYANCY, BUOYANCY2
   public :: REDISTRIBUTE_CLOUDS_SCALAR, REDISTRIBUTE_CLOUDS, RADCOUPLE_SCALE_AWARE, RADCOUPLE, FIX_UP_CLOUDS
+  public :: hystpdf_wbf, Bergeron_Partition_WBF
   public :: hystpdf, fix_up_clouds_2M, hystpdf_2M
   public :: FILLQ2ZERO
   public :: MELTFRZ
@@ -7068,6 +7069,425 @@ subroutine ANVIL_EVAP_SUBL3( &
 
 end subroutine ANVIL_EVAP_SUBL3
 
+!=============================================================================
+! NEW SUBROUTINES FOR UPDATED BERGERON / WBF CONDENSATE PARTITIONING
+! (Preserves legacy hystpdf and Bergeron_Partition bit-for-bit)
+!=============================================================================
+
+  subroutine hystpdf_wbf( &
+         DT, ALPHA, PDFSHAPE, CNVFRC, SRF_TYPE, PL, ZL, QV, QLLS, QLCN, &
+         QILS, QICN, TE, CLLS, CLCN, NL, NI, WHL, WQT, HL2, QT2, HLQT, W3, &
+         W2bar, QT3, HL3, PDF_A, PDFITERS, &
+#ifdef PDFDIAG
+         PDF_SIGW1, PDF_SIGW2, PDF_W1, PDF_W2, PDF_SIGHL1, PDF_SIGHL2, &
+         PDF_HL1, PDF_HL2, PDF_SIGQT1, PDF_SIGQT2, PDF_QT1, PDF_QT2, &
+         PDF_RHLQT, PDF_RWHL, PDF_RWQT, &
+#endif
+         WTHV2, WQC, needs_preexisting, USE_BERGERON, SC_ICE, ITER_METHOD )
+
+      ! --- Arguments ---
+      real,    intent(in)    :: DT, ALPHA, PL, ZL, NL, NI, CNVFRC, SRF_TYPE
+      integer, intent(in)    :: PDFSHAPE
+      real,    intent(in)    :: WHL, WQT, HL2, QT2, HLQT, W3, W2bar, QT3, HL3
+      real,    intent(inout) :: TE, QV, QLLS, QILS, CLLS, QLCN, QICN, CLCN, PDF_A
+      logical, intent(in)    :: needs_preexisting, USE_BERGERON
+      real,    optional, intent(in) :: SC_ICE
+      integer, optional, intent(in) :: ITER_METHOD
+      real,    intent(out)   :: WTHV2, WQC, PDFITERS
+#ifdef PDFDIAG
+      real,    intent(out)   :: PDF_SIGW1, PDF_SIGW2, PDF_W1, PDF_W2, &
+                                PDF_SIGHL1, PDF_SIGHL2, PDF_HL1, PDF_HL2, &
+                                PDF_SIGQT1, PDF_SIGQT2, PDF_QT1, PDF_QT2, &
+                                PDF_RHLQT, PDF_RWHL, PDF_RWQT
+#endif
+
+      ! --- Internal Variables ---
+      ! "env" suffix denotes variables representing the environment 
+      ! (the portion of the grid box NOT occupied by parameterized cloud)
+      real :: inv_env_frac, cf_env, qc_env, qv_env, t_env, qs_env
+      real :: qc_old, qc_env_0, qv_old, t_old, cf_old
+      real :: qc_ice_env, qc_liq_env, qt_env, hl_env, dqs, qsx, qsnx, scice, fQi
+      real :: dq_ice, dq_liq, dq_call, qc_excess, n_fac, nl_v, ni_v
+      real :: alhxbcp, sigmaqt1, sigmaqt2
+      real :: exner, thv, bastoeps, beta, rwqt, rwhl, rhlqt, t1, t2, sigt1, sigt2, q1, q2, w1, w2, sigw1, sigw2  
+      integer :: n, nmax, itermethod_val
+      character*(10) :: Iam = 'Process_Library:hystpdf_wbf'
+      real, parameter :: stratiform_cnv_frc = 0.0
+
+      ! --- Secant Method Variables ---
+      real :: f_t_env, t_env_old_p, t_env_old, denom
+
+      ! =======================================================================
+      ! PHASE 1: Setup & Environmental Isolation
+      ! =======================================================================
+      
+      itermethod_val = 1
+      if (present(ITER_METHOD)) itermethod_val = ITER_METHOD
+      
+      inv_env_frac = 0.0
+      if (CLCN < 1.0) inv_env_frac = 1.0 / (1.0 - CLCN)
+
+      cf_env     = CLLS          * inv_env_frac
+      qc_env     = (QLLS + QILS) * inv_env_frac
+      qc_liq_env = QLLS          * inv_env_frac
+      qc_ice_env = QILS          * inv_env_frac
+      t_env      = TE
+
+      ! Calculate available environmental water vapor by subtracting vapor 
+      ! assumed to be locked inside the parameterized cloud
+      dqs    = GEOS_DQSAT(t_env, PL, QSAT=qsx)
+      qv_env = (QV - qsx*CLCN) * inv_env_frac
+
+      ! Total environmental water (can be negative due to CN saturation assumptions)
+      qt_env = qc_env + qv_env  
+
+      scice = 1.0
+      fQi   = ice_fraction(t_env, stratiform_cnv_frc, SRF_TYPE)
+
+      ! =======================================================================
+      ! PHASE 2: Pre-calculate Double Gaussian PDF (if applicable)
+      ! =======================================================================
+      if (PDFSHAPE == 6) then
+         exner = (PL / 1e3)**MAPL_KAPPA
+         call precalc_dblgss( PDF_A, WQT, WHL, t_env, HL2, HL3, QT2, QT3, W2bar, W3, &
+                              beta, rwqt, rwhl, rhlqt, t1, t2, sigt1, sigt2, &
+                              q1, q2, sigmaqt1, sigmaqt2, w1, w2, sigw1, sigw2 )
+#ifdef PDFDIAG
+         alhxbcp    = (1.0 - fQi)*alhlbcp + fQi*alhsbcp
+         PDF_SIGW1  = sigw1; PDF_SIGW2 = sigw2; PDF_W1 = w1; PDF_W2 = w2
+         PDF_SIGHL1 = sigt1; PDF_SIGHL2 = sigt2
+         PDF_HL1    = TE + gravbcp*ZL - alhxbcp*qc_env + t1
+         PDF_HL2    = TE + gravbcp*ZL - alhxbcp*qc_env + t2
+         PDF_SIGQT1 = sigmaqt1; PDF_SIGQT2 = sigmaqt2
+         PDF_QT1    = qt_env + q1; PDF_QT2 = qt_env + q2
+         PDF_RHLQT  = rhlqt; PDF_RWHL = rwhl; PDF_RWQT = rwqt
+#endif
+      end if
+         
+      ! =======================================================================
+      ! PHASE 3: Iteration to Thermodynamic Equilibrium
+      ! Adjust temperature, saturation, and condensate until stable.
+      ! =======================================================================
+      nmax     = 20
+      qc_env_0 = qc_env
+
+      do n = 1, nmax
+         ! Store state from previous iteration
+         qv_old = qv_env
+         qc_old = qc_env
+         cf_old = cf_env
+         t_old  = t_env
+         
+         dqs = GEOS_DQSAT(t_env, PL, QSAT=qs_env)
+
+         ! Apply sub-grid ice supersaturation scaling if requested
+         if (present(SC_ICE)) then
+            scice = min(max(SC_ICE, 1.0), 1.8)
+            qsnx  = qs_env * scice
+            if ((qc_ice_env >= 0.0) .and. (qs_env > qt_env)) qs_env = qsnx
+         end if
+
+         ! Setup PDF width (sigma) based on shape
+         if (PDFSHAPE < 3) then            ! Top-hat or Triangular
+            sigmaqt1 = ALPHA * qs_env
+            sigmaqt2 = ALPHA * qs_env
+         elseif (PDFSHAPE == 4) then       ! Lognormal
+            sigmaqt1 = max(ALPHA/sqrt(3.0), 0.001)
+         endif
+
+         ! Evaluate PDF to find new environmental condensate (qc_env) and fraction (cf_env)
+         if (PDFSHAPE < 5) then
+            call pdffrac      (PDFSHAPE, qt_env, sigmaqt1, sigmaqt2, qs_env, cf_env)
+            call pdfcondensate(PDFSHAPE, qt_env, sigmaqt1, sigmaqt2, qs_env, qc_env)
+            
+         elseif (PDFSHAPE == 5) then
+            fQi     = ice_fraction(t_env, stratiform_cnv_frc, SRF_TYPE)
+            alhxbcp = (1.0-fQi)*alhlbcp + fQi*alhsbcp
+            hl_env  = t_env + gravbcp*ZL - alhxbcp*qc_env
+
+            call partition_dblgss( fQi, t_env, qv_env, qc_env, qs_env, 0.0, ZL, PL*100., &
+                                   qt_env, hl_env, WHL, WQT, HL2, QT2, HLQT, W3, W2bar, &
+                                   QT3, HL3, PDF_A, WTHV2, WQC, cf_env &
+#ifdef PDFDIAG
+                                   , PDF_SIGW1, PDF_SIGW2, PDF_W1, PDF_W2, PDF_SIGHL1, &
+                                   PDF_SIGHL2, PDF_HL1, PDF_HL2, PDF_SIGQT1, PDF_SIGQT2, &
+                                   PDF_QT1, PDF_QT2, PDF_RHLQT, PDF_RWHL, PDF_RWQT
+#endif
+                                 )
+                                 
+         elseif (PDFSHAPE == 6) then
+            if (qt_env + q2 + 2.*sigmaqt2 > qs_env) then
+               fQi     = ice_fraction(t_env, stratiform_cnv_frc, SRF_TYPE)
+               alhxbcp = (1.0-fQi)*alhlbcp + fQi*alhsbcp
+               hl_env  = t_env + gravbcp*ZL - alhxbcp*qc_env
+            
+               call partition_dblgss2( exner, PDF_A, beta, rwqt, rwhl, rhlqt, t1, t2, &
+                                       sigt1, sigt2, qt_env, q1, q2, sigmaqt1, sigmaqt2, &
+                                       w1, w2, sigw1, sigw2, qs_env, dqs, qc_env, cf_env, WQC )
+            else
+               qc_env = 0.0
+               cf_env = 0.0
+               WQC    = 0.0
+            end if
+         endif
+
+         ! Determine ice fraction (fQi) and apply Bergeron process if active
+         ! Use cumulative condensate change (qc_env - qc_env_0) so fQi does not
+         ! artificially saturate at 1.0 as per-iteration increments approach zero.
+         if (USE_BERGERON) then
+            dq_call = qc_env - qc_env_0
+            CLLS    = cf_env * (1.0 - CLCN)
+            n_fac   = 100. * PL * R_AIR / t_env
+            nl_v    = NL / n_fac
+            ni_v    = NI / n_fac
+            
+            call Bergeron_Partition_WBF( DT, PL, t_env, qv_env, qc_ice_env, QICN, qc_liq_env, QLCN, &
+                                         CLLS, CLCN, nl_v, ni_v, dq_call, fQi, CNVFRC, &
+                                         SRF_TYPE, needs_preexisting )
+         else
+            fQi = ice_fraction(t_env, stratiform_cnv_frc, SRF_TYPE)
+         endif
+
+         ! Relax the condensate update to prevent oscillation during iteration
+         alhxbcp = (1.0 - fQi)*alhlbcp + fQi*alhsbcp
+         if (PDFSHAPE == 1) then
+            qc_env = qc_old + (qc_env - qc_old) / (1.0 - (cf_env*(ALPHA-1.0) - (qc_env/qs_env)) * dqs * alhxbcp)
+         elseif (PDFSHAPE == 2) then
+            qc_env = qc_old + 0.5 * (qc_env - qc_old) / (1.0 - (cf_env*(ALPHA-1.0) - (qc_env/qs_env)) * dqs * alhxbcp)
+         elseif (PDFSHAPE >= 5) then
+            qc_env = qc_old + 0.7 * (qc_env - qc_old)
+         endif
+
+         ! Update vapor based on condensation changes
+         qv_env = qv_old - (qc_env - qc_old)
+         
+         ! TE update methods
+         if (itermethod_val == 1) then
+            ! Use fixed-point iteration
+            t_env = t_old + (1.0 - fQi)*(alhlbcp)*(qc_env - qc_old)*(1.0 - CLCN) &
+                          +        fQi *(alhsbcp)*(qc_env - qc_old)*(1.0 - CLCN)
+            
+            PDFITERS = n
+            if (abs(t_env - t_old) < 0.00001) exit
+            
+         else
+            ! Secant method
+            f_t_env = t_old + (1.0 - fQi)*(alhlbcp)*(qc_env - qc_old)*(1.0 - CLCN) &
+                            +        fQi *(alhsbcp)*(qc_env - qc_old)*(1.0 - CLCN)
+            
+            PDFITERS = n
+            if (abs(f_t_env - t_old) < 1.0E-6) then
+               t_env = f_t_env
+               exit
+            endif
+            
+            if (n > 1) then
+               denom = (f_t_env - t_old) - (t_env_old_p - t_env_old)
+               if (abs(denom) > 1.0E-10) then
+                  t_env = t_old - (f_t_env - t_old) * (t_old - t_env_old_p) / denom
+               else
+                  t_env = f_t_env
+                  exit ! Prevent division by zero
+               endif
+            else
+               t_env = t_old ! First iteration, use initial guess
+            endif
+            
+            ! Store values for next secant iteration step
+            t_env_old_p = t_old      ! Corresponds to TE_old_p
+            t_env_old   = f_t_env    ! Corresponds to TE_old (function evaluated at TE_old_p)
+            
+         end if
+
+      enddo
+
+      ! Calculate double gaussian buoyancy flux post-iteration
+      if (PDFSHAPE == 6) then   
+          thv      = (t_env / exner) * (1.0 + qv_env*MAPL_H2OMW/MAPL_AIRMW)
+          bastoeps = (MAPL_RVAP / MAPL_RGAS) * thv
+          WTHV2    = WHL + (MAPL_H2OMW/MAPL_AIRMW)*thv*WQT + (alhxbcp - bastoeps)*WQC
+      end if
+      
+      ! =======================================================================
+      ! PHASE 4: Finalization & Mapping back to Absolute Grid Box
+      ! Scale the environmental values back down to grid-box absolutes, 
+      ! partition into ice/liquid, and update prognostic variables.
+      ! =======================================================================
+      
+      CLLS   = cf_env * (1.0 - CLCN)
+      qc_env = qc_env * (1.0 - CLCN)
+      
+      ! Determine net change in total resolved condensate
+      qc_excess = qc_env - (QLLS + QILS)
+      
+      if (qc_excess < 0.0) then  
+         ! Net evaporation: liquid evaporates first, then ice
+         dq_liq = max(qc_excess, -QLLS)
+         dq_ice = max(qc_excess - dq_liq, -QILS)
+      else
+         ! Net condensation: partition based on ice fraction
+         dq_liq = (1.0 - fQi) * qc_excess
+         dq_ice =        fQi  * qc_excess
+      end if
+
+      ! Clean up residual clouds if fraction is negligibly small
+      if (CLLS < CFMIN) then
+         dq_ice = -QILS
+         dq_liq = -QLLS
+      end if
+
+      ! Update global arrays
+      QILS = QILS + dq_ice
+      QLLS = QLLS + dq_liq
+      QV   = QV   - (dq_ice + dq_liq)
+
+      ! Final temperature update (applies latent heat of vaporization and fusion)
+      TE = TE + alhlbcp*(dq_ice + dq_liq) + alhfbcp*(dq_ice)
+
+   end subroutine hystpdf_wbf
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+! Partitions DQ into ice and liquid. Follows Barahona et al. GMD. 2014
+! Updated WBF routine paired with hystpdf_wbf.
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+   subroutine Bergeron_Partition_WBF ( &
+         dt, pl, t_env, qv, q_ice_ls, q_ice_cn, q_liq_ls, q_liq_cn, &
+         cld_frac_ls, cld_frac_cn, n_liq, n_ice, dq_tot, f_ice, &
+         cnvfrc, srf_type, needs_preexisting )
+
+      ! --- Arguments ---
+      real,    intent(in)  :: dt                   ! Time step (s)
+      real,    intent(in)  :: pl                   ! Pressure (hPa/mb)
+      real,    intent(in)  :: t_env                ! Environmental temperature (K)
+      real,    intent(in)  :: qv                   ! Environmental water vapor specific humidity
+      real,    intent(in)  :: q_ice_ls, q_ice_cn   ! Environmental (LS) & Convective (CN) Ice mass
+      real,    intent(in)  :: q_liq_ls, q_liq_cn   ! Environmental (LS) & Convective (CN) Liquid mass
+      real,    intent(in)  :: cld_frac_ls          ! Resolved cloud fraction
+      real,    intent(in)  :: cld_frac_cn          ! Convective cloud fraction
+      real,    intent(in)  :: n_liq, n_ice         ! Specific number concentrations (kg^-1)
+      real,    intent(in)  :: dq_tot               ! Cumulative condensate change in step
+      real,    intent(out) :: f_ice                ! Fraction of new condensate that is ice (0.0 to 1.0)
+      real,    intent(in)  :: cnvfrc               ! Convective fraction diagnostic (CAPE-derived)
+      real,    intent(in)  :: srf_type             ! Surface type flag
+      logical, intent(in)  :: needs_preexisting    ! Does deposition strictly require existing ice?
+
+      ! --- Internal Variables ---
+      real :: q_tot_ice, q_tot_liq
+      real :: t_celsius, dq_rate
+      real :: qv_inc, qs_liq, qs_ice, dq_sat_liq, dq_sat_ice
+      real :: diff, den_air, den_ice, lh_corr
+      real :: d_crystal, t_eff_inv, aux, dep_rate
+      real :: dq_ice_rate, dq_liq_rate
+
+      ! =======================================================================
+      ! PHASE 1: Initialization & Temperature Regime Guards
+      ! =======================================================================
+      f_ice = 0.0
+
+      if (t_env > MAPL_TICE) then
+         ! Warm regime: pure liquid
+         f_ice = 0.0
+         return
+      elseif (t_env <= MAPL_TICE + T_HOM) then
+         ! Homogeneous freezing regime (T <= -38 C): pure ice
+         f_ice = 1.0
+         return
+      end if
+
+      t_celsius = t_env - MAPL_TICE
+      dq_rate   = dq_tot / dt       ! Convert cumulative mass change to a rate
+
+      q_tot_ice = max(q_ice_ls + q_ice_cn, 0.0)
+      q_tot_liq = max(q_liq_ls + q_liq_cn, 0.0)
+
+      ! =======================================================================
+      ! PHASE 2: Mixed-Phase Regime & Deposition Physics
+      ! Calculate how fast water vapor deposits onto existing ice crystals.
+      ! =======================================================================
+      if (q_tot_ice <= QCMIN) then
+         if (needs_preexisting) then
+            ! Explicit microphysics handles nucleation; no deposition growth allowed here
+            f_ice = 0.0
+            return
+         else
+            ! Fall back to temperature-based diagnostic fraction
+            f_ice = ice_fraction(t_env, cnvfrc, srf_type)
+            return
+         end if
+      end if
+
+      ! Calculate saturation thresholds
+      qs_liq = GEOS_QsatLQU(t_env, pl*100.0, DQ=dq_sat_liq)
+      qs_ice = GEOS_QsatICE(t_env, pl*100.0, DQ=dq_sat_ice)
+
+      ! In-cloud vapor pressure: inside a condensing or liquid-bearing mixed-phase
+      ! cloud, droplets buffer vapor at liquid saturation even if grid-mean qv < qs_ice.
+      if (q_tot_liq > QCMIN .or. dq_rate > 0.0) then
+         qv_inc = qs_liq
+      else
+         qv_inc = min(qv, qs_liq)
+      end if
+
+      ! Diffusivity of water vapor in air (Seinfeld and Pandis 2006)
+      diff    = (0.211 * 1013.25 / (pl + 0.1)) * (((t_env + 0.1) / MAPL_TICE)**1.94) * 1e-4
+      den_air = (pl * 100.0) / (MAPL_RGAS * t_env)
+      den_ice = 1000.0 * (0.9167 - 1.75e-4*t_celsius - 5.0e-7*t_celsius*t_celsius) ! (Pruppacher & Klett 1997)
+      lh_corr = 1.0 + dq_sat_ice * (MAPL_ALHS / MAPL_CP)
+
+      ! Estimate ice crystal diameter (assumes a monodisperse size distribution)
+      if ((n_ice > 1.0) .and. (q_tot_ice > 1.0e-10)) then
+         d_crystal = max((q_tot_ice / (n_ice * den_ice * MAPL_PI))**(0.333), 20.0e-6)
+      else
+         d_crystal = 20.0e-6
+      end if
+
+      ! Deposition time scale inverse (1/Tau)
+      t_eff_inv = n_ice * den_air * 2.0 * MAPL_PI * diff * d_crystal / lh_corr
+
+      ! Calculate final deposition rate using analytical integration of the relaxation equation
+      dep_rate = 0.0
+      if ((t_eff_inv > 0.0) .and. (q_tot_ice > 1.0e-14)) then
+         aux      = max(min(dt * t_eff_inv, 20.0), 0.0)
+         dep_rate = (qv_inc - qs_ice) * (1.0 - exp(-aux)) / dt
+      end if
+
+      ! Ice can sublime, but only up to the amount of existing resolved ice
+      dep_rate = max(dep_rate, -q_ice_ls / dt)
+
+      ! =======================================================================
+      ! PHASE 3: Condensate Partitioning
+      ! Apply the Bergeron-Findeisen process based on the calculated dep_rate
+      ! =======================================================================
+      dq_ice_rate = 0.0
+      dq_liq_rate = 0.0
+
+      if (dq_rate >= 0.0) then
+         ! --- NET CONDENSATION ---
+         if (dep_rate > 0.0) then
+            ! Ice grows by deposition. It can consume the new condensate (dq_rate)
+            ! PLUS the evaporation of existing resolved liquid (q_liq_ls/dt).
+            dq_ice_rate = min(dep_rate, dq_rate + (q_liq_ls / dt))
+            dq_liq_rate = dq_rate - dq_ice_rate
+         else
+            ! Deposition is negative/zero; PDF allows condensation in subsaturated conditions
+            dq_liq_rate = dq_rate
+            dq_ice_rate = 0.0
+         end if
+
+      else
+         ! --- NET EVAPORATION ---
+         ! Liquid droplets evaporate much faster than ice crystals sublimate.
+         ! Therefore, liquid evaporates first, regardless of the deposition calculation.
+         dq_liq_rate = max(dq_rate, -q_liq_ls / dt)
+         dq_ice_rate = max(dq_rate - dq_liq_rate, -q_ice_ls / dt)
+      end if
+
+      ! Calculate the final diagnostic ice fraction for this iteration
+      if (dq_rate /= 0.0) then
+         f_ice = max(min(dq_ice_rate / dq_rate, 1.0), 0.0)
+      end if
+
+   end subroutine Bergeron_Partition_WBF
 
     subroutine compute_radar_diagnostics(EXPORT, clock, IM, JM, LM, &
                                          Q, QRAIN, QSNOW, QGRAUPEL, T, PLmb, W, ZLE0, &
