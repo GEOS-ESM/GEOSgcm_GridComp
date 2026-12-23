@@ -53,53 +53,53 @@ class TranslateSetupPreliminaryInputs(TranslateFortranData2Py):
         )
 
         # Inputs
-        FCLD = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(FCLD.view[:, :], inputs["FCLD"])
-        PLE = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
-        safe_assign_array(PLE.view[:, :, :], inputs["PLE"])
-        QGTOT = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(QGTOT.view[:, :, :], inputs["QGTOT"])
-        QITOT = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(QITOT.view[:, :], inputs["QITOT"])
-        QLTOT = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(QLTOT.view[:, :], inputs["QLTOT"])
-        QRTOT = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(QRTOT.view[:, :, :], inputs["QRTOT"])
-        QSTOT = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(QSTOT.view[:, :, :], inputs["QSTOT"])
-        ZLE = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
-        safe_assign_array(ZLE.view[:, :, :], inputs["ZLE"])
+        fcld = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(fcld.view[:, :], inputs["FCLD"])
+        ple = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
+        safe_assign_array(ple.view[:, :, :], inputs["PLE"])
+        qgtot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(qgtot.view[:, :, :], inputs["QGTOT"])
+        qitot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(qitot.view[:, :], inputs["QITOT"])
+        qltot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(qltot.view[:, :], inputs["QLTOT"])
+        qrtot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(qrtot.view[:, :, :], inputs["QRTOT"])
+        qstot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(qstot.view[:, :, :], inputs["QSTOT"])
+        zle = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
+        safe_assign_array(zle.view[:, :, :], inputs["ZLE"])
 
         # Outputs
-        PLO = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        QA = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        QI = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        QL = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        Z = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        ZL0 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
+        plo = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        qa = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        qi = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        ql = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        z = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        zl0 = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
 
         _setup_preliminary_inputs(
-            ZLE=ZLE,
-            ZL0=ZL0,
-            QLTOT=QLTOT,
-            QRTOT=QRTOT,
-            QL=QL,
-            QI=QI,
-            QITOT=QITOT,
-            QSTOT=QSTOT,
-            QGTOT=QGTOT,
-            QA=QA,
-            FCLD=FCLD,
-            Z=Z,
-            PLE=PLE,
-            PLO=PLO,
+            zle=zle,
+            zl0=zl0,
+            qltot=qltot,
+            qrtot=qrtot,
+            ql=ql,
+            qi=qi,
+            qitot=qitot,
+            qstot=qstot,
+            qgtot=qgtot,
+            qa=qa,
+            fcld=fcld,
+            z=z,
+            ple=ple,
+            plo=plo,
         )
 
         return {
-            "PLO": PLO.view[:],
-            "QA": QA.view[:],
-            "QI": QI.view[:],
-            "QL": QL.view[:],
-            "Z": Z.view[:],
-            "ZL0": ZL0.view[:],
+            "PLO": plo.view[:],
+            "QA": qa.view[:],
+            "QI": qi.view[:],
+            "QL": ql.view[:],
+            "Z": z.view[:],
+            "ZL0": zl0.view[:],
         }
