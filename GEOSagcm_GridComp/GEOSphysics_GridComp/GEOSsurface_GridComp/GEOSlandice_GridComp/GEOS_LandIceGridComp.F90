@@ -4345,7 +4345,7 @@ end if
                  !*** since AGCM assumes rain has 0 heat content
                  dtr = rain*dts*alhm/(RHOICE*cpw*ICEDZ(i))
                  if(tpsn(i)+dtr > 0.0) then
-                   frrain = max(0., min(1., (dtr + tpsn(i))/dtr)) !fraction of rain not frozen = 1 - (energy need to reach 0 C)/(energy released by freezing all rain) (dtr --tpsn(i))/(dtr) without the defensive clamp
+                   frrain = max(dtr-(-tpsn(i))/dtr, 1.)
                    dtr = -tpsn(i)
                  else
                    frrain = 0.0
