@@ -2677,6 +2677,7 @@ contains
    real, pointer, dimension(:  )  :: MELTWTRCONT
    real, pointer, dimension(:  )  :: LWC
    real, pointer, dimension(:  )  :: RUNOFF
+   real, pointer, dimension(:  )  :: RUNOFFGLCEXP   ! RUNOFFGLC export (glacier-only runoff)
    real, pointer, dimension(:  )  :: RUNOFFICE      ! bare ice runoff export
    real, pointer, dimension(:  )  :: EVAPICE        ! bare ice evaporation
    real, pointer, dimension(:  )  :: HCORREXP       ! export of HCORR 
@@ -3042,7 +3043,7 @@ end if
    call MAPL_GetPointer(EXPORT,DSNOMAS,'DSNOMASGLC', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,SPICE,'SPICEGLC', RC=STATUS); VERIFY_(STATUS)            ! spurious ice energy
    call MAPL_GetPointer(EXPORT,EVAPSNO,'EVAPSNOGLC', RC=STATUS); VERIFY_(STATUS)
-   call MAPL_GetPointer(EXPORT,RUNOFF, 'RUNOFFGLC',  RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,RUNOFFGLCEXP, 'RUNOFFGLC',  RC=STATUS); VERIFY_(STATUS)   
    call MAPL_GetPointer(EXPORT,RAINRFZ, 'RAINRFZ', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,SNOWALB, 'SNOWALB', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,SNICEALB,'SNICEALB',RC=STATUS); VERIFY_(STATUS)
@@ -3555,6 +3556,7 @@ end if
 
     ! Top (first) snow layer and top (first) ice layer only; DHGLCSRF temporarily holds -(energy before).
     if(associated(DHGLCSRF)) then
+       DHGLCSRF = 0.0
        DHGLCSRF = DHGLCSRF -  HTSN(:,1) -                                                  &
             FR(:,ICE)*cpw*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
     endif
@@ -3921,15 +3923,16 @@ end if
     if(associated(ACCUM )) ACCUM      = ACCUM + PRECIP
     if(associated(EMISS )) EMISS      = LANDICEEMISS
 
-    if(associated(SNOWMASS)) SNOWMASS   = sum(WESN,dim=2)
-    if(associated(SNOMAS))   SNOMAS     = sum(WESN,dim=2)
-    if(associated(SNOWDP))   SNOWDP     = sum(SNDZ,dim=2)
-    if(associated(ASNOW))    ASNOW      = FR(:,SNOW)
-    if(associated(SMELT ))   SMELT      = PERC
-    if(associated(RAINRFZ )) RAINRFZ    = FR(:,ICE)  * RAINRF
-    if(associated(MELTWTR )) MELTWTR    = MELTWTR + MLT
-    if(associated(SNOEXP))   SNOEXP     = SNO
-    if(associated(PRECIPEXP)) PRECIPEXP = PRECIP
+    if(associated(SNOWMASS)) SNOWMASS         = sum(WESN,dim=2)
+    if(associated(SNOMAS))   SNOMAS           = sum(WESN,dim=2)
+    if(associated(SNOWDP))   SNOWDP           = sum(SNDZ,dim=2)
+    if(associated(ASNOW))    ASNOW            = FR(:,SNOW)
+    if(associated(SMELT ))   SMELT            = PERC
+    if(associated(RAINRFZ )) RAINRFZ          = FR(:,ICE)  * RAINRF
+    if(associated(MELTWTR )) MELTWTR          = MELTWTR + MLT
+    if(associated(SNOEXP))   SNOEXP           = SNO
+    if(associated(PRECIPEXP)) PRECIPEXP       = PRECIP
+    if(associated(RUNOFFGLCEXP)) RUNOFFGLCEXP = RUNOFF   ! glacier runoff export 
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
