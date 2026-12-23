@@ -920,7 +920,7 @@ class RUN_SHOC(NDSLRuntime):
         super().__init__(stencil_factory)
 
         self._config = config
-        self._locals = SHOCMFLocals.make(self, quantity_factory)
+        self._locals = SHOCMFLocals.make_locals(quantity_factory)
         self._stencil_factory = stencil_factory
         self._quantity_factory = quantity_factory
 
@@ -1036,177 +1036,177 @@ class RUN_SHOC(NDSLRuntime):
         """
 
         # Reset locals
-        self._set_value_k_interface(self._locals.zi, Float(0.0))
-        self._set_value_k_interface(self._locals.adzi, Float(0.0))
-        self._set_value_k_interface(self._locals.ri, Float(0.0))
-        self._set_value_k_interface(self._locals.prnum, Float(0.0))
-        self._set_value_k_interface(self._locals.brunt_edge, Float(0.0))
-        self._set_value_k_interface(self._locals.zl0, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.zi, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.adzi, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.ri, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.prnum, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.brunt_edge, Float(0.0))
+        self._set_value_k_interface(self._locals.shoc.zl0, Float(0.0))
 
-        self._set_value_3d(self._locals.zl, Float(0.0))
-        self._set_value_3d(self._locals.tkh, Float(0.0))
-        self._set_value_3d(self._locals.prsl, Float(0.0))
-        self._set_value_3d(self._locals.u, Float(0.0))
-        self._set_value_3d(self._locals.v, Float(0.0))
-        self._set_value_3d(self._locals.omega, Float(0.0))
-        self._set_value_3d(self._locals.tabs, Float(0.0))
-        self._set_value_3d(self._locals.qwv, Float(0.0))
-        self._set_value_3d(self._locals.qcl, Float(0.0))
-        self._set_value_3d(self._locals.qci, Float(0.0))
-        self._set_value_3d(self._locals.cld_sgs, Float(0.0))
-        self._set_value_3d(self._locals.tke, Float(0.0))
-        self._set_value_3d(self._locals.wthv_sec, Float(0.0))
-        self._set_value_3d(self._locals.wthv_mf, Float(0.0))
-        self._set_value_3d(self._locals.qv, Float(0.0))
-        self._set_value_3d(self._locals.thv, Float(0.0))
-        self._set_value_3d(self._locals.qpl, Float(0.0))
-        self._set_value_3d(self._locals.qpi, Float(0.0))
-        self._set_value_3d(self._locals.total_water, Float(0.0))
-        self._set_value_3d(self._locals.prespot, Float(0.0))
-        self._set_value_3d(self._locals.hl, Float(0.0))
-        self._set_value_3d(self._locals.adzl, Float(0.0))
-        self._set_value_3d(self._locals.def2, Float(0.0))
-        self._set_value_3d(self._locals.tkesbdiss, Float(0.0))
-        self._set_value_3d(self._locals.tkesbshear, Float(0.0))
-        self._set_value_3d(self._locals.tkesbbuoy, Float(0.0))
-        self._set_value_3d(self._locals.brunt2, Float(0.0))
-        self._set_value_3d(self._locals.smixt, Float(0.0))
-        self._set_value_3d(self._locals.smixt1, Float(0.0))
-        self._set_value_3d(self._locals.smixt2, Float(0.0))
-        self._set_value_3d(self._locals.smixt3, Float(0.0))
-        self._set_value_3d(self._locals.brunt, Float(0.0))
-        self._set_value_3d(self._locals.tscale1, Float(0.0))
-        self._set_value_3d(self._locals.isotropy, Float(0.0))
-        self._set_value_3d(self._locals.bet, Float(0.0))
-        self._set_value_3d(self._locals.dtqw, Float(0.0))
-        self._set_value_3d(self._locals.dtqi, Float(0.0))
-        self._set_value_3d(self._locals.gamaz, Float(0.0))
-        self._set_value_3d(self._locals.ql, Float(0.0))
-        self._set_value_3d(self._locals.qi, Float(0.0))
-        self._set_value_3d(self._locals.qa, Float(0.0))
-        self._set_value_3d(self._locals.z, Float(0.0))
-        self._set_value_3d(self._locals.plo, Float(0.0))
+        self._set_value_3d(self._locals.shoc.zl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tkh, Float(0.0))
+        self._set_value_3d(self._locals.shoc.prsl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.u, Float(0.0))
+        self._set_value_3d(self._locals.shoc.v, Float(0.0))
+        self._set_value_3d(self._locals.shoc.omega, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tabs, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qwv, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qcl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qci, Float(0.0))
+        self._set_value_3d(self._locals.shoc.cld_sgs, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tke, Float(0.0))
+        self._set_value_3d(self._locals.shoc.wthv_sec, Float(0.0))
+        self._set_value_3d(self._locals.shoc.wthv_mf, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qv, Float(0.0))
+        self._set_value_3d(self._locals.shoc.thv, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qpl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qpi, Float(0.0))
+        self._set_value_3d(self._locals.shoc.total_water, Float(0.0))
+        self._set_value_3d(self._locals.shoc.prespot, Float(0.0))
+        self._set_value_3d(self._locals.shoc.hl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.adzl, Float(0.0))
+        self._set_value_3d(self._locals.shoc.def2, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tkesbdiss, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tkesbshear, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tkesbbuoy, Float(0.0))
+        self._set_value_3d(self._locals.shoc.brunt2, Float(0.0))
+        self._set_value_3d(self._locals.shoc.smixt, Float(0.0))
+        self._set_value_3d(self._locals.shoc.smixt1, Float(0.0))
+        self._set_value_3d(self._locals.shoc.smixt2, Float(0.0))
+        self._set_value_3d(self._locals.shoc.smixt3, Float(0.0))
+        self._set_value_3d(self._locals.shoc.brunt, Float(0.0))
+        self._set_value_3d(self._locals.shoc.tscale1, Float(0.0))
+        self._set_value_3d(self._locals.shoc.isotropy, Float(0.0))
+        self._set_value_3d(self._locals.shoc.bet, Float(0.0))
+        self._set_value_3d(self._locals.shoc.dtqw, Float(0.0))
+        self._set_value_3d(self._locals.shoc.dtqi, Float(0.0))
+        self._set_value_3d(self._locals.shoc.gamaz, Float(0.0))
+        self._set_value_3d(self._locals.shoc.ql, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qi, Float(0.0))
+        self._set_value_3d(self._locals.shoc.qa, Float(0.0))
+        self._set_value_3d(self._locals.shoc.z, Float(0.0))
+        self._set_value_3d(self._locals.shoc.plo, Float(0.0))
 
         self._setup_preliminary_inputs(
             zle=state.input.zle,
-            zl0=self._locals.zl0,
+            zl0=self._locals.shoc.zl0,
             qltot=state.input.qltot,
             qrtot=state.input.qrtot,
-            ql=self._locals.ql,
-            qi=self._locals.qi,
+            ql=self._locals.shoc.ql,
+            qi=self._locals.shoc.qi,
             qitot=state.input.qitot,
             qstot=state.input.qstot,
             qgtot=state.input.qgtot,
-            qa=self._locals.qa,
+            qa=self._locals.shoc.qa,
             fcld=state.input.fcld,
-            z=self._locals.z,
+            z=self._locals.shoc.z,
             ple=state.input.ple,
-            plo=self._locals.plo,
+            plo=self._locals.shoc.plo,
         )
 
         self._invert_interface_vars(
-            zi=self._locals.zi,
-            phii_inv=self._locals.zl0,
+            zi=self._locals.shoc.zi,
+            phii_inv=self._locals.shoc.zl0,
         )
 
         self._invert_inputs(
-            zl=self._locals.zl,
-            phil_inv=self._locals.z,
-            phii_inv=self._locals.zl0,
-            tkh=self._locals.tkh,
+            zl=self._locals.shoc.zl,
+            phil_inv=self._locals.shoc.z,
+            phii_inv=self._locals.shoc.zl0,
+            tkh=self._locals.shoc.tkh,
             tkh_inv=state.input_output.tkh,
-            prsl=self._locals.prsl,
-            prsl_inv=self._locals.plo,
-            u=self._locals.u,
-            v=self._locals.v,
+            prsl=self._locals.shoc.prsl,
+            prsl_inv=self._locals.shoc.plo,
+            u=self._locals.shoc.u,
+            v=self._locals.shoc.v,
             u_inv=state.input.u,
             v_inv=state.input.v,
-            omega=self._locals.omega,
+            omega=self._locals.shoc.omega,
             omega_inv=state.input.omega,
-            tabs=self._locals.tabs,
+            tabs=self._locals.shoc.tabs,
             tabs_inv=state.input.t,
-            qwv=self._locals.qwv,
+            qwv=self._locals.shoc.qwv,
             qwv_inv=state.input.q,
-            qcl=self._locals.qcl,
-            qc_inv=self._locals.ql,
-            qci=self._locals.qci,
-            qi_inv=self._locals.qi,
-            cld_sgs=self._locals.cld_sgs,
-            cld_sgs_inv=self._locals.qa,
-            tke=self._locals.tke,
+            qcl=self._locals.shoc.qcl,
+            qc_inv=self._locals.shoc.ql,
+            qci=self._locals.shoc.qci,
+            qi_inv=self._locals.shoc.qi,
+            cld_sgs=self._locals.shoc.cld_sgs,
+            cld_sgs_inv=self._locals.shoc.qa,
+            tke=self._locals.shoc.tke,
             tke_inv=state.input_output.tkeshoc,
-            wthv_sec=self._locals.wthv_sec,
+            wthv_sec=self._locals.shoc.wthv_sec,
             wthv_sec_inv=state.input.wthv2,
-            wthv_mf=self._locals.wthv_mf,
+            wthv_mf=self._locals.shoc.wthv_mf,
             wthv_mf_inv=state.input.buoyf,
         )
 
         self._setup_derived_inputs(
-            prsl=self._locals.prsl,
-            qv=self._locals.qv,
-            qwv=self._locals.qwv,
-            thv=self._locals.thv,
-            tabs=self._locals.tabs,
-            qcl=self._locals.qcl,
-            qci=self._locals.qci,
+            prsl=self._locals.shoc.prsl,
+            qv=self._locals.shoc.qv,
+            qwv=self._locals.shoc.qwv,
+            thv=self._locals.shoc.thv,
+            tabs=self._locals.shoc.tabs,
+            qcl=self._locals.shoc.qcl,
+            qci=self._locals.shoc.qci,
             omega=state.input.omega,
-            qpl=self._locals.qpl,
-            qpi=self._locals.qpi,
-            total_water=self._locals.total_water,
-            gamaz=self._locals.gamaz,
-            zl=self._locals.zl,
-            hl=self._locals.hl,
-            bet=self._locals.bet,
+            qpl=self._locals.shoc.qpl,
+            qpi=self._locals.shoc.qpi,
+            total_water=self._locals.shoc.total_water,
+            gamaz=self._locals.shoc.gamaz,
+            zl=self._locals.shoc.zl,
+            hl=self._locals.shoc.hl,
+            bet=self._locals.shoc.bet,
         )
 
         self._define_vertical_grid_increments(
-            adzi=self._locals.adzi,
-            zl=self._locals.zl,
-            adzl=self._locals.adzl,
-            zi=self._locals.zi,
+            adzi=self._locals.shoc.adzi,
+            zl=self._locals.shoc.zl,
+            adzl=self._locals.shoc.adzl,
+            zi=self._locals.shoc.zi,
         )
 
         self._tke_shear_prod(
-            def2=self._locals.def2,
-            adzi=self._locals.adzi,
-            u=self._locals.u,
-            v=self._locals.v,
+            def2=self._locals.shoc.def2,
+            adzi=self._locals.shoc.adzi,
+            u=self._locals.shoc.u,
+            v=self._locals.shoc.v,
         )
 
         self._calc_numbers(
-            u=self._locals.u,
-            v=self._locals.v,
-            adzi=self._locals.adzi,
-            RI=self._locals.ri,
-            prnum=self._locals.prnum,
-            thv=self._locals.thv,
+            u=self._locals.shoc.u,
+            v=self._locals.shoc.v,
+            adzi=self._locals.shoc.adzi,
+            RI=self._locals.shoc.ri,
+            prnum=self._locals.shoc.prnum,
+            thv=self._locals.shoc.thv,
             tke_mf=state.input.mftke,
         )
 
         self._reset_tke(
-            tke=self._locals.tke,
-            tkesbdiss=self._locals.tkesbdiss,
-            tkesbshear=self._locals.tkesbshear,
-            tkesbbuoy=self._locals.tkesbbuoy,
+            tke=self._locals.shoc.tke,
+            tkesbdiss=self._locals.shoc.tkesbdiss,
+            tkesbshear=self._locals.shoc.tkesbshear,
+            tkesbbuoy=self._locals.shoc.tkesbbuoy,
         )
 
         self._eddy_length2(
-            adzi=self._locals.adzi,
-            bet=self._locals.bet,
-            qcl=self._locals.qcl,
-            qci=self._locals.qci,
-            tabs=self._locals.tabs,
-            prsl=self._locals.prsl,
-            qpl=self._locals.qpl,
-            qpi=self._locals.qpi,
-            cld_sgs=self._locals.cld_sgs,
-            hl=self._locals.hl,
-            total_water=self._locals.total_water,
-            brunt=self._locals.brunt,
-            brunt2=self._locals.brunt2,
-            brunt_edge=self._locals.brunt_edge,
-            qv=self._locals.qv,
-            zl=self._locals.zl,
+            adzi=self._locals.shoc.adzi,
+            bet=self._locals.shoc.bet,
+            qcl=self._locals.shoc.qcl,
+            qci=self._locals.shoc.qci,
+            tabs=self._locals.shoc.tabs,
+            prsl=self._locals.shoc.prsl,
+            qpl=self._locals.shoc.qpl,
+            qpi=self._locals.shoc.qpi,
+            cld_sgs=self._locals.shoc.cld_sgs,
+            hl=self._locals.shoc.hl,
+            total_water=self._locals.shoc.total_water,
+            brunt=self._locals.shoc.brunt,
+            brunt2=self._locals.shoc.brunt2,
+            brunt_edge=self._locals.shoc.brunt_edge,
+            qv=self._locals.shoc.qv,
+            zl=self._locals.shoc.zl,
             dryzpbl=state.input.drycblh,
             frz=self._frz,
             lqu=self._lqu,
@@ -1215,46 +1215,46 @@ class RUN_SHOC(NDSLRuntime):
         )
 
         self._eddy_length3(
-            tke=self._locals.tke,
-            thv=self._locals.thv,
-            zl=self._locals.zl,
+            tke=self._locals.shoc.tke,
+            thv=self._locals.shoc.thv,
+            zl=self._locals.shoc.zl,
             dryzpbl=state.input.drycblh,
-            brunt2=self._locals.brunt2,
-            smixt=self._locals.smixt,
-            smixt1=self._locals.smixt1,
-            smixt2=self._locals.smixt2,
-            smixt3=self._locals.smixt3,
+            brunt2=self._locals.shoc.brunt2,
+            smixt=self._locals.shoc.smixt,
+            smixt1=self._locals.shoc.smixt1,
+            smixt2=self._locals.shoc.smixt2,
+            smixt3=self._locals.shoc.smixt3,
             lobukhov=state.input.lobukhov,
         )
 
         self._solve_tke(
-            adzl=self._locals.adzl,
-            tkh=self._locals.tkh,
-            wthv_sec=self._locals.wthv_sec,
-            wthv_mf=self._locals.wthv_mf,
-            thv=self._locals.thv,
-            brunt=self._locals.brunt,
-            tke=self._locals.tke,
-            prnum=self._locals.prnum,
-            smixt=self._locals.smixt,
-            def2=self._locals.def2,
-            zl=self._locals.zl,
+            adzl=self._locals.shoc.adzl,
+            tkh=self._locals.shoc.tkh,
+            wthv_sec=self._locals.shoc.wthv_sec,
+            wthv_mf=self._locals.shoc.wthv_mf,
+            thv=self._locals.shoc.thv,
+            brunt=self._locals.shoc.brunt,
+            tke=self._locals.shoc.tke,
+            prnum=self._locals.shoc.prnum,
+            smixt=self._locals.shoc.smixt,
+            def2=self._locals.shoc.def2,
+            zl=self._locals.shoc.zl,
             tke_mf=state.input.mftke,
-            tkesbbuoy=self._locals.tkesbbuoy,
-            tkesbshear=self._locals.tkesbshear,
-            tkesbdiss=self._locals.tkesbdiss,
-            tscale1=self._locals.tscale1,
+            tkesbbuoy=self._locals.shoc.tkesbbuoy,
+            tkesbshear=self._locals.shoc.tkesbshear,
+            tkesbdiss=self._locals.shoc.tkesbdiss,
+            tscale1=self._locals.shoc.tscale1,
         )
 
         self._environmental_tke(
-            tscale1=self._locals.tscale1,
-            zl=self._locals.zl,
-            tke=self._locals.tke,
+            tscale1=self._locals.shoc.tscale1,
+            zl=self._locals.shoc.zl,
+            tke=self._locals.shoc.tke,
             dryzpbl=state.input.drycblh,
-            brunt_edge=self._locals.brunt_edge,
-            prnum=self._locals.prnum,
-            tkh=self._locals.tkh,
-            isotropy=self._locals.isotropy,
+            brunt_edge=self._locals.shoc.brunt_edge,
+            prnum=self._locals.shoc.prnum,
+            tkh=self._locals.shoc.tkh,
+            isotropy=self._locals.shoc.isotropy,
         )
 
         self._flip_and_export(
@@ -1262,59 +1262,59 @@ class RUN_SHOC(NDSLRuntime):
             tkm_inv=state.output.km,
             isotropy_inv=state.output.isotropy,
             tke_inv=state.input_output.tkeshoc,
-            tkesbdiss=self._locals.tkesbdiss,
-            tkh=self._locals.tkh,
-            prnum=self._locals.prnum,
-            isotropy=self._locals.isotropy,
-            tke=self._locals.tke,
+            tkesbdiss=self._locals.shoc.tkesbdiss,
+            tkh=self._locals.shoc.tkh,
+            prnum=self._locals.shoc.prnum,
+            isotropy=self._locals.shoc.isotropy,
+            tke=self._locals.shoc.tke,
             tkesbdiss_inv=state.output.tkediss,
         )
 
         if state.output.tkebuoy is not None:
             self._flip_output(
-                input=self._locals.tkesbbuoy,
+                input=self._locals.shoc.tkesbbuoy,
                 output=state.output.tkebuoy,
             )
 
         if state.output.tkeshear is not None:
-            self._flip_output(input=self._locals.tkesbshear, output=state.output.tkeshear)
+            self._flip_output(input=self._locals.shoc.tkesbshear, output=state.output.tkeshear)
 
         if state.output.lshoc is not None:
             self._flip_output(
-                input=self._locals.smixt,
+                input=self._locals.shoc.smixt,
                 output=state.output.lshoc,
             )
 
         if state.output.lshoc1 is not None:
             self._flip_output(
-                input=self._locals.smixt1,
+                input=self._locals.shoc.smixt1,
                 output=state.output.lshoc1,
             )
 
         if state.output.lshoc2 is not None:
             self._flip_output(
-                input=self._locals.smixt2,
+                input=self._locals.shoc.smixt2,
                 output=state.output.lshoc2,
             )
 
         if state.output.lshoc3 is not None:
             self._flip_output(
-                input=self._locals.smixt3,
+                input=self._locals.shoc.smixt3,
                 output=state.output.lshoc3,
             )
 
         if state.output.bruntshoc is not None:
-            self._flip_output(input=self._locals.brunt, output=state.output.bruntshoc)
+            self._flip_output(input=self._locals.shoc.brunt, output=state.output.bruntshoc)
 
         if state.output.shocprnum is not None:
             self._flip_output_kinterface(
-                input=self._locals.prnum,
+                input=self._locals.shoc.prnum,
                 output=state.output.shocprnum,
             )
 
         if state.output.ri is not None:
             self._flip_output_kinterface(
-                input=self._locals.ri,
+                input=self._locals.shoc.ri,
                 output=state.output.ri,
             )
 
