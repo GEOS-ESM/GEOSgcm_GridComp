@@ -42,7 +42,7 @@ def saturation_specific_humidity_frozen_surface(
     if p > 0:
         # apply pressure correction
         if p > qsat:
-            dd = ESFAC / max((p - (1.0 - ESFAC) * qsat),1E-10)
+            dd = ESFAC / (p - (1.0 - ESFAC) * qsat)
             qsat = qsat * dd
             dqsat = ddq * ERFAC * p * dd * dd
         else:
@@ -93,7 +93,7 @@ def saturation_specific_humidity_liquid_surface(
     if p > 0:
         # apply pressure correction
         if p > qsat:
-            dd = ESFAC / max((p - (1.0 - ESFAC) * qsat),1E-10)
+            dd = ESFAC / (p - (1.0 - ESFAC) * qsat)
             qsat = qsat * dd
             dqsat = ddq * ERFAC * p * dd * dd
         else:
