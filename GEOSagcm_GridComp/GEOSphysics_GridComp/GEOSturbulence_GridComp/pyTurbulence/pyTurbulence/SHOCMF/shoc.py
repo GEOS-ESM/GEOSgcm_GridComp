@@ -903,7 +903,6 @@ class RUN_SHOC(NDSLRuntime):
         stencil_factory: StencilFactory,
         quantity_factory: QuantityFactory,
         config: SHOCMFConfiguration,
-        state: SHOCMFState,
     ) -> None:
         """
         Implementation of the Simplified High Order Closure (SHOC) scheme
@@ -924,8 +923,6 @@ class RUN_SHOC(NDSLRuntime):
         self._locals = SHOCMFLocals.make(self, quantity_factory)
         self._stencil_factory = stencil_factory
         self._quantity_factory = quantity_factory
-
-        self._state = state
 
         self._setup_preliminary_inputs = self._stencil_factory.from_dims_halo(
             func=setup_preliminary_inputs,
@@ -1028,6 +1025,7 @@ class RUN_SHOC(NDSLRuntime):
 
     def __call__(
         self,
+        state: SHOCMFState,
     ):
         """
         NDSL implementation of the Simplified High Order Closure (SHOC) scheme
@@ -1090,19 +1088,19 @@ class RUN_SHOC(NDSLRuntime):
         self._set_value_3d(self._locals.plo, Float(0.0))
 
         self._setup_preliminary_inputs(
-            zle=self._state.input.zle,
+            zle=state.input.zle,
             zl0=self._locals.zl0,
-            qltot=self._state.input.qltot,
-            qrtot=self._state.input.qrtot,
+            qltot=state.input.qltot,
+            qrtot=state.input.qrtot,
             ql=self._locals.ql,
             qi=self._locals.qi,
-            qitot=self._state.input.qitot,
-            qstot=self._state.input.qstot,
-            qgtot=self._state.input.qgtot,
+            qitot=state.input.qitot,
+            qstot=state.input.qstot,
+            qgtot=state.input.qgtot,
             qa=self._locals.qa,
-            fcld=self._state.input.fcld,
+            fcld=state.input.fcld,
             z=self._locals.z,
-            ple=self._state.input.ple,
+            ple=state.input.ple,
             plo=self._locals.plo,
         )
 
@@ -1116,19 +1114,19 @@ class RUN_SHOC(NDSLRuntime):
             phil_inv=self._locals.z,
             phii_inv=self._locals.zl0,
             tkh=self._locals.tkh,
-            tkh_inv=self._state.input_output.tkh,
+            tkh_inv=state.input_output.tkh,
             prsl=self._locals.prsl,
             prsl_inv=self._locals.plo,
             u=self._locals.u,
             v=self._locals.v,
-            u_inv=self._state.input.u,
-            v_inv=self._state.input.v,
+            u_inv=state.input.u,
+            v_inv=state.input.v,
             omega=self._locals.omega,
-            omega_inv=self._state.input.omega,
+            omega_inv=state.input.omega,
             tabs=self._locals.tabs,
-            tabs_inv=self._state.input.t,
+            tabs_inv=state.input.t,
             qwv=self._locals.qwv,
-            qwv_inv=self._state.input.q,
+            qwv_inv=state.input.q,
             qcl=self._locals.qcl,
             qc_inv=self._locals.ql,
             qci=self._locals.qci,
@@ -1136,11 +1134,11 @@ class RUN_SHOC(NDSLRuntime):
             cld_sgs=self._locals.cld_sgs,
             cld_sgs_inv=self._locals.qa,
             tke=self._locals.tke,
-            tke_inv=self._state.input_output.tkeshoc,
+            tke_inv=state.input_output.tkeshoc,
             wthv_sec=self._locals.wthv_sec,
-            wthv_sec_inv=self._state.input.wthv2,
+            wthv_sec_inv=state.input.wthv2,
             wthv_mf=self._locals.wthv_mf,
-            wthv_mf_inv=self._state.input.buoyf,
+            wthv_mf_inv=state.input.buoyf,
         )
 
         self._setup_derived_inputs(
@@ -1151,7 +1149,7 @@ class RUN_SHOC(NDSLRuntime):
             tabs=self._locals.tabs,
             qcl=self._locals.qcl,
             qci=self._locals.qci,
-            omega=self._state.input.omega,
+            omega=state.input.omega,
             qpl=self._locals.qpl,
             qpi=self._locals.qpi,
             total_water=self._locals.total_water,
@@ -1182,7 +1180,7 @@ class RUN_SHOC(NDSLRuntime):
             RI=self._locals.ri,
             prnum=self._locals.prnum,
             thv=self._locals.thv,
-            tke_mf=self._state.input.mftke,
+            tke_mf=state.input.mftke,
         )
 
         self._reset_tke(
@@ -1209,7 +1207,7 @@ class RUN_SHOC(NDSLRuntime):
             brunt_edge=self._locals.brunt_edge,
             qv=self._locals.qv,
             zl=self._locals.zl,
-            dryzpbl=self._state.input.drycblh,
+            dryzpbl=state.input.drycblh,
             frz=self._frz,
             lqu=self._lqu,
             ese=self._ese,
@@ -1220,13 +1218,13 @@ class RUN_SHOC(NDSLRuntime):
             tke=self._locals.tke,
             thv=self._locals.thv,
             zl=self._locals.zl,
-            dryzpbl=self._state.input.drycblh,
+            dryzpbl=state.input.drycblh,
             brunt2=self._locals.brunt2,
             smixt=self._locals.smixt,
             smixt1=self._locals.smixt1,
             smixt2=self._locals.smixt2,
             smixt3=self._locals.smixt3,
-            lobukhov=self._state.input.lobukhov,
+            lobukhov=state.input.lobukhov,
         )
 
         self._solve_tke(
@@ -1241,7 +1239,7 @@ class RUN_SHOC(NDSLRuntime):
             smixt=self._locals.smixt,
             def2=self._locals.def2,
             zl=self._locals.zl,
-            tke_mf=self._state.input.mftke,
+            tke_mf=state.input.mftke,
             tkesbbuoy=self._locals.tkesbbuoy,
             tkesbshear=self._locals.tkesbshear,
             tkesbdiss=self._locals.tkesbdiss,
@@ -1252,7 +1250,7 @@ class RUN_SHOC(NDSLRuntime):
             tscale1=self._locals.tscale1,
             zl=self._locals.zl,
             tke=self._locals.tke,
-            dryzpbl=self._state.input.drycblh,
+            dryzpbl=state.input.drycblh,
             brunt_edge=self._locals.brunt_edge,
             prnum=self._locals.prnum,
             tkh=self._locals.tkh,
@@ -1260,73 +1258,73 @@ class RUN_SHOC(NDSLRuntime):
         )
 
         self._flip_and_export(
-            tkh_inv=self._state.input_output.tkh,
-            tkm_inv=self._state.output.km,
-            isotropy_inv=self._state.output.isotropy,
-            tke_inv=self._state.input_output.tkeshoc,
+            tkh_inv=state.input_output.tkh,
+            tkm_inv=state.output.km,
+            isotropy_inv=state.output.isotropy,
+            tke_inv=state.input_output.tkeshoc,
             tkesbdiss=self._locals.tkesbdiss,
             tkh=self._locals.tkh,
             prnum=self._locals.prnum,
             isotropy=self._locals.isotropy,
             tke=self._locals.tke,
-            tkesbdiss_inv=self._state.output.tkediss,
+            tkesbdiss_inv=state.output.tkediss,
         )
 
-        if self._state.output.tkebuoy is not None:
+        if state.output.tkebuoy is not None:
             self._flip_output(
                 input=self._locals.tkesbbuoy,
-                output=self._state.output.tkebuoy,
+                output=state.output.tkebuoy,
             )
 
-        if self._state.output.tkeshear is not None:
-            self._flip_output(input=self._locals.tkesbshear, output=self._state.output.tkeshear)
+        if state.output.tkeshear is not None:
+            self._flip_output(input=self._locals.tkesbshear, output=state.output.tkeshear)
 
-        if self._state.output.lshoc is not None:
+        if state.output.lshoc is not None:
             self._flip_output(
                 input=self._locals.smixt,
-                output=self._state.output.lshoc,
+                output=state.output.lshoc,
             )
 
-        if self._state.output.lshoc1 is not None:
+        if state.output.lshoc1 is not None:
             self._flip_output(
                 input=self._locals.smixt1,
-                output=self._state.output.lshoc1,
+                output=state.output.lshoc1,
             )
 
-        if self._state.output.lshoc2 is not None:
+        if state.output.lshoc2 is not None:
             self._flip_output(
                 input=self._locals.smixt2,
-                output=self._state.output.lshoc2,
+                output=state.output.lshoc2,
             )
 
-        if self._state.output.lshoc3 is not None:
+        if state.output.lshoc3 is not None:
             self._flip_output(
                 input=self._locals.smixt3,
-                output=self._state.output.lshoc3,
+                output=state.output.lshoc3,
             )
 
-        if self._state.output.bruntshoc is not None:
-            self._flip_output(input=self._locals.brunt, output=self._state.output.bruntshoc)
+        if state.output.bruntshoc is not None:
+            self._flip_output(input=self._locals.brunt, output=state.output.bruntshoc)
 
-        if self._state.output.shocprnum is not None:
+        if state.output.shocprnum is not None:
             self._flip_output_kinterface(
                 input=self._locals.prnum,
-                output=self._state.output.shocprnum,
+                output=state.output.shocprnum,
             )
 
-        if self._state.output.ri is not None:
+        if state.output.ri is not None:
             self._flip_output_kinterface(
                 input=self._locals.ri,
-                output=self._state.output.ri,
+                output=state.output.ri,
             )
 
         self._update_diffusivity(
-            tkh_inv=self._state.input_output.tkh,
-            kh=self._state.output.kh,
+            tkh_inv=state.input_output.tkh,
+            kh=state.output.kh,
         )
 
-        if self._state.output.tkedissx is not None:
+        if state.output.tkedissx is not None:
             self._update_tkedissx(
-                tkedissx=self._state.output.tkedissx,
-                tkediss=self._state.output.tkediss,
+                tkedissx=state.output.tkedissx,
+                tkediss=state.output.tkediss,
             )

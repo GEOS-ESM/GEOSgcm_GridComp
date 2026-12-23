@@ -110,14 +110,14 @@ class SHOCGEOSInterface(UserCode):
                 MPI.COMM_WORLD,
                 ndsl_stack.stencil_factory.config.dace_config,
             ):
-                self._shoc = RUN_SHOC(ndsl_stack.stencil_factory, ndsl_stack.quantity_factory, self.config, self._managed_state.ndsl_state)
+                self._shoc = RUN_SHOC(ndsl_stack.stencil_factory, ndsl_stack.quantity_factory, self.config)
 
         with TimedCUDAProfiler("SHOC", {}):
             with TimedCUDAProfiler("SHOC - State copy", {}):
                 self._managed_state.fortran_to_ndsl()
 
             with TimedCUDAProfiler("SHOC Numerics", {}):
-                self._shoc()
+                self._shoc(self._managed_state.ndsl_state)
 
             with TimedCUDAProfiler("SHOC - State copy-back", {}):
                 self._managed_state.ndsl_to_fortran()

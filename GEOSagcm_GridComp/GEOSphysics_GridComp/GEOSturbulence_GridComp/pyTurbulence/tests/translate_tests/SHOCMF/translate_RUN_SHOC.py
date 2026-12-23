@@ -69,7 +69,6 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
             self.stencil_factory,
             self.quantity_factory,
             config,
-            state,
         )
 
         # Inputs
@@ -97,7 +96,7 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
         state.input_output.tkeshoc.field[:] = inputs["TKESHOC_IN"]
         state.input_output.tkh.field[:] = inputs["TKH_IN"]
 
-        run_shoc()
+        run_shoc(state)
 
         return {
             "ISOTROPY": state.output.isotropy.view[:],
