@@ -27,17 +27,17 @@ class SHOCGEOSInterface(UserCode):
         MAPLPy = get_MAPLPy()
         ndsl_stack = get_NDSL_physics(mapl_state)
         self.config = SHOCMFConfiguration(
-            dtn=MAPLPy.get_resource("DSL__SHOC_DT:", mapl_state, default=Float(0)),
+            DTN=MAPLPy.get_resource("DSL__SHOC_DT:", mapl_state, default=Float(0)),
             PRNUMBER=MAPLPy.get_resource("TURBULENCE_SHC_PRNUM:", mapl_state, default=Float(-0.9)),
             BUOYOPT=MAPLPy.get_resource("TURBULENCE_SHC_BUOY_OPTION:", mapl_state, default=Int(2)),
             LENOPT=MAPLPy.get_resource("TURBULENCE_SHC_LENOPT:", mapl_state, default=Int(3)),
             LENFAC1=MAPLPy.get_resource("TURBULENCE_SHC_LENFAC1:", mapl_state, default=Float(5.0)),
             LENFAC2=MAPLPy.get_resource("TURBULENCE_SHC_LENFAC2:", mapl_state, default=Float(2.0)),
             LENFAC3=MAPLPy.get_resource("TURBULENCE_SHC_LENFAC3:", mapl_state, default=Float(0.5)),
-            CeFAC=MAPLPy.get_resource("TURBULENCE_SHC_CEFAC:", mapl_state, default=Float(1.0)),
-            CesFAC=MAPLPy.get_resource("TURBULENCE_SHC_CESFAC:", mapl_state, default=Float(4.0)),
-            Ck=MAPLPy.get_resource("TURBULENCE_SHC_CK:", mapl_state, default=Float(0.1)),
-            shoc_lambda=MAPLPy.get_resource("TURBULENCE_SHC_LAMBDA:", mapl_state, default=Float(0.25)),
+            CEFAC=MAPLPy.get_resource("TURBULENCE_SHC_CEFAC:", mapl_state, default=Float(1.0)),
+            CESFAC=MAPLPy.get_resource("TURBULENCE_SHC_CESFAC:", mapl_state, default=Float(4.0)),
+            CK=MAPLPy.get_resource("TURBULENCE_SHC_CK:", mapl_state, default=Float(0.1)),
+            SHOC_LAMBDA=MAPLPy.get_resource("TURBULENCE_SHC_LAMBDA:", mapl_state, default=Float(0.25)),
         )
 
     def run(self, mapl_state, import_state, export_state) -> None:
@@ -67,42 +67,42 @@ class SHOCGEOSInterface(UserCode):
             )
 
         assert self._managed_state  # type: ignore[unreachable]
-        self._managed_state.register_2D("input.SH", "SH", import_repository)
-        self._managed_state.register_2D("input.LOBUKHOV", "LOBUKHOV", export_repository, alloc=True)
-        self._managed_state.register_K_interface("input.PLE", "PLE", import_repository)
-        self._managed_state.register_K_interface("input.ZLE", "ZLE", import_repository)
-        self._managed_state.register("input.U", "U", import_repository)
-        self._managed_state.register("input.V", "V", import_repository)
-        self._managed_state.register("input.OMEGA", "OMEGA", import_repository)
-        self._managed_state.register("input.T", "T", import_repository)
-        self._managed_state.register("input.Q", "QV", import_repository)
-        self._managed_state.register("input.QITOT", "QITOT", import_repository)
-        self._managed_state.register("input.QSTOT", "QSTOT", import_repository)
-        self._managed_state.register("input.QGTOT", "QGTOT", import_repository)
-        self._managed_state.register("input.QLTOT", "QLTOT", import_repository)
-        self._managed_state.register("input.QRTOT", "QRTOT", import_repository)
-        self._managed_state.register("input.WTHV2", "WTHV2", import_repository)
-        self._managed_state.register("input.FCLD", "FCLD", import_repository)
-        self._managed_state.register("input.BUOYF", "DSL__BUOYF", internal_repository, alloc=True)
-        self._managed_state.register_K_interface("input.MFTKE", "DSL__MFTKE", internal_repository, alloc=True)
-        self._managed_state.register_2D("input.DRYCBLH", "DSL__DRYCBLH", internal_repository, alloc=True)
+        self._managed_state.register_2D("input.sh", "SH", import_repository)
+        self._managed_state.register_2D("input.lobukhov", "LOBUKHOV", export_repository, alloc=True) #alloc=True only if DO_SHOC/=0
+        self._managed_state.register_K_interface("input.ple", "PLE", import_repository)
+        self._managed_state.register_K_interface("input.zle", "ZLE", import_repository)
+        self._managed_state.register("input.u", "U", import_repository)
+        self._managed_state.register("input.v", "V", import_repository)
+        self._managed_state.register("input.omega", "OMEGA", import_repository)
+        self._managed_state.register("input.t", "T", import_repository)
+        self._managed_state.register("input.q", "QV", import_repository)
+        self._managed_state.register("input.qitot", "QITOT", import_repository)
+        self._managed_state.register("input.qstot", "QSTOT", import_repository)
+        self._managed_state.register("input.qgtot", "QGTOT", import_repository)
+        self._managed_state.register("input.qltot", "QLTOT", import_repository)
+        self._managed_state.register("input.qrtot", "QRTOT", import_repository)
+        self._managed_state.register("input.wthv2", "WTHV2", import_repository)
+        self._managed_state.register("input.fcld", "FCLD", import_repository)
+        self._managed_state.register("input.buoyf", "DSL__BUOYF", internal_repository, alloc=True)
+        self._managed_state.register_K_interface("input.mftke", "DSL__MFTKE", internal_repository, alloc=True)
+        self._managed_state.register_2D("input.drycblh", "DSL__DRYCBLH", internal_repository, alloc=True)
 
-        self._managed_state.register("input_output.TKESHOC", "TKESHOC", internal_repository)
-        self._managed_state.register_K_interface("input_output.TKH", "TKH", internal_repository)
-        self._managed_state.register_K_interface("output.KH", "KH", export_repository, alloc=True)
-        self._managed_state.register_K_interface("output.KM", "KM", export_repository, alloc=True)
-        self._managed_state.register_K_interface("output.ISOTROPY", "ISOTROPY", export_repository, alloc=True)
-        self._managed_state.register("output.TKEDISS", "TKEDISS", internal_repository)
-        self._managed_state.register("output.TKEDISSx", "TKEDISS", export_repository)
-        self._managed_state.register("output.TKEBUOY", "TKEBUOY", export_repository)
-        self._managed_state.register("output.TKESHEAR", "TKESHEAR", export_repository)
-        self._managed_state.register("output.LSHOC", "LSHOC", export_repository)
-        self._managed_state.register("output.LSHOC1", "LSHOC1", export_repository)
-        self._managed_state.register("output.LSHOC2", "LSHOC2", export_repository)
-        self._managed_state.register("output.LSHOC3", "LSHOC3", export_repository)
-        self._managed_state.register("output.BRUNTSHOC", "BRUNTSHOC", export_repository, alloc=True)  # alloc=True only if PDFSHAPE>=5
-        self._managed_state.register_K_interface("output.RI", "RI", export_repository, alloc=True)
-        self._managed_state.register_K_interface("output.SHOCPRNUM", "SHOCPRNUM", export_repository)
+        self._managed_state.register("input_output.tkeshoc", "TKESHOC", internal_repository)
+        self._managed_state.register_K_interface("input_output.tkh", "TKH", internal_repository)
+        self._managed_state.register_K_interface("output.kh", "KH", export_repository, alloc=True)
+        self._managed_state.register_K_interface("output.km", "KM", export_repository, alloc=True)
+        self._managed_state.register_K_interface("output.isotropy", "ISOTROPY", export_repository, alloc=True)
+        self._managed_state.register("output.tkediss", "TKEDISS", internal_repository)
+        self._managed_state.register("output.tkedissx", "TKEDISS", export_repository)
+        self._managed_state.register("output.tkebuoy", "TKEBUOY", export_repository)
+        self._managed_state.register("output.tkeshear", "TKESHEAR", export_repository)
+        self._managed_state.register("output.lshoc", "LSHOC", export_repository)
+        self._managed_state.register("output.lshoc1", "LSHOC1", export_repository)
+        self._managed_state.register("output.lshoc2", "LSHOC2", export_repository)
+        self._managed_state.register("output.lshoc3", "LSHOC3", export_repository)
+        self._managed_state.register("output.bruntshoc", "BRUNTSHOC", export_repository, alloc=True) #alloc=True only if PDFSHAPE>=5
+        self._managed_state.register_K_interface("output.ri", "RI", export_repository, alloc=True)
+        self._managed_state.register_K_interface("output.shocprnum", "SHOCPRNUM", export_repository)
 
         if self._shoc is None:
             # Build SHOC

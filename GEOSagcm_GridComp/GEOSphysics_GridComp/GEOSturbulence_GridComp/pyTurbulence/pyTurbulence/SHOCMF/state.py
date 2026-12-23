@@ -8,7 +8,7 @@ from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM, Float
 class SHOCMFState(State):
     @dataclasses.dataclass
     class Input:
-        PHIS: Quantity = dataclasses.field(
+        phis: Quantity = dataclasses.field(
             metadata={
                 "name": "PHIS",
                 "dims": [I_DIM, J_DIM],
@@ -17,7 +17,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        EVAP: Quantity = dataclasses.field(
+        evap: Quantity = dataclasses.field(
             metadata={
                 "name": "EVAP",
                 "dims": [I_DIM, J_DIM],
@@ -26,7 +26,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        FRLAND: Quantity = dataclasses.field(
+        frland: Quantity = dataclasses.field(
             metadata={
                 "name": "FRLAND",
                 "dims": [I_DIM, J_DIM],
@@ -35,7 +35,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        Z: Quantity = dataclasses.field(
+        z: Quantity = dataclasses.field(
             metadata={
                 "name": "Z",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -44,7 +44,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        ZL0: Quantity = dataclasses.field(
+        zl0: Quantity = dataclasses.field(
             metadata={
                 "name": "ZL0",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -53,7 +53,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        PLE: Quantity = dataclasses.field(
+        ple: Quantity = dataclasses.field(
             metadata={
                 "name": "PLE",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -62,7 +62,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        RHOE: Quantity = dataclasses.field(
+        rhoe: Quantity = dataclasses.field(
             metadata={
                 "name": "RHOE",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -71,7 +71,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        BUOYF: Quantity = dataclasses.field(
+        buoyf: Quantity = dataclasses.field(
             metadata={
                 "name": "BUOYF",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -80,7 +80,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        DRYCBLH: Quantity = dataclasses.field(
+        drycblh: Quantity = dataclasses.field(
             metadata={
                 "name": "DRYCBLH",
                 "dims": [I_DIM, J_DIM],
@@ -89,7 +89,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        MFTKE: Quantity = dataclasses.field(
+        mftke: Quantity = dataclasses.field(
             metadata={
                 "name": "MFTKE",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -98,7 +98,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        OMEGA: Quantity = dataclasses.field(
+        omega: Quantity = dataclasses.field(
             metadata={
                 "name": "OMEGA",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -107,7 +107,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        Q: Quantity = dataclasses.field(
+        q: Quantity = dataclasses.field(
             metadata={
                 "name": "Q",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -116,7 +116,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        FCLD: Quantity = dataclasses.field(
+        fcld: Quantity = dataclasses.field(
             metadata={
                 "name": "FCLD",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -125,7 +125,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        QITOT: Quantity = dataclasses.field(
+        qitot: Quantity = dataclasses.field(
             metadata={
                 "name": "QITOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -134,7 +134,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        QLTOT: Quantity = dataclasses.field(
+        qltot: Quantity = dataclasses.field(
             metadata={
                 "name": "QLTOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -143,7 +143,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        QSTOT: Quantity = dataclasses.field(
+        qstot: Quantity = dataclasses.field(
             metadata={
                 "name": "QSTOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -152,7 +152,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        QGTOT: Quantity = dataclasses.field(
+        qgtot: Quantity = dataclasses.field(
             metadata={
                 "name": "QGTOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -161,7 +161,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        QRTOT: Quantity = dataclasses.field(
+        qrtot: Quantity = dataclasses.field(
             metadata={
                 "name": "QRTOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -171,7 +171,7 @@ class SHOCMFState(State):
             }
         )
 
-        SH: Quantity = dataclasses.field(
+        sh: Quantity = dataclasses.field(
             metadata={
                 "name": "SH",
                 "dims": [I_DIM, J_DIM],
@@ -180,7 +180,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        T: Quantity = dataclasses.field(
+        t: Quantity = dataclasses.field(
             metadata={
                 "name": "T",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -189,7 +189,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        THL: Quantity = dataclasses.field(
+        thl: Quantity = dataclasses.field(
             metadata={
                 "name": "THL",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -198,7 +198,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        THV: Quantity = dataclasses.field(
+        thv: Quantity = dataclasses.field(
             metadata={
                 "name": "THV",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -207,7 +207,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        TKESHOC: Quantity = dataclasses.field(
+        tkeshoc: Quantity = dataclasses.field(
             metadata={
                 "name": "TKESHOC",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -216,7 +216,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        U: Quantity = dataclasses.field(
+        u: Quantity = dataclasses.field(
             metadata={
                 "name": "U",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -225,7 +225,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        V: Quantity = dataclasses.field(
+        v: Quantity = dataclasses.field(
             metadata={
                 "name": "V",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -234,7 +234,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        ZPBL: Quantity = dataclasses.field(
+        zpbl: Quantity = dataclasses.field(
             metadata={
                 "name": "ZPBL",
                 "dims": [I_DIM, J_DIM],
@@ -243,7 +243,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        WTHV2: Quantity = dataclasses.field(
+        wthv2: Quantity = dataclasses.field(
             metadata={
                 "name": "WTHV2",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -252,7 +252,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        ZLE: Quantity = dataclasses.field(
+        zle: Quantity = dataclasses.field(
             metadata={
                 "name": "ZLE",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -261,7 +261,8 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        LOBUKHOV: Quantity = dataclasses.field(
+        # LOBUKHOV is allocated if DO_SHOC/=0
+        lobukhov: Quantity = dataclasses.field(
             metadata={
                 "name": "LOBUKHOV",
                 "dims": [I_DIM, J_DIM],
@@ -273,7 +274,7 @@ class SHOCMFState(State):
 
     @dataclasses.dataclass
     class Input_Output:
-        TKESHOC: Quantity = dataclasses.field(
+        tkeshoc: Quantity = dataclasses.field(
             metadata={
                 "name": "TKESHOC",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -282,7 +283,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        TKH: Quantity = dataclasses.field(
+        tkh: Quantity = dataclasses.field(
             metadata={
                 "name": "TKH",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -295,7 +296,7 @@ class SHOCMFState(State):
     @dataclasses.dataclass
     class Output:
 
-        ISOTROPY: Quantity = dataclasses.field(
+        isotropy: Quantity = dataclasses.field(
             metadata={
                 "name": "ISOTROPY",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -305,7 +306,7 @@ class SHOCMFState(State):
             }
         )
 
-        KM: Quantity = dataclasses.field(
+        km: Quantity = dataclasses.field(
             metadata={
                 "name": "KM",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -314,7 +315,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        TKEDISS: Quantity = dataclasses.field(
+        tkediss: Quantity = dataclasses.field(
             metadata={
                 "name": "TKEDISS",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -323,7 +324,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        TKEDISSx: Quantity | None = dataclasses.field(
+        tkedissx: Quantity | None = dataclasses.field(
             metadata={
                 "name": "TKEDISSx",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -332,7 +333,8 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        BRUNTSHOC: Quantity | None = dataclasses.field(
+        # BRUNTSHOC is only allocated if PDFSHAPE >= 5
+        bruntshoc: Quantity | None = dataclasses.field(
             metadata={
                 "name": "BRUNTSHOC",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -342,7 +344,7 @@ class SHOCMFState(State):
             }
         )
 
-        TKEBUOY: Quantity | None = dataclasses.field(
+        tkebuoy: Quantity | None = dataclasses.field(
             metadata={
                 "name": "TKEBUOY",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -352,7 +354,7 @@ class SHOCMFState(State):
             }
         )
 
-        TKESHEAR: Quantity | None = dataclasses.field(
+        tkeshear: Quantity | None = dataclasses.field(
             metadata={
                 "name": "TKESHEAR",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -362,7 +364,7 @@ class SHOCMFState(State):
             }
         )
 
-        LSHOC: Quantity | None = dataclasses.field(
+        lshoc: Quantity | None = dataclasses.field(
             metadata={
                 "name": "LSHOC",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -372,7 +374,7 @@ class SHOCMFState(State):
             }
         )
 
-        LSHOC1: Quantity | None = dataclasses.field(
+        lshoc1: Quantity | None = dataclasses.field(
             metadata={
                 "name": "LSHOC1",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -382,7 +384,7 @@ class SHOCMFState(State):
             }
         )
 
-        LSHOC2: Quantity | None = dataclasses.field(
+        lshoc2: Quantity | None = dataclasses.field(
             metadata={
                 "name": "LSHOC2",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -392,7 +394,7 @@ class SHOCMFState(State):
             }
         )
 
-        LSHOC3: Quantity | None = dataclasses.field(
+        lshoc3: Quantity | None = dataclasses.field(
             metadata={
                 "name": "LSHOC3",
                 "dims": [I_DIM, J_DIM, K_DIM],
@@ -402,7 +404,7 @@ class SHOCMFState(State):
             }
         )
 
-        RI: Quantity | None = dataclasses.field(
+        ri: Quantity | None = dataclasses.field(
             metadata={
                 "name": "RI",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -411,7 +413,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        SHOCPRNUM: Quantity | None = dataclasses.field(
+        shocprnum: Quantity | None = dataclasses.field(
             metadata={
                 "name": "SHOCPRNUM",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
@@ -420,7 +422,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        KH: Quantity = dataclasses.field(
+        kh: Quantity = dataclasses.field(
             metadata={
                 "name": "KH",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],

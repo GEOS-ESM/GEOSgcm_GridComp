@@ -43,7 +43,7 @@ class TranslateEnvironmentalTke(TranslateFortranData2Py):
         config = SHOCMFConfiguration(**self.constants)
 
         _environmental_tke = self.stencil_factory.from_dims_halo(
-            func=environmental_tke, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"shoc_lambda": config.shoc_lambda, "Ck": config.Ck}
+            func=environmental_tke, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"SHOC_LAMBDA": config.SHOC_LAMBDA, "CK": config.CK}
         )
 
         # Inputs

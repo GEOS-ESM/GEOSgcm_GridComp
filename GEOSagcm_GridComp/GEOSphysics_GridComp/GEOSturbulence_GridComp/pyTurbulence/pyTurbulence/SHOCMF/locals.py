@@ -32,7 +32,7 @@ class SHOCMFLocals:
     adzi: Local
     adzl: Local
     def2: Local
-    RI: Local
+    ri: Local
     prnum: Local
     tkesbdiss: Local
     tkesbshear: Local
@@ -50,22 +50,22 @@ class SHOCMFLocals:
     dtqw: Local
     dtqi: Local
     gamaz: Local
-    ZL0: Local
-    QL: Local
-    QI: Local
-    QA: Local
-    Z: Local
-    PLO: Local
+    zl0: Local
+    ql: Local
+    qi: Local
+    qa: Local
+    z: Local
+    plo: Local
 
     @classmethod
     def make(cls, runtime: NDSLRuntime, quantity_factory: QuantityFactory):
         # K_INTERFACE Fields
         zi = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
         adzi = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
-        RI = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
+        ri = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
         prnum = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
         brunt_edge = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
-        ZL0 = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
+        zl0 = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_INTERFACE_DIM])
 
         # FloatFields
         zl = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
@@ -106,11 +106,11 @@ class SHOCMFLocals:
         dtqi = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         gamaz = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
         isotropy = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        QL = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        QI = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        QA = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        Z = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
-        PLO = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        ql = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        qi = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        qa = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        z = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
+        plo = runtime.make_local(quantity_factory, [I_DIM, J_DIM, K_DIM])
 
         return cls(
             zi=zi,
@@ -137,7 +137,7 @@ class SHOCMFLocals:
             adzi=adzi,
             adzl=adzl,
             def2=def2,
-            RI=RI,
+            ri=ri,
             prnum=prnum,
             tkesbdiss=tkesbdiss,
             tkesbshear=tkesbshear,
@@ -156,32 +156,32 @@ class SHOCMFLocals:
             dtqi=dtqi,
             omega=omega,
             gamaz=gamaz,
-            ZL0=ZL0,
-            QL=QL,
-            QI=QI,
-            QA=QA,
-            Z=Z,
-            PLO=PLO,
+            zl0=zl0,
+            ql=ql,
+            qi=qi,
+            qa=qa,
+            z=z,
+            plo=plo,
         )
 
 
 @dataclass
 class EDMFLocals:
-    UPW: Local
-    UPTHL: Local
-    UPTHV: Local
-    UPQT: Local
-    UPA: Local
-    UPU: Local
-    UPV: Local
-    UPQI: Local
-    UPQL: Local
-    ENT: Local
-    ENTi: Local
-    ENTf: Local
-    QR: Local
-    QS: Local
-    Z: Local
+    upw: Local
+    upthl: Local
+    upthv: Local
+    upqt: Local
+    upa: Local
+    upu: Local
+    upv: Local
+    upqi: Local
+    upql: Local
+    ent: Local
+    enti: Local
+    entf: Local
+    qr: Local
+    qs: Local
+    z: Local
     entx: Local
     pblh: Local
     tmp_solver: Local
@@ -189,7 +189,7 @@ class EDMFLocals:
     wthl: Local
     wthv: Local
     nup2: Local
-    L0: Local
+    l0: Local
     pmid: Local
     ztop: Local
     the_seed: Local
@@ -217,9 +217,9 @@ class EDMFLocals:
     wmax: Local
     exfh: Local
     exf: Local
-    sigmaQT: Local
-    sigmaTH: Local
-    sigmaW: Local
+    sigmaqt: Local
+    sigmath: Local
+    sigmaw: Local
     tmp2: Local
     wcfac: Local
 
@@ -242,25 +242,25 @@ class EDMFLocals:
         column_dims = [I_DIM, J_DIM]
 
         return cls(
-            UPW=runtime.make_local(quantity_factory, interface_property_dims),
-            UPTHL=runtime.make_local(quantity_factory, interface_property_dims),
-            UPTHV=runtime.make_local(quantity_factory, interface_property_dims),
-            UPQT=runtime.make_local(quantity_factory, interface_property_dims),
-            UPA=runtime.make_local(quantity_factory, interface_property_dims),
-            UPU=runtime.make_local(quantity_factory, interface_property_dims),
-            UPV=runtime.make_local(quantity_factory, interface_property_dims),
-            UPQI=runtime.make_local(quantity_factory, interface_property_dims),
-            UPQL=runtime.make_local(quantity_factory, interface_property_dims),
-            ENT=runtime.make_local(quantity_factory, level_property_dims),
-            ENTi=runtime.make_local(
+            upw=runtime.make_local(quantity_factory, interface_property_dims),
+            upthl=runtime.make_local(quantity_factory, interface_property_dims),
+            upthv=runtime.make_local(quantity_factory, interface_property_dims),
+            upqt=runtime.make_local(quantity_factory, interface_property_dims),
+            upa=runtime.make_local(quantity_factory, interface_property_dims),
+            upu=runtime.make_local(quantity_factory, interface_property_dims),
+            upv=runtime.make_local(quantity_factory, interface_property_dims),
+            upqi=runtime.make_local(quantity_factory, interface_property_dims),
+            upql=runtime.make_local(quantity_factory, interface_property_dims),
+            ent=runtime.make_local(quantity_factory, level_property_dims),
+            enti=runtime.make_local(
                 quantity_factory,
                 level_property_dims,
                 dtype=Int,
             ),
-            ENTf=runtime.make_local(quantity_factory, level_property_dims),
-            QR=runtime.make_local(quantity_factory, level_dims),
-            QS=runtime.make_local(quantity_factory, level_dims),
-            Z=runtime.make_local(quantity_factory, level_dims),
+            entf=runtime.make_local(quantity_factory, level_property_dims),
+            qr=runtime.make_local(quantity_factory, level_dims),
+            qs=runtime.make_local(quantity_factory, level_dims),
+            z=runtime.make_local(quantity_factory, level_dims),
             entx=runtime.make_local(quantity_factory, level_dims),
             pblh=runtime.make_local(quantity_factory, column_dims),
             tmp_solver=runtime.make_local(quantity_factory, column_dims),
@@ -268,7 +268,7 @@ class EDMFLocals:
             wthl=runtime.make_local(quantity_factory, column_dims),
             wthv=runtime.make_local(quantity_factory, column_dims),
             nup2=runtime.make_local(quantity_factory, column_dims, dtype=Int),
-            L0=runtime.make_local(quantity_factory, column_dims),
+            l0=runtime.make_local(quantity_factory, column_dims),
             pmid=runtime.make_local(quantity_factory, level_dims),
             ztop=runtime.make_local(quantity_factory, column_dims),
             the_seed=runtime.make_local(
@@ -300,9 +300,9 @@ class EDMFLocals:
             wmax=runtime.make_local(quantity_factory, column_dims),
             exfh=runtime.make_local(quantity_factory, interface_dims),
             exf=runtime.make_local(quantity_factory, level_dims),
-            sigmaQT=runtime.make_local(quantity_factory, column_dims),
-            sigmaTH=runtime.make_local(quantity_factory, column_dims),
-            sigmaW=runtime.make_local(quantity_factory, column_dims),
+            sigmaqt=runtime.make_local(quantity_factory, column_dims),
+            sigmath=runtime.make_local(quantity_factory, column_dims),
+            sigmaw=runtime.make_local(quantity_factory, column_dims),
             tmp2=runtime.make_local(quantity_factory, column_dims),
             wcfac=runtime.make_local(quantity_factory, level_dims),
         )

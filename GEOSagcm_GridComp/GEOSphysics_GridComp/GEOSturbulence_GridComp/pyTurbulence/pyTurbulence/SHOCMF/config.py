@@ -5,14 +5,14 @@ from ndsl.dsl.typing import Float, Int
 
 @dataclass
 class SHOCMFConfiguration:
-    dtn: Float
+    DTN: Float
     PRNUMBER: Float
     BUOYOPT: Int
     LENOPT: Int
     LENFAC1: Float
     LENFAC2: Float
     LENFAC3: Float
-    CeFAC: Float
-    CesFAC: Float
-    Ck: Float
-    shoc_lambda: Float
+    CEFAC: Float
+    CESFAC: Float
+    CK: Float
+    SHOC_LAMBDA: Float

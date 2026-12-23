@@ -73,39 +73,39 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
         )
 
         # Inputs
-        state.input.BUOYF.field[:] = inputs["BUOYF"]
-        state.input.DRYCBLH.field[:] = inputs["DRYCBLH"]
-        state.input.FCLD.field[:] = inputs["FCLD"]
-        state.input.MFTKE.field[:] = inputs["MFTKE"]
-        state.input.OMEGA.field[:] = inputs["OMEGA"]
-        state.input.PLE.field[:] = inputs["PLE"]
-        state.input.Q.field[:] = inputs["Q"]
-        state.input.QGTOT.field[:] = inputs["QGTOT"]
-        state.input.QITOT.field[:] = inputs["QITOT"]
-        state.input.QLTOT.field[:] = inputs["QLTOT"]
-        state.input.QRTOT.field[:] = inputs["QRTOT"]
-        state.input.QSTOT.field[:] = inputs["QSTOT"]
-        state.input.SH.field[:] = inputs["SH"]
-        state.input.T.field[:] = inputs["T"]
-        state.input.U.field[:] = inputs["U"]
-        state.input.V.field[:] = inputs["V"]
-        state.input.WTHV2.field[:] = inputs["WTHV2"]
-        state.input.ZLE.field[:] = inputs["ZLE"]
-        state.output.ISOTROPY.field[:] = inputs["ISOTROPY_IN"]
+        state.input.buoyf.field[:] = inputs["BUOYF"]
+        state.input.drycblh.field[:] = inputs["DRYCBLH"]
+        state.input.fcld.field[:] = inputs["FCLD"]
+        state.input.mftke.field[:] = inputs["MFTKE"]
+        state.input.omega.field[:] = inputs["OMEGA"]
+        state.input.ple.field[:] = inputs["PLE"]
+        state.input.q.field[:] = inputs["Q"]
+        state.input.qgtot.field[:] = inputs["QGTOT"]
+        state.input.qitot.field[:] = inputs["QITOT"]
+        state.input.qltot.field[:] = inputs["QLTOT"]
+        state.input.qrtot.field[:] = inputs["QRTOT"]
+        state.input.qstot.field[:] = inputs["QSTOT"]
+        state.input.sh.field[:] = inputs["SH"]
+        state.input.t.field[:] = inputs["T"]
+        state.input.u.field[:] = inputs["U"]
+        state.input.v.field[:] = inputs["V"]
+        state.input.wthv2.field[:] = inputs["WTHV2"]
+        state.input.zle.field[:] = inputs["ZLE"]
+        state.output.isotropy.field[:] = inputs["ISOTROPY_IN"]
 
         # In/outs
-        state.input_output.TKESHOC.field[:] = inputs["TKESHOC_IN"]
-        state.input_output.TKH.field[:] = inputs["TKH_IN"]
+        state.input_output.tkeshoc.field[:] = inputs["TKESHOC_IN"]
+        state.input_output.tkh.field[:] = inputs["TKH_IN"]
 
         run_shoc()
 
         return {
-            "ISOTROPY": state.output.ISOTROPY.view[:],
-            "KM": state.output.KM.view[:],
-            "TKEDISS": state.output.TKEDISS.view[:],
-            "TKESHOC": state.input_output.TKESHOC.view[:],
-            "TKH": state.input_output.TKH.view[:],
-            "RI": state.output.RI.view[:],
-            "BRUNTSHOC": state.output.BRUNTSHOC.view[:],
-            "KH": state.output.KH.view[:],
+            "ISOTROPY": state.output.isotropy.view[:],
+            "KM": state.output.km.view[:],
+            "TKEDISS": state.output.tkediss.view[:],
+            "TKESHOC": state.input_output.tkeshoc.view[:],
+            "TKH": state.input_output.tkh.view[:],
+            "RI": state.output.ri.view[:],
+            "BRUNTSHOC": state.output.bruntshoc.view[:],
+            "KH": state.output.kh.view[:],
         }

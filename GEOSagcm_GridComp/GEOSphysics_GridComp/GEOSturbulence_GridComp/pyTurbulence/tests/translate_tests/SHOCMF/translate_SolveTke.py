@@ -53,7 +53,7 @@ class TranslateSolveTke(TranslateFortranData2Py):
         _solve_tke = self.stencil_factory.from_dims_halo(
             func=solve_tke,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"BUOYOPT": config.BUOYOPT, "dtn": config.dtn, "CeFAC": config.CeFAC, "CesFAC": config.CesFAC, "Ck": config.Ck},
+            externals={"BUOYOPT": config.BUOYOPT, "DTN": config.DTN, "CEFAC": config.CEFAC, "CESFAC": config.CESFAC, "CK": config.CK},
         )
 
         # Inputs
