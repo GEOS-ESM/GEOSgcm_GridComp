@@ -55,18 +55,18 @@ class TranslateSetupPreliminaryInputs(TranslateFortranData2Py):
         # Inputs
         fcld = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(fcld.view[:, :], inputs["FCLD"])
-        ple = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
-        safe_assign_array(ple.view[:, :, :], inputs["PLE"])
-        qgtot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(qgtot.view[:, :, :], inputs["QGTOT"])
+        p_interface = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
+        safe_assign_array(p_interface.view[:, :, :], inputs["PLE"])
+        suspended_graupel = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(suspended_graupel.view[:, :, :], inputs["QGTOT"])
         qitot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(qitot.view[:, :], inputs["QITOT"])
         qltot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
         safe_assign_array(qltot.view[:, :], inputs["QLTOT"])
-        qrtot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(qrtot.view[:, :, :], inputs["QRTOT"])
-        qstot = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
-        safe_assign_array(qstot.view[:, :, :], inputs["QSTOT"])
+        suspended_rain = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(suspended_rain.view[:, :, :], inputs["QRTOT"])
+        suspended_snow = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_DIM], units="n/a")
+        safe_assign_array(suspended_snow.view[:, :, :], inputs["QSTOT"])
         zle = QuantityFactory.zeros(self.quantity_factory, dims=[I_DIM, J_DIM, K_INTERFACE_DIM], units="n/a")
         safe_assign_array(zle.view[:, :, :], inputs["ZLE"])
 
@@ -82,16 +82,16 @@ class TranslateSetupPreliminaryInputs(TranslateFortranData2Py):
             zle=zle,
             zl0=zl0,
             qltot=qltot,
-            qrtot=qrtot,
+            suspended_rain=suspended_rain,
             ql=ql,
             qi=qi,
             qitot=qitot,
-            qstot=qstot,
-            qgtot=qgtot,
+            suspended_snow=suspended_snow,
+            suspended_graupel=suspended_graupel,
             qa=qa,
             fcld=fcld,
             z=z,
-            ple=ple,
+            p_interface=p_interface,
             plo=plo,
         )
 

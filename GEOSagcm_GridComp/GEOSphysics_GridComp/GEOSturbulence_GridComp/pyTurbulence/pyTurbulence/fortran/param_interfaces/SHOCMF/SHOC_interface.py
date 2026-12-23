@@ -68,20 +68,20 @@ class SHOCGEOSInterface(UserCode):
 
         assert self._managed_state  # type: ignore[unreachable]
         self._managed_state.register_2D("input.sh", "SH", import_repository)
-        self._managed_state.register_2D("input.lobukhov", "LOBUKHOV", export_repository, alloc=True) #alloc=True only if DO_SHOC/=0
-        self._managed_state.register_K_interface("input.ple", "PLE", import_repository)
-        self._managed_state.register_K_interface("input.zle", "ZLE", import_repository)
+        self._managed_state.register_2D("input.monin_obukhov_length", "LOBUKHOV", export_repository, alloc=True) #alloc=True only if DO_SHOC/=0
+        self._managed_state.register_K_interface("input.p_interface", "PLE", import_repository)
+        self._managed_state.register_K_interface("input.z_interface", "ZLE", import_repository)
         self._managed_state.register("input.u", "U", import_repository)
         self._managed_state.register("input.v", "V", import_repository)
         self._managed_state.register("input.omega", "OMEGA", import_repository)
         self._managed_state.register("input.t", "T", import_repository)
-        self._managed_state.register("input.q", "QV", import_repository)
+        self._managed_state.register("input.vapor", "QV", import_repository)
         self._managed_state.register("input.qitot", "QITOT", import_repository)
-        self._managed_state.register("input.qstot", "QSTOT", import_repository)
-        self._managed_state.register("input.qgtot", "QGTOT", import_repository)
+        self._managed_state.register("input.suspended_snow", "QSTOT", import_repository)
+        self._managed_state.register("input.suspended_graupel", "QGTOT", import_repository)
         self._managed_state.register("input.qltot", "QLTOT", import_repository)
-        self._managed_state.register("input.qrtot", "QRTOT", import_repository)
-        self._managed_state.register("input.wthv2", "WTHV2", import_repository)
+        self._managed_state.register("input.suspended_rain", "QRTOT", import_repository)
+        self._managed_state.register("input.buoyancy_flux", "WTHV2", import_repository)
         self._managed_state.register("input.fcld", "FCLD", import_repository)
         self._managed_state.register("input.buoyf", "DSL__BUOYF", internal_repository, alloc=True)
         self._managed_state.register_K_interface("input.mftke", "DSL__MFTKE", internal_repository, alloc=True)
@@ -100,9 +100,9 @@ class SHOCGEOSInterface(UserCode):
         self._managed_state.register("output.lshoc1", "LSHOC1", export_repository)
         self._managed_state.register("output.lshoc2", "LSHOC2", export_repository)
         self._managed_state.register("output.lshoc3", "LSHOC3", export_repository)
-        self._managed_state.register("output.bruntshoc", "BRUNTSHOC", export_repository, alloc=True) #alloc=True only if PDFSHAPE>=5
+        self._managed_state.register("output.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True) #alloc=True only if PDFSHAPE>=5
         self._managed_state.register_K_interface("output.ri", "RI", export_repository, alloc=True)
-        self._managed_state.register_K_interface("output.shocprnum", "SHOCPRNUM", export_repository)
+        self._managed_state.register_K_interface("output.prandtl_number", "SHOCPRNUM", export_repository)
 
         if self._shoc is None:
             # Build SHOC

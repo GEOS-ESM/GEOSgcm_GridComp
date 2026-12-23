@@ -53,9 +53,9 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        ple: Quantity = dataclasses.field(
+        p_interface: Quantity = dataclasses.field(
             metadata={
-                "name": "PLE",
+                "name": "p_interface",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
                 "units": "",
                 "intent": "?",
@@ -84,7 +84,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "DRYCBLH",
                 "dims": [I_DIM, J_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -93,7 +93,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "MFTKE",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -102,16 +102,16 @@ class SHOCMFState(State):
             metadata={
                 "name": "OMEGA",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
         )
-        q: Quantity = dataclasses.field(
+        vapor: Quantity = dataclasses.field(
             metadata={
-                "name": "Q",
+                "name": "vapor",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -120,7 +120,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "FCLD",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -129,7 +129,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "QITOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -138,34 +138,34 @@ class SHOCMFState(State):
             metadata={
                 "name": "QLTOT",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
         )
-        qstot: Quantity = dataclasses.field(
+        suspended_snow: Quantity = dataclasses.field(
             metadata={
-                "name": "QSTOT",
+                "name": "suspended_snow",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
         )
-        qgtot: Quantity = dataclasses.field(
+        suspended_graupel: Quantity = dataclasses.field(
             metadata={
-                "name": "QGTOT",
+                "name": "suspended_graupel",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
         )
-        qrtot: Quantity = dataclasses.field(
+        suspended_rain: Quantity = dataclasses.field(
             metadata={
-                "name": "QRTOT",
+                "name": "suspended_rain",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -173,9 +173,9 @@ class SHOCMFState(State):
 
         sh: Quantity = dataclasses.field(
             metadata={
-                "name": "SH",
+                "name": "sh",
                 "dims": [I_DIM, J_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -184,7 +184,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "T",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -220,7 +220,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "U",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "m s-1",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -229,7 +229,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "V",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "m s-1",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -243,18 +243,18 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        wthv2: Quantity = dataclasses.field(
+        buoyancy_flux: Quantity = dataclasses.field(
             metadata={
-                "name": "WTHV2",
+                "name": "buoyancy_flux",
                 "dims": [I_DIM, J_DIM, K_DIM],
-                "units": "m",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
         )
-        zle: Quantity = dataclasses.field(
+        z_interface: Quantity = dataclasses.field(
             metadata={
-                "name": "ZLE",
+                "name": "z_interface",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
                 "units": "",
                 "intent": "?",
@@ -262,9 +262,9 @@ class SHOCMFState(State):
             }
         )
         # LOBUKHOV is allocated if DO_SHOC/=0
-        lobukhov: Quantity = dataclasses.field(
+        monin_obukhov_length: Quantity = dataclasses.field(
             metadata={
-                "name": "LOBUKHOV",
+                "name": "monin_obukhov_length",
                 "dims": [I_DIM, J_DIM],
                 "units": "",
                 "intent": "?",
@@ -300,7 +300,7 @@ class SHOCMFState(State):
             metadata={
                 "name": "ISOTROPY",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
-                "units": "f",
+                "units": "",
                 "intent": "?",
                 "dtype": Float,
             }
@@ -334,9 +334,9 @@ class SHOCMFState(State):
             }
         )
         # BRUNTSHOC is only allocated if PDFSHAPE >= 5
-        bruntshoc: Quantity | None = dataclasses.field(
+        brunt_vaisalla_frequency: Quantity | None = dataclasses.field(
             metadata={
-                "name": "BRUNTSHOC",
+                "name": "brunt_vaisalla_frequency",
                 "dims": [I_DIM, J_DIM, K_DIM],
                 "units": "?",
                 "intent": "?",
@@ -413,9 +413,9 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-        shocprnum: Quantity | None = dataclasses.field(
+        prandtl_number: Quantity | None = dataclasses.field(
             metadata={
-                "name": "SHOCPRNUM",
+                "name": "prandtl_number",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
                 "units": "?",
                 "intent": "?",

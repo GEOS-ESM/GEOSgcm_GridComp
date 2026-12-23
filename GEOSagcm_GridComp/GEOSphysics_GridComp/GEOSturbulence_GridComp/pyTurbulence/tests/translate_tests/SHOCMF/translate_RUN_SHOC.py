@@ -77,18 +77,18 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
         state.input.fcld.field[:] = inputs["FCLD"]
         state.input.mftke.field[:] = inputs["MFTKE"]
         state.input.omega.field[:] = inputs["OMEGA"]
-        state.input.ple.field[:] = inputs["PLE"]
-        state.input.q.field[:] = inputs["Q"]
-        state.input.qgtot.field[:] = inputs["QGTOT"]
+        state.input.p_interface.field[:] = inputs["PLE"]
+        state.input.vapor.field[:] = inputs["Q"]
+        state.input.suspended_graupel.field[:] = inputs["QGTOT"]
         state.input.qitot.field[:] = inputs["QITOT"]
         state.input.qltot.field[:] = inputs["QLTOT"]
-        state.input.qrtot.field[:] = inputs["QRTOT"]
-        state.input.qstot.field[:] = inputs["QSTOT"]
+        state.input.suspended_rain.field[:] = inputs["QRTOT"]
+        state.input.suspended_snow.field[:] = inputs["QSTOT"]
         state.input.sh.field[:] = inputs["SH"]
         state.input.t.field[:] = inputs["T"]
         state.input.u.field[:] = inputs["U"]
         state.input.v.field[:] = inputs["V"]
-        state.input.wthv2.field[:] = inputs["WTHV2"]
+        state.input.buoyancy_flux.field[:] = inputs["WTHV2"]
         state.input.zle.field[:] = inputs["ZLE"]
         state.output.isotropy.field[:] = inputs["ISOTROPY_IN"]
 
@@ -105,6 +105,6 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
             "TKESHOC": state.input_output.tkeshoc.view[:],
             "TKH": state.input_output.tkh.view[:],
             "RI": state.output.ri.view[:],
-            "BRUNTSHOC": state.output.bruntshoc.view[:],
+            "BRUNTSHOC": state.output.brunt_vaisalla_frequency.view[:],
             "KH": state.output.kh.view[:],
         }

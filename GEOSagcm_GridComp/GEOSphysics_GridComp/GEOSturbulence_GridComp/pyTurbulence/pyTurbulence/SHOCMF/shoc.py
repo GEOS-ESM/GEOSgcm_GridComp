@@ -12,57 +12,57 @@ from pyTurbulence.SHOCMF.state import SHOCMFState
 
 
 def setup_preliminary_inputs(
-    zle: FloatField,
+    z_interface: FloatField,
     zl0: FloatField,
     qltot: FloatField,
-    qrtot: FloatField,
+    suspended_rain: FloatField,
     ql: FloatField,
     qi: FloatField,
     qitot: FloatField,
-    qstot: FloatField,
-    qgtot: FloatField,
+    suspended_snow: FloatField,
+    suspended_graupel: FloatField,
     qa: FloatField,
     fcld: FloatField,
     z: FloatField,
-    ple: FloatField,
+    p_interface: FloatField,
     plo: FloatField,
 ):
     """
     Setup layer height, pressure, and virtual temperatures.
 
     Arguments:
-        zle [FloatField]: Geopotential height [m]
+        z_interface [FloatField]: Geopotential height [m]
         zl0 [FloatField]: Edge height above the surface [m]
         qltot [FloatField]: Liquid condensate mixing ratio [kg kg-1]
-        qrtot [FloatField]: Suspended rain mixing ratio [kg kg-1]
+        suspended_rain [FloatField]: Suspended rain mixing ratio [kg kg-1]
         ql [FloatField]: ?
         qi [FloatField]: ?
         qitot [FloatField]: Frozen condensate mixing ratio [kg kg-1]
-        qstot [FloatField]: Suspended snow mixing ratio [kg kg-1]
-        qgtot [FloatField]: Suspended graupel mixing ratio [kg kg-1]
+        suspended_snow [FloatField]: Suspended snow mixing ratio [kg kg-1]
+        suspended_graupel [FloatField]: Suspended graupel mixing ratio [kg kg-1]
         qa [FloatField]: ?
         fcld [FloatField]: Cloud fraction [1]
         z [FloatField]: Layer height above surface [m]
-        ple [FloatField]: Air pressure [Pa]
+        p_interface [FloatField]: Air pressure [Pa]
         plo [FloatField]: Layer pressure above surface [Pa]
     """
     from __externals__ import k_end
 
     with computation(FORWARD), interval(0, 1):
-        zl0 = zle - zle.at(K=k_end + 1)
+        zl0 = z_interface - z_interface.at(K=k_end + 1)
 
     with computation(FORWARD), interval(...):
-        zl0[0, 0, 1] = zle[0, 0, 1] - zle.at(K=k_end + 1)
+        zl0[0, 0, 1] = z_interface[0, 0, 1] - z_interface.at(K=k_end + 1)
 
     with computation(FORWARD), interval(-1, None):
-        zl0[0, 0, 1] = zle - zle.at(K=k_end)
+        zl0[0, 0, 1] = z_interface - z_interface.at(K=k_end)
 
     with computation(PARALLEL), interval(...):
-        ql = qltot + qrtot
-        qi = qitot + qstot + qgtot
+        ql = qltot + suspended_rain
+        qi = qitot + suspended_snow + suspended_graupel
         qa = fcld
         z = 0.5 * (zl0 + zl0[0, 0, 1])
-        plo = 0.5 * (ple + ple[0, 0, 1])
+        plo = 0.5 * (p_interface + p_interface[0, 0, 1])
 
 
 def invert_interface_vars(
@@ -526,7 +526,7 @@ def eddy_length3(
     smixt1: FloatField,
     smixt2: FloatField,
     smixt3: FloatField,
-    lobukhov: FloatFieldIJ,
+    monin_obukhov_length: FloatFieldIJ,
 ):
     """
     Calculate turbulent length scale: Part II
@@ -544,7 +544,7 @@ def eddy_length3(
         smixt1 [FloatField]: Surface length scale [m]
         smixt2 [FloatField]: Turbulent length scale [m]
         smixt3 [FloatField]: Stability length scale [m]
-        lobukhov [FloatFieldIJ]: Monin-Obukhov Length [m]
+        monin_obukhov_length [FloatFieldIJ]: Monin-Obukhov Length [m]
     """
     from __externals__ import LENFAC1, LENFAC2, LENFAC3, LENOPT, k_end
 
@@ -580,10 +580,10 @@ def eddy_length3(
 
     with computation(PARALLEL), interval(0, -1):
         if LENOPT < 4:
-            if lobukhov > 0.1:
-                smixt1 = constants.VONK * zl * LENFAC1 / (1.0 + 3.0 * zl / lobukhov)
-            elif lobukhov < -0.1:
-                smixt1 = constants.VONK * zl * LENFAC1 * (1.0 - 10.0 * zl / lobukhov) ** 0.2
+            if monin_obukhov_length > 0.1:
+                smixt1 = constants.VONK * zl * LENFAC1 / (1.0 + 3.0 * zl / monin_obukhov_length)
+            elif monin_obukhov_length < -0.1:
+                smixt1 = constants.VONK * zl * LENFAC1 * (1.0 - 10.0 * zl / monin_obukhov_length) ** 0.2
             else:
                 smixt1 = constants.VONK * zl * LENFAC1
 
@@ -1088,19 +1088,19 @@ class RUN_SHOC(NDSLRuntime):
         self._set_value_3d(self._locals.shoc.plo, Float(0.0))
 
         self._setup_preliminary_inputs(
-            zle=state.input.zle,
+            z_interface=state.input.z_interface,
             zl0=self._locals.shoc.zl0,
             qltot=state.input.qltot,
-            qrtot=state.input.qrtot,
+            suspended_rain=state.input.suspended_rain,
             ql=self._locals.shoc.ql,
             qi=self._locals.shoc.qi,
             qitot=state.input.qitot,
-            qstot=state.input.qstot,
-            qgtot=state.input.qgtot,
+            suspended_snow=state.input.suspended_snow,
+            suspended_graupel=state.input.suspended_graupel,
             qa=self._locals.shoc.qa,
             fcld=state.input.fcld,
             z=self._locals.shoc.z,
-            ple=state.input.ple,
+            p_interface=state.input.p_interface,
             plo=self._locals.shoc.plo,
         )
 
@@ -1126,7 +1126,7 @@ class RUN_SHOC(NDSLRuntime):
             tabs=self._locals.shoc.tabs,
             tabs_inv=state.input.t,
             qwv=self._locals.shoc.qwv,
-            qwv_inv=state.input.q,
+            qwv_inv=state.input.vapor,
             qcl=self._locals.shoc.qcl,
             qc_inv=self._locals.shoc.ql,
             qci=self._locals.shoc.qci,
@@ -1136,7 +1136,7 @@ class RUN_SHOC(NDSLRuntime):
             tke=self._locals.shoc.tke,
             tke_inv=state.input_output.tkeshoc,
             wthv_sec=self._locals.shoc.wthv_sec,
-            wthv_sec_inv=state.input.wthv2,
+            wthv_sec_inv=state.input.buoyancy_flux,
             wthv_mf=self._locals.shoc.wthv_mf,
             wthv_mf_inv=state.input.buoyf,
         )
@@ -1224,7 +1224,7 @@ class RUN_SHOC(NDSLRuntime):
             smixt1=self._locals.shoc.smixt1,
             smixt2=self._locals.shoc.smixt2,
             smixt3=self._locals.shoc.smixt3,
-            lobukhov=state.input.lobukhov,
+            monin_obukhov_length=state.input.monin_obukhov_length,
         )
 
         self._solve_tke(
@@ -1303,13 +1303,13 @@ class RUN_SHOC(NDSLRuntime):
                 output=state.output.lshoc3,
             )
 
-        if state.output.bruntshoc is not None:
-            self._flip_output(input=self._locals.shoc.brunt, output=state.output.bruntshoc)
+        if state.output.brunt_vaisalla_frequency is not None:
+            self._flip_output(input=self._locals.shoc.brunt, output=state.output.brunt_vaisalla_frequency)
 
-        if state.output.shocprnum is not None:
+        if state.output.prandtl_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.prnum,
-                output=state.output.shocprnum,
+                output=state.output.prandtl_number,
             )
 
         if state.output.ri is not None:
