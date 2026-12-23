@@ -216,7 +216,7 @@ contains
        areasc, areasc0, pre, fhgnd, evap, shflux, lhflux, hcorr, ghfluxsno,      &  ! out
        sndzsc, wesnprec, sndzprec, sndz1perc,                                    &  ! out
        wesnperc, wesndens, wesnrepar, mltwtr,                                    &  ! out  
-       excs, drho0, wesnbot, tksno, dtss          )                                 ! out
+       excs, drho0, wesnbot, tksno, dtss, htsnnrepar          )                          ! out
     
     !*********************************************************************
     ! AUTHORS:  M. Stieglitz, M. Suarez, R. Koster & S. Dery.
@@ -347,6 +347,8 @@ contains
     real,                                  intent(in)    :: rhofs
     real,    dimension(N_snow),            intent(in)    :: targetthick
 
+    real,    dimension(N_snow),   intent(out),optional   :: htsnnrepar
+
     ! ----------------------------------------
     !
     ! Locals
@@ -363,7 +365,6 @@ contains
     real, dimension(size(wesn)  ) :: dtc,q,cl,cd,cr
     real, dimension(size(wesn)+1) :: fhsn,df
     real, dimension(size(wesn)  ) :: htest,ttest,ftest
-    
 
     ! by Teppei --- GOSWIM related variables
     !============================================================================================
@@ -421,6 +422,8 @@ contains
     wesnbot   = 0.
     dtss      = 0. 
     excswe    = 0.
+
+    if (present(htsnnrepar))  htsnnrepar = 0.
     
     if (N_constit>0) rmelt  = 0.0
     
@@ -956,6 +959,7 @@ contains
     !**** Restore layers to sigma values.
     
     wesnrepar = wesn
+    if (present(htsnnrepar))  htsnnrepar = htsnn
         
     ! call relayer *with* adjustment of heat content and hcorr accounting [incl. call to StieglitzSnow_calc_tpsnow()]
     
@@ -966,7 +970,8 @@ contains
     if (rc_tmp/=0) write (*,*) 'PosSnowHeat: values printed above detected at lon, lat = ', tile_lon*180./PIE, tile_lat*180./PIE
     
     wesnrepar = wesn - wesnrepar
-    
+    if (present(htsnnrepar)) htsnnrepar = htsnn-htsnnrepar    
+
     !**** Reset fractional area coverage.
     
     call StieglitzSnow_calc_asnow( sum(wesn), areasc0 )

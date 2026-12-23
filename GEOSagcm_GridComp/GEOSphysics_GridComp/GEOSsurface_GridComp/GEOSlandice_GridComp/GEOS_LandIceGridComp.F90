@@ -225,6 +225,15 @@ module GEOS_LandiceGridCompMod
 !BOS
 
 !  !Export state:
+   call MAPL_AddExportSpec(GC,                 &
+    SHORT_NAME = 'RAINONSNOW',                 &
+    LONG_NAME  = 'rain_on_snow',               &
+    UNITS      = 'kg m-2 s-1',                 &
+    DIMS       = MAPL_DimsTileOnly,            &
+    VLOCATION  = MAPL_VLocationNone,           &
+    RC=STATUS  )
+      VERIFY_(STATUS)
+
 
      call MAPL_AddExportSpec(GC,                   &
         SHORT_NAME = 'ICESMB',                     &
@@ -654,6 +663,25 @@ module GEOS_LandiceGridCompMod
     VLOCATION          = MAPL_VLocationNone          ,&
                                            RC=STATUS  )
   VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'snow_total_mass_change_due_to_repartition',   &
+    UNITS              = 'kg m-2 s-1'                ,&
+    SHORT_NAME         = 'WESNREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'rate_of_energy_change_due_to_repartition',   &
+    UNITS              = 'W m-2 '                ,&
+    SHORT_NAME         = 'DHREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
 
   call MAPL_AddExportSpec(GC,                    &
     LONG_NAME          = 'frozen_runoff_due_to_fixed_max_depth',   &
@@ -2650,6 +2678,7 @@ contains
    integer, save                     :: ISSM_NSTEPS = 0 ! time steps since last ISSM run
 
 ! pointers to export
+   real, pointer, dimension(:  )  :: RAINONSNOW
    real, pointer, dimension(:  )  :: ICESMB
    real, pointer, dimension(:  )  :: ICESURF
    real, pointer, dimension(:  )  :: ICETHICK
@@ -2700,6 +2729,8 @@ contains
    real, pointer, dimension(:  )  :: SD1PC
    real, pointer, dimension(:,:)  :: WEPERC
    real, pointer, dimension(:,:)  :: WEREP
+   real, pointer, dimension(:  )  :: WEREPT
+   real, pointer, dimension(:  )  :: DHREPT
    real, pointer, dimension(:  )  :: WEBOT
    real, pointer, dimension(:,:)  :: WEDENS
    real, pointer, dimension(:  )  :: EVAPOUT
@@ -2873,6 +2904,7 @@ contains
    real,    allocatable           :: WESNSC(:), SNDZSC(:), WESNPREC(:),   &
                                      SNDZPREC(:),  SNDZ1PERC(:)
    real,    allocatable           :: WESNPERC(:,:), WESNDENS(:,:), WESNREPAR(:,:)
+   real,    allocatable           :: WESNREPART(:)
    real,    allocatable           :: WESNBOT(:)
    real,    allocatable           :: LANDICELT(:)
    real,    allocatable           :: RCONSTIT(:,:,:)
@@ -2881,6 +2913,8 @@ contains
    real,    allocatable           :: WESNN(:,:)
    real,    allocatable           :: HTSNN(:,:)
    real,    allocatable           :: SNDZN(:,:)
+
+   real,    allocatable           :: HTSNREPAR(:,:)
 
 
    ! snow albedo calculation stuff
@@ -3021,6 +3055,7 @@ if (DO_ISSM==1) then
 end if
 #endif
 
+   call MAPL_GetPointer(EXPORT,RAINONSNOW  , 'RAINONSNOW',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ICESMB  , 'ICESMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,EMISS  , 'EMIS'   , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ALBVF  , 'ALBVF'  , RC=STATUS); VERIFY_(STATUS)
@@ -3074,6 +3109,8 @@ end if
    call MAPL_GetPointer(EXPORT,WEPERC , 'WESNPERC' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEDENS , 'WESNDENS' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEREP  , 'WESNREPAR', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,WEREPT  , 'WESNREPART', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,DHREPT  , 'DHREPART', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEBOT  , 'WESNBOT', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,QST    , 'QST'    , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,TST    , 'TST'    , RC=STATUS); VERIFY_(STATUS)
@@ -3263,6 +3300,7 @@ end if
     allocate(WESNPERC(NT,NUM_SNOW_LAYERS),            &
              WESNDENS(NT,NUM_SNOW_LAYERS),            &
              WESNREPAR(NT,NUM_SNOW_LAYERS),           &
+             HTSNREPAR(NT,NUM_SNOW_LAYERS),           &
              STAT=STATUS)
     VERIFY_(STATUS)
     allocate(LANDICELT(NT) , STAT=STATUS)
@@ -3465,6 +3503,7 @@ end if
     WESNPERC  = 0.0
     WESNDENS  = 0.0
     WESNREPAR = 0.0
+    HTSNREPAR = 0.0
     RAINRF    = 0.0
     MLT       = 0.0
     LNDVR     = 0.0
@@ -3762,7 +3801,7 @@ end if
                   EVAPO(k),SHFO(k),LHFO(k),HCORR(k),ghflxsno(k),              &  ! out
                   SNDZSC(k), WESNPREC(k), SNDZPREC(k),SNDZ1PERC(k),           &  ! out
                   WESNPERC(k,:), WESNDENS(k,:), WESNREPAR(k,:), MLT(k),       &  ! out
-                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k)       )       ! out
+                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k), HTSNREPAR(k,:) )       ! out
 
              ! Snow impurities update
              if (N_CONST_LANDICE4SNWALB /= 0) then
@@ -3933,6 +3972,7 @@ end if
     if(associated(SNOEXP))   SNOEXP           = SNO
     if(associated(PRECIPEXP)) PRECIPEXP       = PRECIP
     if(associated(RUNOFFGLCEXP)) RUNOFFGLCEXP = RUNOFF   ! glacier runoff export 
+    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*FR(:,SNOW)
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
@@ -4075,6 +4115,14 @@ end if
 
     if(associated(WEREP )) then
        WEREP =  WESNREPAR / DT
+    end if
+
+    if(associated(WEREPT )) then
+       WEREPT =  sum(WESNREPAR,dim=2) / DT
+    end if
+
+    if(associated(DHREPT )) then
+       DHREPT =  sum(HTSNREPAR,dim=2) / DT 
     end if
 
     if(associated(WEBOT )) then
