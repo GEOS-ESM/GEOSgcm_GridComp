@@ -36,7 +36,7 @@ urls = { Repository = "https://github.com/GEOS-ESM/GEOSgcm_GridComp/GEOSagcm_Gri
 version = "2026.dev"
 
 [project.optional-dependencies]
-ndsl = ["ndsl @ git+https://github.com/NOAA-GFDL/NDSL.git@2026.11.00"]
+ndsl = ["ndsl @ git+https://github.com/NOAA-GFDL/NDSL.git@2026.12.00"]
 
 [tool.coverage.run]
 branch = true
