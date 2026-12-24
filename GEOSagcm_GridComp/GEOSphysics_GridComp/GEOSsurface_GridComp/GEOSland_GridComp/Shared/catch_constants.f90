@@ -129,9 +129,9 @@ module catch_constants
   !                                                                         [where "per kg" is something like 
   !                                                                          "per kg of water equiv. density"]
   
-  REAL,    PARAMETER, PUBLIC :: CATCH_CSOIL_1       = 70000.   ! J/K - heat capacity associated w/ tsurf
+  REAL,    PARAMETER, PUBLIC :: CATCH_CSOIL_1       = 70000.   ! J/K/m2 - (vol) heat capacity associated w/ tsurf
   
-  REAL,    PARAMETER, PUBLIC :: CATCH_C_CANOP       = 200.     ! J/K - heat capacity associated w/ tc (CatchCN)
+  REAL,    PARAMETER, PUBLIC :: CATCH_C_CANOP       = 200.     ! J/K/m2 - (vol) heat capacity associated w/ tc (CatchCN)
   
   REAL,    PARAMETER, PUBLIC :: CATCH_SATCAPFR      = 0.2      ! SATCAP = SATCAPFR * LAI
   
