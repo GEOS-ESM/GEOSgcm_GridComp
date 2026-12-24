@@ -310,7 +310,7 @@ class GFDL1MMacrophysics(NDSLRuntime):
         atmos_t: Quantity,
         atmos_u: Quantity,
         atmos_v: Quantity,
-        boundary_layer_boundary_layer_level_for_uw_shallow_conv: Quantity | None,
+        boundary_layer_boundary_layer_level_for_uw_shallow_conv: Quantity,
         boundary_layer_estimated_inversion_strength: Quantity,
         cloud_buoyancy_flux: Quantity,
         cloud_cloud_ice_sublimation: Quantity,
