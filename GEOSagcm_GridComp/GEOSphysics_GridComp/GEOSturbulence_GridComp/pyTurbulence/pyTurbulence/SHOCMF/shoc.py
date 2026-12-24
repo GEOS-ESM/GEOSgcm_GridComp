@@ -14,15 +14,15 @@ from pyTurbulence.SHOCMF.state import SHOCMFState
 def setup_preliminary_inputs(
     z_interface: FloatField,
     zl0: FloatField,
-    qltot: FloatField,
+    frozen_condensate: FloatField,
     suspended_rain: FloatField,
     ql: FloatField,
     qi: FloatField,
-    qitot: FloatField,
+    liquid_condensate: FloatField,
     suspended_snow: FloatField,
     suspended_graupel: FloatField,
     qa: FloatField,
-    fcld: FloatField,
+    cloud_fraction: FloatField,
     z: FloatField,
     p_interface: FloatField,
     plo: FloatField,
@@ -33,15 +33,15 @@ def setup_preliminary_inputs(
     Arguments:
         z_interface [FloatField]: Geopotential height [m]
         zl0 [FloatField]: Edge height above the surface [m]
-        qltot [FloatField]: Liquid condensate mixing ratio [kg kg-1]
+        frozen_condensate [FloatField]: Liquid condensate mixing ratio [kg kg-1]
         suspended_rain [FloatField]: Suspended rain mixing ratio [kg kg-1]
         ql [FloatField]: ?
         qi [FloatField]: ?
-        qitot [FloatField]: Frozen condensate mixing ratio [kg kg-1]
+        liquid_condensate [FloatField]: Frozen condensate mixing ratio [kg kg-1]
         suspended_snow [FloatField]: Suspended snow mixing ratio [kg kg-1]
         suspended_graupel [FloatField]: Suspended graupel mixing ratio [kg kg-1]
         qa [FloatField]: ?
-        fcld [FloatField]: Cloud fraction [1]
+        cloud_fraction [FloatField]: Cloud fraction [1]
         z [FloatField]: Layer height above surface [m]
         p_interface [FloatField]: Air pressure [Pa]
         plo [FloatField]: Layer pressure above surface [Pa]
@@ -58,9 +58,9 @@ def setup_preliminary_inputs(
         zl0[0, 0, 1] = z_interface - z_interface.at(K=k_end)
 
     with computation(PARALLEL), interval(...):
-        ql = qltot + suspended_rain
-        qi = qitot + suspended_snow + suspended_graupel
-        qa = fcld
+        ql = frozen_condensate + suspended_rain
+        qi = liquid_condensate + suspended_snow + suspended_graupel
+        qa = cloud_fraction
         z = 0.5 * (zl0 + zl0[0, 0, 1])
         plo = 0.5 * (p_interface + p_interface[0, 0, 1])
 
@@ -303,7 +303,7 @@ def calc_numbers(
     RI: FloatField,
     prnum: FloatField,
     thv: FloatField,
-    tke_mf: FloatField,
+    mass_flux_vertical_velocity_on_edges: FloatField,
 ):
     """
     Defines Richardson number and Prandtl number on edges
@@ -315,7 +315,7 @@ def calc_numbers(
         RI [FloatField]: Local Richardson number
         prnum [FloatField]: Prandtl number
         thv [FloatField]: ?
-        tke_mf [FloatField]: MF vertical velocity on edges [m/s]
+        mass_flux_vertical_velocity_on_edges [FloatField]: MF vertical velocity on edges [m/s]
     """
     from __externals__ import PRNUMBER, k_end
 
@@ -335,7 +335,7 @@ def calc_numbers(
     with computation(FORWARD), interval(...):
         kinv = k_end + 1 - K
         if PRNUMBER < 0.0:
-            if RI <= 0.0 or tke_mf.at(K=kinv) > 1e-4:
+            if RI <= 0.0 or mass_flux_vertical_velocity_on_edges.at(K=kinv) > 1e-4:
                 prnum = -1.0 * PRNUMBER
                 prnum[0, 0, 1] = -1.0 * PRNUMBER
             else:
@@ -385,7 +385,7 @@ def eddy_length2(
     brunt_edge: FloatField,
     qv: FloatField,
     zl: FloatField,
-    dryzpbl: FloatFieldIJ,
+    dry_mass_flux_depth: FloatFieldIJ,
     frz: Float,
     lqu: Float,
     ese: GlobalTable_saturation_tables,
@@ -413,7 +413,7 @@ def eddy_length2(
         brunt_edge [FloatField]: Brunt-Vaisalla frequency on edge ? [s^-1]
         qv [FloatField]: Water vapor [kg/kg]
         zl [FloatField]: Height of the pressure levels above surface [m]
-        dryzpbl [FloatFieldIJ]: Dry mass flux depth
+        dry_mass_flux_depth [FloatFieldIJ]: Dry mass flux depth
         frz [Float]: Saturation table value at -40 C [?]
         lqu [Float]: Saturation table value at 0 C [?]
         ese [GlobalTable_saturation_tables]: Saturation table [?]
@@ -502,7 +502,7 @@ def eddy_length2(
         )
 
     with computation(PARALLEL), interval(...):
-        if brunt < 1e-5 or zl < 0.75 * dryzpbl:
+        if brunt < 1e-5 or zl < 0.75 * dry_mass_flux_depth:
             brunt2 = constants.BRUNTMIN
         else:
             brunt2 = brunt
@@ -520,7 +520,7 @@ def eddy_length3(
     tke: FloatField,
     thv: FloatField,
     zl: FloatField,
-    dryzpbl: FloatFieldIJ,
+    dry_mass_flux_depth: FloatFieldIJ,
     brunt2: FloatField,
     smixt: FloatField,
     smixt1: FloatField,
@@ -538,7 +538,7 @@ def eddy_length3(
         tke [FloatField]: Turbulent kinetic energy [m2/s2]
         thv [FloatField]: ?
         zl [FloatField]: Height of the pressure levels above surface [m]
-        dryzpbl [FloatFieldIJ]: Dry mass flux depth
+        dry_mass_flux_depth [FloatFieldIJ]: Dry mass flux depth
         brunt2 [FloatField]: ?
         smixt [FloatField]: Total length scale [m]
         smixt1 [FloatField]: Surface length scale [m]
@@ -589,7 +589,7 @@ def eddy_length3(
 
             smixt2 = sqrt(l_par * 400.0 * tkes) * LENFAC2
 
-            if zl < 0.75 * dryzpbl or zl < 500.0:
+            if zl < 0.75 * dry_mass_flux_depth or zl < 500.0:
                 smixt3 = max(0.05, tkes) * 2.0 * LENFAC3 / (sqrt(brunt2))
             else:
                 smixt3 = max(0.05, tkes) * LENFAC3 / (sqrt(brunt2))
@@ -622,7 +622,7 @@ def eddy_length3(
             wrk2 = 1.0 / (400.0 * tkes)
             wrk3 = sqrt(brunt2) / (0.7 * tkes)
             wrk1 = 1.0 / (wrk2 + wrk3)
-            smixt = 3.3 * LENFAC1 * (wrk1 + (constants.VONK * zl - wrk1) * exp(-zl / (0.1 * dryzpbl)))
+            smixt = 3.3 * LENFAC1 * (wrk1 + (constants.VONK * zl - wrk1) * exp(-zl / (0.1 * dry_mass_flux_depth)))
             smixt1 = 3.3 * LENFAC1 / wrk2
             smixt2 = 3.3 * LENFAC1 / wrk3
             smixt3 = 3.3 * LENFAC1 * constants.VONK * zl
@@ -631,8 +631,8 @@ def eddy_length3(
         smixt = max(constants.MIN_EDDY_LENGTH_SCALE, smixt)
 
     with computation(PARALLEL), interval(0, -1):
-        if zl > dryzpbl:
-            smixt = smixt * (0.025 + 0.975 * exp(-(zl - dryzpbl) / 3000.0))
+        if zl > dry_mass_flux_depth:
+            smixt = smixt * (0.025 + 0.975 * exp(-(zl - dry_mass_flux_depth) / 3000.0))
 
     with computation(PARALLEL), interval(-1, None):
         smixt = smixt[0, 0, -1]
@@ -653,7 +653,7 @@ def solve_tke(
     smixt: FloatField,
     def2: FloatField,
     zl: FloatField,
-    tke_mf: FloatField,
+    mass_flux_vertical_velocity_on_edges: FloatField,
     tkesbbuoy: FloatField,
     tkesbshear: FloatField,
     tkesbdiss: FloatField,
@@ -674,7 +674,7 @@ def solve_tke(
         smixt [FloatField]: Total length scale [m]
         def2 [FloatField]: ?
         zl [FloatField]: Height of the pressure levels above surface [m]
-        tke_mf [FloatField]: MF vertical velocity on edges [m/s]
+        mass_flux_vertical_velocity_on_edges [FloatField]: MF vertical velocity on edges [m/s]
         tkesbbuoy [FloatField]: TKE tendency from buoyancy
         tkesbshear [FloatField]: TKE tendency from shear
         tkesbdiss [FloatField]: TKE tendency from dissipation
@@ -725,7 +725,7 @@ def solve_tke(
         wrk = (DTN * Cee) / smixt
         wrk1 = wtke + DTN * (a_prod_sh + a_prod_bu)
 
-        wrk2 = constants.MIN_TKE * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (tke_mf.at(K=k_end - K + 1) + tke_mf.at(K=k_end - K))
+        wrk2 = constants.MIN_TKE * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (mass_flux_vertical_velocity_on_edges.at(K=k_end - K + 1) + mass_flux_vertical_velocity_on_edges.at(K=k_end - K))
 
         itr = 1
         while itr <= constants.NITR:
@@ -749,7 +749,7 @@ def environmental_tke(
     tscale1: FloatField,
     zl: FloatField,
     tke: FloatField,
-    dryzpbl: FloatFieldIJ,
+    dry_mass_flux_depth: FloatFieldIJ,
     brunt_edge: FloatField,
     prnum: FloatField,
     tkh: FloatField,
@@ -763,7 +763,7 @@ def environmental_tke(
         tscale1 [FloatField]: ?
         zl [FloatField]: Height of the pressure levels above surface [m]
         tke [FloatField]: Turbulent kinetic energy [m2/s2]
-        dryzpbl [FloatFieldIJ]: Dry mass flux depth
+        dry_mass_flux_depth [FloatFieldIJ]: Dry mass flux depth
         brunt_edge [FloatField]: Brunt-Vaisalla frequency on edge ? [s^-1]
         prnum [FloatField]: Prandtl number
         tkh [FloatField]: Diffusivity for heat [?]
@@ -773,7 +773,7 @@ def environmental_tke(
 
     with computation(PARALLEL), interval(1, None):
         wrk = 0.5 * (tscale1 + tscale1[0, 0, -1])
-        lambda_zfac = 0.5 + 0.5 * tanh((zl - dryzpbl - 100.0) / 100)
+        lambda_zfac = 0.5 + 0.5 * tanh((zl - dry_mass_flux_depth - 100.0) / 100)
 
         if brunt_edge <= 1e-5:
             isotropy = max(30.0, min(constants.MAX_EDDY_DISSIPATION_TIME_SCALE, wrk))
@@ -1088,19 +1088,19 @@ class RUN_SHOC(NDSLRuntime):
         self._set_value_3d(self._locals.shoc.plo, Float(0.0))
 
         self._setup_preliminary_inputs(
-            z_interface=state.input.z_interface,
+            z_interface=state.shoc.z_interface,
             zl0=self._locals.shoc.zl0,
-            qltot=state.input.qltot,
-            suspended_rain=state.input.suspended_rain,
+            frozen_condensate=state.shoc.liquid_condensate,
+            suspended_rain=state.shoc.suspended_rain,
             ql=self._locals.shoc.ql,
             qi=self._locals.shoc.qi,
-            qitot=state.input.qitot,
-            suspended_snow=state.input.suspended_snow,
-            suspended_graupel=state.input.suspended_graupel,
+            liquid_condensate=state.shoc.frozen_condensate,
+            suspended_snow=state.shoc.suspended_snow,
+            suspended_graupel=state.shoc.suspended_graupel,
             qa=self._locals.shoc.qa,
-            fcld=state.input.fcld,
+            cloud_fraction=state.shoc.cloud_fraction,
             z=self._locals.shoc.z,
-            p_interface=state.input.p_interface,
+            p_interface=state.shoc.p_interface,
             plo=self._locals.shoc.plo,
         )
 
@@ -1114,19 +1114,19 @@ class RUN_SHOC(NDSLRuntime):
             phil_inv=self._locals.shoc.z,
             phii_inv=self._locals.shoc.zl0,
             tkh=self._locals.shoc.tkh,
-            tkh_inv=state.input_output.tkh,
+            tkh_inv=state.shoc.turbulent_diffusivity,
             prsl=self._locals.shoc.prsl,
             prsl_inv=self._locals.shoc.plo,
             u=self._locals.shoc.u,
             v=self._locals.shoc.v,
-            u_inv=state.input.u,
-            v_inv=state.input.v,
+            u_inv=state.shoc.u,
+            v_inv=state.shoc.v,
             omega=self._locals.shoc.omega,
-            omega_inv=state.input.omega,
+            omega_inv=state.shoc.omega,
             tabs=self._locals.shoc.tabs,
-            tabs_inv=state.input.t,
+            tabs_inv=state.shoc.t,
             qwv=self._locals.shoc.qwv,
-            qwv_inv=state.input.vapor,
+            qwv_inv=state.shoc.vapor,
             qcl=self._locals.shoc.qcl,
             qc_inv=self._locals.shoc.ql,
             qci=self._locals.shoc.qci,
@@ -1134,11 +1134,11 @@ class RUN_SHOC(NDSLRuntime):
             cld_sgs=self._locals.shoc.cld_sgs,
             cld_sgs_inv=self._locals.shoc.qa,
             tke=self._locals.shoc.tke,
-            tke_inv=state.input_output.tkeshoc,
+            tke_inv=state.shoc.turbulent_kinetic_energy,
             wthv_sec=self._locals.shoc.wthv_sec,
-            wthv_sec_inv=state.input.buoyancy_flux,
+            wthv_sec_inv=state.shoc.buoyancy_flux,
             wthv_mf=self._locals.shoc.wthv_mf,
-            wthv_mf_inv=state.input.buoyf,
+            wthv_mf_inv=state.shoc.updraft_buoyancy_flux,
         )
 
         self._setup_derived_inputs(
@@ -1149,7 +1149,7 @@ class RUN_SHOC(NDSLRuntime):
             tabs=self._locals.shoc.tabs,
             qcl=self._locals.shoc.qcl,
             qci=self._locals.shoc.qci,
-            omega=state.input.omega,
+            omega=state.shoc.omega,
             qpl=self._locals.shoc.qpl,
             qpi=self._locals.shoc.qpi,
             total_water=self._locals.shoc.total_water,
@@ -1180,7 +1180,7 @@ class RUN_SHOC(NDSLRuntime):
             RI=self._locals.shoc.ri,
             prnum=self._locals.shoc.prnum,
             thv=self._locals.shoc.thv,
-            tke_mf=state.input.mftke,
+            mass_flux_vertical_velocity_on_edges=state.shoc.mass_flux_vertical_velocity_on_edges,
         )
 
         self._reset_tke(
@@ -1207,7 +1207,7 @@ class RUN_SHOC(NDSLRuntime):
             brunt_edge=self._locals.shoc.brunt_edge,
             qv=self._locals.shoc.qv,
             zl=self._locals.shoc.zl,
-            dryzpbl=state.input.drycblh,
+            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
             frz=self._frz,
             lqu=self._lqu,
             ese=self._ese,
@@ -1218,13 +1218,13 @@ class RUN_SHOC(NDSLRuntime):
             tke=self._locals.shoc.tke,
             thv=self._locals.shoc.thv,
             zl=self._locals.shoc.zl,
-            dryzpbl=state.input.drycblh,
+            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
             brunt2=self._locals.shoc.brunt2,
             smixt=self._locals.shoc.smixt,
             smixt1=self._locals.shoc.smixt1,
             smixt2=self._locals.shoc.smixt2,
             smixt3=self._locals.shoc.smixt3,
-            monin_obukhov_length=state.input.monin_obukhov_length,
+            monin_obukhov_length=state.shoc.monin_obukhov_length,
         )
 
         self._solve_tke(
@@ -1239,7 +1239,7 @@ class RUN_SHOC(NDSLRuntime):
             smixt=self._locals.shoc.smixt,
             def2=self._locals.shoc.def2,
             zl=self._locals.shoc.zl,
-            tke_mf=state.input.mftke,
+            mass_flux_vertical_velocity_on_edges=state.shoc.mass_flux_vertical_velocity_on_edges,
             tkesbbuoy=self._locals.shoc.tkesbbuoy,
             tkesbshear=self._locals.shoc.tkesbshear,
             tkesbdiss=self._locals.shoc.tkesbdiss,
@@ -1250,7 +1250,7 @@ class RUN_SHOC(NDSLRuntime):
             tscale1=self._locals.shoc.tscale1,
             zl=self._locals.shoc.zl,
             tke=self._locals.shoc.tke,
-            dryzpbl=state.input.drycblh,
+            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
             brunt_edge=self._locals.shoc.brunt_edge,
             prnum=self._locals.shoc.prnum,
             tkh=self._locals.shoc.tkh,
@@ -1258,73 +1258,73 @@ class RUN_SHOC(NDSLRuntime):
         )
 
         self._flip_and_export(
-            tkh_inv=state.input_output.tkh,
-            tkm_inv=state.output.km,
-            isotropy_inv=state.output.isotropy,
-            tke_inv=state.input_output.tkeshoc,
+            tkh_inv=state.shoc.turbulent_diffusivity,
+            tkm_inv=state.shoc.momentum_diffusivity,
+            isotropy_inv=state.shoc.isotropy,
+            tke_inv=state.shoc.turbulent_kinetic_energy,
             tkesbdiss=self._locals.shoc.tkesbdiss,
             tkh=self._locals.shoc.tkh,
             prnum=self._locals.shoc.prnum,
             isotropy=self._locals.shoc.isotropy,
             tke=self._locals.shoc.tke,
-            tkesbdiss_inv=state.output.tkediss,
+            tkesbdiss_inv=state.shoc.tke_dissipation,
         )
 
-        if state.output.tkebuoy is not None:
+        if state.shoc.tke_buoyancy_tendency is not None:
             self._flip_output(
                 input=self._locals.shoc.tkesbbuoy,
-                output=state.output.tkebuoy,
+                output=state.shoc.tke_buoyancy_tendency,
             )
 
-        if state.output.tkeshear is not None:
-            self._flip_output(input=self._locals.shoc.tkesbshear, output=state.output.tkeshear)
+        if state.shoc.tke_shear_production is not None:
+            self._flip_output(input=self._locals.shoc.tkesbshear, output=state.shoc.tke_shear_production)
 
-        if state.output.lshoc is not None:
+        if state.shoc.eddy_dissipation_length is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt,
-                output=state.output.lshoc,
+                output=state.shoc.eddy_dissipation_length,
             )
 
-        if state.output.lshoc1 is not None:
+        if state.shoc.dissipation_length_term1 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt1,
-                output=state.output.lshoc1,
+                output=state.shoc.dissipation_length_term1,
             )
 
-        if state.output.lshoc2 is not None:
+        if state.shoc.dissipation_length_term2 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt2,
-                output=state.output.lshoc2,
+                output=state.shoc.dissipation_length_term2,
             )
 
-        if state.output.lshoc3 is not None:
+        if state.shoc.dissipation_length_term3 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt3,
-                output=state.output.lshoc3,
+                output=state.shoc.dissipation_length_term3,
             )
 
-        if state.output.brunt_vaisalla_frequency is not None:
-            self._flip_output(input=self._locals.shoc.brunt, output=state.output.brunt_vaisalla_frequency)
+        if state.shoc.brunt_vaisalla_frequency is not None:
+            self._flip_output(input=self._locals.shoc.brunt, output=state.shoc.brunt_vaisalla_frequency)
 
-        if state.output.prandtl_number is not None:
+        if state.shoc.prandtl_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.prnum,
-                output=state.output.prandtl_number,
+                output=state.shoc.prandtl_number,
             )
 
-        if state.output.richardson_number is not None:
+        if state.shoc.richardson_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.ri,
-                output=state.output.richardson_number,
+                output=state.shoc.richardson_number,
             )
 
         self._update_diffusivity(
-            tkh_inv=state.input_output.tkh,
-            kh=state.output.kh,
+            tkh_inv=state.shoc.turbulent_diffusivity,
+            kh=state.shoc.total_scalar_diffusivity,
         )
 
-        if state.output.tkedissx is not None:
+        if state.shoc.tke_dissipation_x is not None:
             self._update_tkedissx(
-                tkedissx=state.output.tkedissx,
-                tkediss=state.output.tkediss,
+                tkedissx=state.shoc.tke_dissipation_x,
+                tkediss=state.shoc.tke_dissipation,
             )
