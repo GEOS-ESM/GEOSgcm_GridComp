@@ -25,6 +25,9 @@ module GEOS_TurbulenceGridCompMod
 #endif
 
   implicit none
+
+  logical :: USE_PYTURB_SHOC = .false.
+
   private
 
 ! !PUBLIC MEMBER FUNCTIONS:
@@ -331,6 +334,36 @@ contains
          VLOCATION  = MAPL_VLocationCenter,                       &
          RESTART    = MAPL_RestartSkip,                           &
                                                         _RC)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__BUOYF',                                       &
+         LONG_NAME  = 'DSL__BUOYF',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzVert,                          &
+         VLOCATION  =  MAPL_VLocationCenter,                         &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        RC=STATUS  )
+      VERIFY_(STATUS)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__MFTKE',                                       &
+         LONG_NAME  = 'DSL__MFTKE',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzVert,                          &
+         VLOCATION  =  MAPL_VLocationEdge,                         &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        RC=STATUS  )
+      VERIFY_(STATUS)
+
+      call MAPL_AddInternalSpec(GC,                                 &
+         SHORT_NAME = 'DSL__DRYCBLH',                                       &
+         LONG_NAME  = 'DSL__DRYCBLH',                       &
+         UNITS      = '',                                         &
+         DIMS       =  MAPL_DimsHorzOnly,                          &
+         VLOCATION  = MAPL_VLocationNone,                  &
+         RESTART    = MAPL_RestartSkip,                           &
+                                                        RC=STATUS  )
+      VERIFY_(STATUS)
 
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'TH',                                        &
@@ -3092,11 +3125,18 @@ end if
      integer :: NTR, K, LTOP, LMAX
      real :: maxaero
      real :: eis_stable, kh_thresh
+     real, pointer, dimension(:,:,:) :: DSL__BUOYF
+     real, pointer, dimension(:,:,:) :: DSL__MFTKE
+     real, pointer, dimension(:,:) :: DSL__DRYCBLH
+     type(ESMF_VM) :: vm
+     integer :: comm, rank, mpierr
+     real :: start, finish
 
 #ifdef _CUDA
      type(dim3) :: Grid, Block
      integer :: blocksize_x, blocksize_y
 #endif
+
 
 ! Get tracer bundle for aerosol PBL calculation
 !-----------------------------------
@@ -3240,18 +3280,36 @@ end if
 
      call MAPL_GetResource (MAPL, DO_SHOC,      trim(COMP_NAME)//"_DO_SHOC:",       default=0,           _RC)
      if (DO_SHOC /= 0) then
-       call MAPL_GetResource (MAPL, SHOCPARAMS%PRNUM,   trim(COMP_NAME)//"_SHC_PRNUM:",       default=-0.9, _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LAMBDA,  trim(COMP_NAME)//"_SHC_LAMBDA:",      default=0.25, _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%TSCALE,  trim(COMP_NAME)//"_SHC_TSCALE:",      default=400., _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CKVAL,   trim(COMP_NAME)//"_SHC_CK:",          default=0.1,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CEFAC,   trim(COMP_NAME)//"_SHC_CEFAC:",       default=1.0,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%CESFAC,  trim(COMP_NAME)//"_SHC_CESFAC:",      default=4.,   _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENOPT,  trim(COMP_NAME)//"_SHC_LENOPT:",      default=3,    _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC1, trim(COMP_NAME)//"_SHC_LENFAC1:",     default=5.,   _RC)       
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC2, trim(COMP_NAME)//"_SHC_LENFAC2:",     default=2.,   _RC)       
-       call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5,  _RC)
-       call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2,    _RC)
-       call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , _RC)
+        call MAPL_GetResource(MAPL, USE_PYTURB_SHOC, 'USE_PYTURB_SHOC:', default=.FALSE., RC=STATUS); VERIFY_(STATUS)
+        if (USE_PYTURB_SHOC) then
+            call MAPL_GetResource (MAPL, SHOCPARAMS%PRNUM,   trim(COMP_NAME)//"_SHC_PRNUM:",       default=-0.9, RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LAMBDA,  trim(COMP_NAME)//"_SHC_LAMBDA:",      default=0.25, RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%TSCALE,  trim(COMP_NAME)//"_SHC_TSCALE:",      default=400., RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CKVAL,   trim(COMP_NAME)//"_SHC_CK:",          default=0.1,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CEFAC,   trim(COMP_NAME)//"_SHC_CEFAC:",       default=1.0,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CESFAC,  trim(COMP_NAME)//"_SHC_CESFAC:",      default=4.,   RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENOPT,  trim(COMP_NAME)//"_SHC_LENOPT:",      default=3,    RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC1, trim(COMP_NAME)//"_SHC_LENFAC1:",     default=5.,   RC=STATUS); VERIFY_(STATUS)       
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC2, trim(COMP_NAME)//"_SHC_LENFAC2:",     default=2.,   RC=STATUS); VERIFY_(STATUS)       
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2,    RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , RC=STATUS); VERIFY_(STATUS)
+            call MAPL_ConfigSetAttribute(CF, DT, 'DSL__SHOC_DT:', RC=STATUS); VERIFY_(STATUS)
+            call MAPL_pybridge_gcinit( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT )
+        else
+            call MAPL_GetResource (MAPL, SHOCPARAMS%PRNUM,   trim(COMP_NAME)//"_SHC_PRNUM:",       default=-0.9, RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LAMBDA,  trim(COMP_NAME)//"_SHC_LAMBDA:",      default=0.25, RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%TSCALE,  trim(COMP_NAME)//"_SHC_TSCALE:",      default=400., RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CKVAL,   trim(COMP_NAME)//"_SHC_CK:",          default=0.1,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CEFAC,   trim(COMP_NAME)//"_SHC_CEFAC:",       default=1.0,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%CESFAC,  trim(COMP_NAME)//"_SHC_CESFAC:",      default=4.,   RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENOPT,  trim(COMP_NAME)//"_SHC_LENOPT:",      default=3,    RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC1, trim(COMP_NAME)//"_SHC_LENFAC1:",     default=5.,   RC=STATUS); VERIFY_(STATUS)       
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC2, trim(COMP_NAME)//"_SHC_LENFAC2:",     default=2.,   RC=STATUS); VERIFY_(STATUS)       
+            call MAPL_GetResource (MAPL, SHOCPARAMS%LENFAC3, trim(COMP_NAME)//"_SHC_LENFAC3:",     default=0.5,  RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, SHOCPARAMS%BUOYOPT, trim(COMP_NAME)//"_SHC_BUOY_OPTION:", default=2,    RC=STATUS); VERIFY_(STATUS)
+            call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 6.0 , RC=STATUS); VERIFY_(STATUS)
+         endif !ENDIF USE_PYTURB_SHOC
      else
        call MAPL_GetResource (MAPL, PDFSHAPE,   'PDFSHAPE:',   DEFAULT = 1.0 , _RC)
      end if
@@ -3658,7 +3716,6 @@ end if
     awqi3  = 0.0
 
     IF(DOMF /= 0) then
-
       call RUN_EDMF(1, IM, 1, JM, 1, LM, DT,  &
                     !== Inputs ==
                     PHIS,                     &
@@ -3733,6 +3790,7 @@ end if
       slflxmf      = (aws3-awql3*mapl_alhl-awqi3*mapl_alhs)/mapl_cp
       qtflxmf      = awqv3+awql3+awqi3
 
+
       !=== Fill Exports ===
       if (associated(edmf_dry_a))     edmf_dry_a   = edmfdrya 
       if (associated(edmf_moist_a))   edmf_moist_a = edmfmoista 
@@ -3800,15 +3858,11 @@ end if
 
       drycblh = 0.     
    ENDIF
-
-
-
    
    call MAPL_TimerOff(MAPL,"---MASSFLUX")
-
    
    if (associated(lobukhov)) then
-      do j = 1, JM
+       do j = 1, JM
          do i = 1, IM
             obukhov_denom = 0.4*MAPL_GRAV*(sh(i,j)+mapl_epsilon*thv(i,j,LM)*evap(i,j)) / &
                             (MAPL_CP*rhoe(i,j,LM))
@@ -3826,60 +3880,84 @@ end if
 !!!===========================  SHOC  ==============================
 !!!=================================================================
 
-      if ( DO_SHOC /= 0 ) then
+   if ( DO_SHOC /= 0 ) then
 
         LOCK_ON = 0
         ISOTROPY = 600.
 
         call MAPL_TimerOn (MAPL,name="---SHOC" ,_RC)
 
-        call RUN_SHOC( IM, JM, LM, LM+1, DT,  &
-                       !== Inputs ==
-                       SH(:,:),               &
-                       LOBUKHOV(:,:),         &
-                       PLO(:,:,1:LM),         &
-                       ZL0(:,:,0:LM),         &
-                       Z(:,:,1:LM),           &
-                       U(:,:,1:LM),           &
-                       V(:,:,1:LM),           &
-                       OMEGA(:,:,1:LM),       &
-                       T(:,:,1:LM),           &
-                       Q(:,:,1:LM),           &
-                       QITOT(:,:,1:LM),       &
-                       QLTOT(:,:,1:LM),       &
-                       QPI(:,:,1:LM),         &
-                       QPL(:,:,1:LM),         &
-                       QA(:,:,1:LM),          &
-                       WTHV2(:,:,1:LM),       &
-                       BUOYF(:,:,1:LM),       &
-                       MFTKE(:,:,0:LM),       &
-                       DRYCBLH(:,:),          &    
-                       !== Input-Outputs ==
-                       TKESHOC(:,:,1:LM),     &
-                       TKH(:,:,1:LM),         &
-                       !== Outputs ==
-                       KM(:,:,1:LM),          &
-                       ISOTROPY(:,:,1:LM),    &
-                       TKEDISS,               &
-                       !== Diagnostics ==  ! not used elsewhere
-                       TKEBUOY,               &
-                       TKESHEAR,              &
-                       LSHOC,                 &
-                       LSHOC1,                &
-                       LSHOC2,                &
-                       LSHOC3,                &
-                       BRUNTSHOC,             &
-                       RI,                    &
-                       SHOCPRNUM,             &
-                       !== Tuning params ==
-                       SHOCPARAMS )
+      call ESMF_VMGetCurrent(vm, rc=status)
+      call ESMF_VMGet(vm, mpiCommunicator=comm)
+      call MPI_Comm_rank(comm, rank, mpierr)
 
-        if (associated(TKEDISSx)) TKEDISSx = TKEDISS
-        KH(:,:,1:LM) = TKH(:,:,1:LM)
+      if (USE_PYTURB_SHOC) then
+         call cpu_time(start)
+         call MAPL_GetPointer(INTERNAL,   DSL__BUOYF,  'DSL__BUOYF', alloc=.TRUE.,RC=STATUS); VERIFY_(STATUS)
+         call MAPL_GetPointer(INTERNAL,   DSL__MFTKE,  'DSL__MFTKE', alloc=.TRUE.,RC=STATUS); VERIFY_(STATUS)
+         call MAPL_GetPointer(INTERNAL,   DSL__DRYCBLH,  'DSL__DRYCBLH', alloc=.TRUE.,RC=STATUS); VERIFY_(STATUS)
+         DSL__BUOYF(:, :, 1:LM) = BUOYF(:,:,1:LM)
+         DSL__MFTKE(:, :, 0:LM) = MFTKE(:,:,0:LM)
+         DSL__DRYCBLH(:, :) = DRYCBLH(:,:)
+         call MAPL_pybridge_gcrun_with_internal( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT, INTERNAL )
+         call cpu_time(finish)
+         if (rank == 0) print *, 'NDSL SHOC time taken (with interface) = ', finish - start, 's'
+      else
+      call cpu_time(start)
+      call RUN_SHOC( IM, JM, LM, LM+1, DT,  &
+                  !== Inputs ==
+                  SH(:,:),               &
+                  LOBUKHOV(:,:),         &
+                  PLO(:,:,1:LM),         &
+                  ZL0(:,:,0:LM),         &
+                  Z(:,:,1:LM),           &
+                  U(:,:,1:LM),           &
+                  V(:,:,1:LM),           &
+                  OMEGA(:,:,1:LM),       &
+                  T(:,:,1:LM),           &
+                  Q(:,:,1:LM),           &
+                  QI(:,:,1:LM),          &
+                  QL(:,:,1:LM),          &
+                  QPI(:,:,1:LM),         &
+                  QPL(:,:,1:LM),         &
+                  QA(:,:,1:LM),          &
+                  WTHV2(:,:,1:LM),       &
+                  BUOYF(:,:,1:LM),       &
+                  MFTKE(:,:,0:LM),       &
+                  DRYCBLH(:,:),          &    
+                  !== Input-Outputs ==
+                  TKESHOC(:,:,1:LM),     &
+                  TKH(:,:,1:LM),         &
+                  !== Outputs ==
+                  KM(:,:,1:LM),          &
+                  ISOTROPY(:,:,1:LM),    &
+                  TKEDISS,               &
+                  !== Diagnostics ==  ! not used elsewhere
+                  TKEBUOY,               &
+                  TKESHEAR,              &
+                  LSHOC,                 &
+                  LSHOC1,                &
+                  LSHOC2,                &
+                  LSHOC3,                &
+                  BRUNTSHOC,             &
+                  RI,                    &
+                  SHOCPRNUM,             &
+                  !== Tuning params ==
+                  SHOCPARAMS )
+
+      if (associated(TKEDISSx)) TKEDISSx = TKEDISS
+      KH(:,:,1:LM) = TKH(:,:,1:LM)
+      call cpu_time(finish)
+      if (rank == 0) print *, 'Fortran SHOC time taken = ', finish - start, 's'
+      endif ! ENDIF USE_PYTURB_SHOC
+
+      if (USE_PYTURB_SHOC) then
+         call MAPL_pybridge_gcfinalize( "pyTurbulence.fortran.param_interfaces.SHOCMF.SHOC_interface", MAPL, IMPORT, EXPORT )
+      endif
 
         call MAPL_TimerOff (MAPL,name="---SHOC" ,_RC)
 
-      end if  ! DOSHOC condition
+   end if  ! DOSHOC condition
 
 !   Refresh diffusivities: First compute Louis...
 !   ---------------------------------------------
@@ -4467,9 +4545,9 @@ end if
             do J = 1, JM
                temparray(1:LM+1) = KH(I,J,0:LM)
                do L = LM,2,-1
-                  locmax = maxloc(temparray,1)
-                  minlval = max(0.001,0.0001*maxval(temparray))
-                  if(temparray(locmax-1)<minlval.and.temparray(locmax+1)<minlval) temparray(locmax) = minlval
+                  locmax = maxloc(temparray(1:LM),1)
+                  minlval = max(0.001,0.0001*maxval(temparray(1:LM)))
+                  !if(temparray(locmax-1)<minlval.and.temparray(locmax+1)<minlval) temparray(locmax) = minlval
                enddo
                maxkh = temparray(LM)
                do L = LM-1,2,-1
