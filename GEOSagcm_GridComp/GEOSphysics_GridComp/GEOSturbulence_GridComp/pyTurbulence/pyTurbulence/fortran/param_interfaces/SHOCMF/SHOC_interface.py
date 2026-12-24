@@ -101,7 +101,7 @@ class SHOCGEOSInterface(UserCode):
         self._managed_state.register("output.lshoc2", "LSHOC2", export_repository)
         self._managed_state.register("output.lshoc3", "LSHOC3", export_repository)
         self._managed_state.register("output.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True) #alloc=True only if PDFSHAPE>=5
-        self._managed_state.register_K_interface("output.ri", "RI", export_repository, alloc=True)
+        self._managed_state.register_K_interface("output.richardson_number", "RI", export_repository, alloc=True)
         self._managed_state.register_K_interface("output.prandtl_number", "SHOCPRNUM", export_repository)
 
         if self._shoc is None:

@@ -1312,10 +1312,10 @@ class RUN_SHOC(NDSLRuntime):
                 output=state.output.prandtl_number,
             )
 
-        if state.output.ri is not None:
+        if state.output.richardson_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.ri,
-                output=state.output.ri,
+                output=state.output.richardson_number,
             )
 
         self._update_diffusivity(

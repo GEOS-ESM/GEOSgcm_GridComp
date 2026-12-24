@@ -104,7 +104,7 @@ class TranslateRUN_SHOC(TranslateFortranData2Py):
             "TKEDISS": state.output.tkediss.view[:],
             "TKESHOC": state.input_output.tkeshoc.view[:],
             "TKH": state.input_output.tkh.view[:],
-            "RI": state.output.ri.view[:],
+            "RI": state.output.richardson_number.view[:],
             "BRUNTSHOC": state.output.brunt_vaisalla_frequency.view[:],
             "KH": state.output.kh.view[:],
         }

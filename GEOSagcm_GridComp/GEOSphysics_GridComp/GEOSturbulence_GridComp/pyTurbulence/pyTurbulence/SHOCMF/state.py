@@ -404,9 +404,9 @@ class SHOCMFState(State):
             }
         )
 
-        ri: Quantity | None = dataclasses.field(
+        richardson_number: Quantity | None = dataclasses.field(
             metadata={
-                "name": "RI",
+                "name": "richardson_number",
                 "dims": [I_DIM, J_DIM, K_INTERFACE_DIM],
                 "units": "?",
                 "intent": "?",
