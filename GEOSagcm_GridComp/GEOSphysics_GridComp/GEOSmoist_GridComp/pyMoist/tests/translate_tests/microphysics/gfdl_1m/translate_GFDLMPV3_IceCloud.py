@@ -1,6 +1,3 @@
-import dataclasses
-from typing import get_args
-
 import numpy as np
 from f90nml import Namelist
 from ndsl import StencilFactory
@@ -10,7 +7,7 @@ from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 from ndsl.utils import safe_assign_array
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.locals import GFDLMPV3Locals
 from pyMoist.microphysics.gfdl_1m.gfdl_mp_v3.mp_full.mp_full_locals import MPFullLocals
 
@@ -85,9 +82,8 @@ class TranslateGFDLMPV3_IceCloud(TranslateFortranData2Py):
         )
         if not config.GFDL_MP3:
             raise NotImplementedError("The Python GFDL1M microphysics translator requires GFDL_MP3.")
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
-        gfdl_mp_v3_locals = GFDLMPV3Locals.empty(self.quantity_factory)
-        mp_full_locals = MPFullLocals.empty(self.quantity_factory)
+        gfdl_mp_v3_locals = GFDLMPV3Locals.make_as_state(self.quantity_factory)
+        mp_full_locals = MPFullLocals.make_as_state(self.quantity_factory)
 
         # Map saved hydrometeor and process fields to MPV3/MPFull local storage.
         fields = {
@@ -126,29 +122,11 @@ class TranslateGFDLMPV3_IceCloud(TranslateFortranData2Py):
             "ONEMSIG_data_buffered_in_n_loop": gfdl_mp_v3_locals.one_minus_sigma,
         }
 
-        # Optional State fields omitted from the phase map mirror unallocated
-        # Fortran pointers. The mapping protects any State quantities in use.
-        mapped_quantity_ids = {id(quantity) for quantity in fields.values()}
-        state_groups_to_check = [state]
-        while state_groups_to_check:
-            current_state_group = state_groups_to_check.pop()
-            for state_field in dataclasses.fields(current_state_group):
-                quantity = getattr(current_state_group, state_field.name)
-                if dataclasses.is_dataclass(quantity):
-                    state_groups_to_check.append(quantity)
-                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field") and id(quantity) not in mapped_quantity_ids:
-                    setattr(current_state_group, state_field.name, None)
-
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
-        driver = code._microphysics._gfdl_microphysics_v3._driver
-        driver._gfdl_mp_v3_locals = gfdl_mp_v3_locals
-        driver._mp_full._mp_full_locals = mp_full_locals
-
         # Determine the number of serialized process iterations and allocate
         # output buffers that preserve the input shapes.
         ntimes = inputs[next(iter(self.in_vars["data_vars"]))].shape[1]
@@ -187,8 +165,37 @@ class TranslateGFDLMPV3_IceCloud(TranslateFortranData2Py):
                     safe_assign_array(destination[:, :, start : start + nlevels], unpacked)
 
             code._microphysics._gfdl_microphysics_v3._driver._mp_full._ice_cloud(
-                code._microphysics._gfdl_microphysics_v3._driver._gfdl_mp_v3_locals,
-                code._microphysics._gfdl_microphysics_v3._driver._mp_full._mp_full_locals,
+                cloud_fraction=gfdl_mp_v3_locals.cloud_fraction,
+                convection_fraction=gfdl_mp_v3_locals.convection_fraction,
+                density=gfdl_mp_v3_locals.density,
+                density_factor=gfdl_mp_v3_locals.density_factor,
+                dry_dp=gfdl_mp_v3_locals.dry_dp,
+                h_var=gfdl_mp_v3_locals.h_var,
+                mixing_ratio_graupel=gfdl_mp_v3_locals.mixing_ratio.graupel,
+                mixing_ratio_ice=gfdl_mp_v3_locals.mixing_ratio.ice,
+                mixing_ratio_liquid=gfdl_mp_v3_locals.mixing_ratio.liquid,
+                mixing_ratio_rain=gfdl_mp_v3_locals.mixing_ratio.rain,
+                mixing_ratio_snow=gfdl_mp_v3_locals.mixing_ratio.snow,
+                mixing_ratio_vapor=gfdl_mp_v3_locals.mixing_ratio.vapor,
+                mppag=gfdl_mp_v3_locals.mppag,
+                mppas=gfdl_mp_v3_locals.mppas,
+                mppfr=gfdl_mp_v3_locals.mppfr,
+                mppfw=gfdl_mp_v3_locals.mppfw,
+                mppmg=gfdl_mp_v3_locals.mppmg,
+                mppmi=gfdl_mp_v3_locals.mppmi,
+                mppms=gfdl_mp_v3_locals.mppms,
+                mpprg=gfdl_mp_v3_locals.mpprg,
+                mpprs=gfdl_mp_v3_locals.mpprs,
+                mppxg=gfdl_mp_v3_locals.mppxg,
+                mppxs=gfdl_mp_v3_locals.mppxs,
+                one_minus_sigma=gfdl_mp_v3_locals.one_minus_sigma,
+                surface_type=gfdl_mp_v3_locals.surface_type,
+                t=gfdl_mp_v3_locals.t,
+                terminal_velocity_graupel=mp_full_locals.terminal_velocity.graupel,
+                terminal_velocity_ice=mp_full_locals.terminal_velocity.ice,
+                terminal_velocity_liquid=mp_full_locals.terminal_velocity.liquid,
+                terminal_velocity_rain=mp_full_locals.terminal_velocity.rain,
+                terminal_velocity_snow=mp_full_locals.terminal_velocity.snow,
             )
 
             # Restore the saved horizontal/vertical serialization layout.

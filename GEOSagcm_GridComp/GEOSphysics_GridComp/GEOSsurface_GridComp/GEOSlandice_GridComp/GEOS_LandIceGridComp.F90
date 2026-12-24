@@ -240,6 +240,15 @@ module GEOS_LandiceGridCompMod
 !BOS
 
 !  !Export state:
+   call MAPL_AddExportSpec(GC,                 &
+    SHORT_NAME = 'RAINONSNOW',                 &
+    LONG_NAME  = 'rain_on_snow',               &
+    UNITS      = 'kg m-2 s-1',                 &
+    DIMS       = MAPL_DimsTileOnly,            &
+    VLOCATION  = MAPL_VLocationNone,           &
+    RC=STATUS  )
+      VERIFY_(STATUS)
+
 
      call MAPL_AddExportSpec(GC,                   &
         SHORT_NAME = 'ICESMB',                     &
@@ -669,6 +678,25 @@ module GEOS_LandiceGridCompMod
   VERIFY_(STATUS)
 
   call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'snow_total_mass_change_due_to_repartition',   &
+    UNITS              = 'kg m-2 s-1'                ,&
+    SHORT_NAME         = 'WESNREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'rate_of_energy_change_due_to_repartition',   &
+    UNITS              = 'W m-2 '                ,&
+    SHORT_NAME         = 'DHREPART'                 ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
+
+  call MAPL_AddExportSpec(GC,                    &
     LONG_NAME          = 'frozen_runoff_due_to_fixed_max_depth',   &
     UNITS              = 'kg m-2 s-1'                ,&
     SHORT_NAME         = 'WESNBOT'                   ,&
@@ -1006,6 +1034,33 @@ call MAPL_AddExportSpec(GC,                    &
        LONG_NAME          = 'rate_of_change_in_snowpack_mass_over_glaciated_surface',&
        UNITS              = 'kg m-2 s-1'                ,&
        SHORT_NAME         = 'DSNOMASGLC'                ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
+
+call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'change_in_snow_covered_fraction_over_time_step',&
+       UNITS              = '1'                         ,&
+       SHORT_NAME         = 'DASNOWGLC'                 ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'rate_of_change_of_glacier_energy_due_to_snow_fraction_change',&
+       UNITS              = 'W m-2'                     ,&
+       SHORT_NAME         = 'DHGLCFR'                   ,&
+       DIMS               = MAPL_DimsTileOnly           ,&
+       VLOCATION          = MAPL_VLocationNone          ,&
+       RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC                  ,&
+       LONG_NAME          = 'spurious_energy_in_ice_from_clipping_top_layer_at_melting_point',&
+       UNITS              = 'W m-2'                     ,&
+       SHORT_NAME         = 'SPICEGLC'                  ,&
        DIMS               = MAPL_DimsTileOnly           ,&
        VLOCATION          = MAPL_VLocationNone          ,&
        RC=STATUS  )
@@ -2611,6 +2666,7 @@ contains
    integer, save                     :: ISSM_NSTEPS = 0 ! time steps since last ISSM run
 
 ! pointers to export
+   real, pointer, dimension(:  )  :: RAINONSNOW
    real, pointer, dimension(:  )  :: ICESMB
    real, pointer, dimension(:  )  :: ICESURF
    real, pointer, dimension(:  )  :: ICETHICK
@@ -2638,6 +2694,7 @@ contains
    real, pointer, dimension(:  )  :: MELTWTRCONT
    real, pointer, dimension(:  )  :: LWC
    real, pointer, dimension(:  )  :: RUNOFF
+   real, pointer, dimension(:  )  :: RUNOFFGLCEXP   ! RUNOFFGLC export (glacier-only runoff)
    real, pointer, dimension(:  )  :: RUNOFFICE      ! bare ice runoff export
    real, pointer, dimension(:  )  :: EVAPICE        ! bare ice evaporation
    real, pointer, dimension(:  )  :: HCORREXP       ! export of HCORR 
@@ -2660,6 +2717,8 @@ contains
    real, pointer, dimension(:  )  :: SD1PC
    real, pointer, dimension(:,:)  :: WEPERC
    real, pointer, dimension(:,:)  :: WEREP
+   real, pointer, dimension(:  )  :: WEREPT
+   real, pointer, dimension(:  )  :: DHREPT
    real, pointer, dimension(:  )  :: WEBOT
    real, pointer, dimension(:,:)  :: WEDENS
    real, pointer, dimension(:  )  :: EVAPOUT
@@ -2672,7 +2731,10 @@ contains
    real, pointer, dimension(:  )  :: GHSNOW
    real, pointer, dimension(:  )  :: GHTSKIN
    real, pointer, dimension(:  )  :: DHGLC       ! total energy change over glacier
-   real, pointer, dimension(:  )  :: DHGLCSRF    ! total energy change over glacier for surface only 
+   real, pointer, dimension(:  )  :: DHGLCSRF    ! total energy change over glacier for surface only
+   real, pointer, dimension(:  )  :: DASNOW      ! change in snow fraction over the step
+   real, pointer, dimension(:  )  :: DHGLCFR     ! part of DHGLC caused by the change in snow fraction
+   real, pointer, dimension(:  )  :: SPICE       ! spurious ice energy: surface flux exported at the clipped top-layer temperature but not absorbed by ice or melt 
    real, pointer, dimension(:  )  :: DSNOMAS
    real, pointer, dimension(:  )  :: EVAPSNO 
    real, pointer, dimension(:)   :: RMELTDU001
@@ -2775,6 +2837,7 @@ contains
    real,    allocatable           :: DTS(:)
    real,    allocatable           :: DQS(:)
    real,    allocatable           :: SWN(:)
+   real,    allocatable           :: CLIPF(:)
    real,    allocatable           :: DIF(:)
    real,    allocatable           :: ULW(:)
    real,    allocatable           :: ALWN(:)
@@ -2829,6 +2892,7 @@ contains
    real,    allocatable           :: WESNSC(:), SNDZSC(:), WESNPREC(:),   &
                                      SNDZPREC(:),  SNDZ1PERC(:)
    real,    allocatable           :: WESNPERC(:,:), WESNDENS(:,:), WESNREPAR(:,:)
+   real,    allocatable           :: WESNREPART(:)
    real,    allocatable           :: WESNBOT(:)
    real,    allocatable           :: LANDICELT(:)
    real,    allocatable           :: RCONSTIT(:,:,:)
@@ -2837,6 +2901,8 @@ contains
    real,    allocatable           :: WESNN(:,:)
    real,    allocatable           :: HTSNN(:,:)
    real,    allocatable           :: SNDZN(:,:)
+
+   real,    allocatable           :: HTSNREPAR(:,:)
 
 
    ! snow albedo calculation stuff
@@ -2973,6 +3039,7 @@ if (DO_ISSM==1) then
    call MAPL_GetPointer(EXPORT,ICEVEL ,'ICEVEL',alloc=.true., RC=STATUS); VERIFY_(STATUS)
 end if
 
+   call MAPL_GetPointer(EXPORT,RAINONSNOW  , 'RAINONSNOW',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ICESMB  , 'ICESMB',alloc=.true., RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,EMISS  , 'EMIS'   , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,ALBVF  , 'ALBVF'  , RC=STATUS); VERIFY_(STATUS)
@@ -2989,10 +3056,13 @@ end if
    call MAPL_GetPointer(EXPORT,SNOEXP  , 'SNOGLC'  , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,PRECIPEXP,'PRECIPGLC',RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,DHGLC,   'DHGLC'    , RC=STATUS); VERIFY_(STATUS)        ! export energy change
+   call MAPL_GetPointer(EXPORT,DASNOW, 'DASNOWGLC', alloc=.true., RC=STATUS); VERIFY_(STATUS)   ! snow fraction change
+   call MAPL_GetPointer(EXPORT,DHGLCFR,'DHGLCFR'   , RC=STATUS); VERIFY_(STATUS)        ! energy change from fraction change  
    call MAPL_GetPointer(EXPORT,DHGLCSRF,'DHGLCSRF' , RC=STATUS); VERIFY_(STATUS)        ! export surface energy change
    call MAPL_GetPointer(EXPORT,DSNOMAS,'DSNOMASGLC', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,SPICE,'SPICEGLC', RC=STATUS); VERIFY_(STATUS)            ! spurious ice energy
    call MAPL_GetPointer(EXPORT,EVAPSNO,'EVAPSNOGLC', RC=STATUS); VERIFY_(STATUS)
-   call MAPL_GetPointer(EXPORT,RUNOFF, 'RUNOFFGLC',  RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,RUNOFFGLCEXP, 'RUNOFFGLC',  RC=STATUS); VERIFY_(STATUS)   
    call MAPL_GetPointer(EXPORT,RAINRFZ, 'RAINRFZ', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,SNOWALB, 'SNOWALB', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,SNICEALB,'SNICEALB',RC=STATUS); VERIFY_(STATUS)
@@ -3023,6 +3093,8 @@ end if
    call MAPL_GetPointer(EXPORT,WEPERC , 'WESNPERC' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEDENS , 'WESNDENS' , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEREP  , 'WESNREPAR', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,WEREPT  , 'WESNREPART', RC=STATUS); VERIFY_(STATUS)
+   call MAPL_GetPointer(EXPORT,DHREPT  , 'DHREPART', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,WEBOT  , 'WESNBOT', RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,QST    , 'QST'    , RC=STATUS); VERIFY_(STATUS)
    call MAPL_GetPointer(EXPORT,TST    , 'TST'    , RC=STATUS); VERIFY_(STATUS)
@@ -3102,6 +3174,8 @@ end if
     allocate(MLT (NT), STAT=STATUS)
     VERIFY_(STATUS)
     allocate(DTS (NT), STAT=STATUS)
+    VERIFY_(STATUS)
+    allocate(CLIPF(NT), STAT=STATUS)
     VERIFY_(STATUS)
     allocate(DQS (NT), STAT=STATUS)
     VERIFY_(STATUS)
@@ -3208,6 +3282,7 @@ end if
     allocate(WESNPERC(NT,NUM_SNOW_LAYERS),            &
              WESNDENS(NT,NUM_SNOW_LAYERS),            &
              WESNREPAR(NT,NUM_SNOW_LAYERS),           &
+             HTSNREPAR(NT,NUM_SNOW_LAYERS),           &
              STAT=STATUS)
     VERIFY_(STATUS)
     allocate(LANDICELT(NT) , STAT=STATUS)
@@ -3397,6 +3472,7 @@ end if
     SHFO      = 0.0
     LHFO      = 0.0
     DTS       = 0.0
+    CLIPF     = 0.0
 
     ! just to be safe
     DRHO0     = 0.0
@@ -3409,6 +3485,7 @@ end if
     WESNPERC  = 0.0
     WESNDENS  = 0.0
     WESNREPAR = 0.0
+    HTSNREPAR = 0.0
     RAINRF    = 0.0
     MLT       = 0.0
     LNDVR     = 0.0
@@ -3490,18 +3567,19 @@ end if
     if(associated(DHGLC)) then
        DHGLC = 0.0
        do L=1,NUM_SNOW_LAYERS
-          DHGLC = DHGLC + HTSN(:,L)   !HTSN is tile mean when exported from snowrt
+          DHGLC = DHGLC - HTSN(:,L)   !HTSN is tile mean when exported from snowrt
        enddo
        do L=1,NUM_ICE_LAYERS
-          DHGLC = DHGLC + FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
-                        + FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
+          DHGLC = DHGLC - FR(:,ICE) *cpw*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
+                        - FR(:,SNOW)*cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
     endif
 
     ! Top (first) snow layer and top (first) ice layer only; DHGLCSRF temporarily holds -(energy before).
     if(associated(DHGLCSRF)) then
-       DHGLCSRF = HTSN(:,1) +                                                  &
-            FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
+       DHGLCSRF = 0.0
+       DHGLCSRF = DHGLCSRF -  HTSN(:,1) -                                                  &
+            FR(:,ICE)*cpw*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE)
     endif
 
     ! Snow pack mass (sum of WESN over snow layers) before the update; DELSNOWMASS temporarily holds -(mass before).
@@ -3509,6 +3587,18 @@ end if
        DSNOMAS = 0.0
        do L=1,NUM_SNOW_LAYERS
           DSNOMAS = DSNOMAS - WESN(:,L)
+       enddo
+    endif
+
+ ! Snow fraction before the update; DASNOW temporarily holds -FR(:,SNOW) before.
+    if(associated(DASNOW)) DASNOW = - FR(:,SNOW)
+
+    ! Energy difference between the snow-covered-ice column and the bare-ice column before the update,
+    ! (E_snowice - E_ice) [J m-2 of subtile area]; DHGLCFR temporarily holds it.
+    if(associated(DHGLCFR)) then
+       DHGLCFR = 0.0
+       do L=1,NUM_ICE_LAYERS
+          DHGLCFR = DHGLCFR + cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-TICE(:,ICE,L))
        enddo
     endif
 
@@ -3589,7 +3679,7 @@ end if
        DIF = 0.0
        ULW = ALWN + BLWN*TS(:,N)
 
-       LANDICECAP = (MAPL_RHOWTR*MAPL_CAPICE*LANDICEDEPTH) !I dont think this is currently used for anything and I am  not sure that it is correct because it uses water density, not ice density.
+       LANDICECAP = (MAPL_RHOWTR*cpw*LANDICEDEPTH) !I dont think this is currently used for anything and I am  not sure that it is correct because it uses water density, not ice density.
 
        EVAPI   = LHF / MAPL_ALHS            ! LHF needed in solveicelayer(); EVAPI   needed in snowrt()
        DEVAPDT = LHD / MAPL_ALHS            ! LHD needed in solveicelayer(); DEVAPDT needed in snowrt()
@@ -3610,7 +3700,7 @@ end if
                                  dlhdtc=LHD(k),dhsdtc=SHD(k),dhlwtc=BLWN(k),rain=RAIN(k),    &
                                  rainrf=RAINRF(k),                                          &
                                  lhflux=LHFO(k),shflux=SHFO(k),hlwout=HLWO(k),evapout=EVAPO(k), &
-                                 ghflxice=ghflxice(k))
+                                 ghflxice=ghflxice(k),clipflx=CLIPF(k))
              else
                 TICE(k,N,:) =  TICE(k,SNOW,:)
              endif
@@ -3620,7 +3710,8 @@ end if
 
           ! runoff from the bare-ice subtile only. Must be seperate from RUNOFF because snow PERC is added to RUNOFF below.
           if(associated(RUNOFFICE)) RUNOFFICE = FR(:,N) * PERC
-   
+          !repeat the same for spurious energy due to clipped temperature
+          if(associated(SPICE)) SPICE = FR(:,N) * CLIPF
           ! repeat the same for evaporation 
           if(associated(EVAPICE)) EVAPICE = FR(:,N) * EVAPO
 
@@ -3692,7 +3783,7 @@ end if
                   EVAPO(k),SHFO(k),LHFO(k),HCORR(k),ghflxsno(k),              &  ! out
                   SNDZSC(k), WESNPREC(k), SNDZPREC(k),SNDZ1PERC(k),           &  ! out
                   WESNPERC(k,:), WESNDENS(k,:), WESNREPAR(k,:), MLT(k),       &  ! out
-                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k)       )       ! out
+                  EXCS(k,:), DRHO0(k,:), WESNBOT(k), TKSNO, DTS(k), HTSNREPAR(k,:) )       ! out
 
              ! Snow impurities update
              if (N_CONST_LANDICE4SNWALB /= 0) then
@@ -3816,16 +3907,18 @@ end if
           DHGLC = DHGLC + HTSN(:,L)
        enddo
        do L=1,NUM_ICE_LAYERS
-          DHGLC = DHGLC + FR(:,ICE) *MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
-                        + FR(:,SNOW)*MAPL_CAPICE*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
+          DHGLC = DHGLC + FR(:,ICE) *cpw*RHOICE*DZMAXI(L)*(TICE(:,ICE, L)-MAPL_TICE) &
+                        + FR(:,SNOW)*cpw*RHOICE*DZMAXI(L)*(TICE(:,SNOW,L)-MAPL_TICE) 
        enddo
        DHGLC = DHGLC / DT         ! J m-2 per step -> W m-2
+       !DHGLC = DHGLC
     endif
 
     if(associated(DHGLCSRF)) then
        DHGLCSRF = DHGLCSRF + HTSN(:,1) +                                     &
-                          FR(:,ICE)*MAPL_CAPICE*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE) 
+                          FR(:,ICE)*cpw*RHOICE*DZMAXI(1)*(TICE(:,ICE,1)-MAPL_TICE) 
        DHGLCSRF = DHGLCSRF / DT   ! J m-2 per step -> W m-2
+      ! DHGLCSRF = DHGLCSRF
     endif
 
     ! Change in snow pack mass over this step, per second [kg m-2 s-1]
@@ -3836,19 +3929,32 @@ end if
        DSNOMAS = DSNOMAS / DT   ! kg m-2 per step -> kg m-2 s-1
     endif
 
+    ! Change in snow fraction over the step (after - before) [1]
+    if(associated(DASNOW)) DASNOW = DASNOW + FR(:,SNOW)
+
+    ! Part of DHGLC caused only by the change in snow fraction:
+    !   (FR_snow_after - FR_snow_before) * (E_snowice - E_ice)_before / DT   [W m-2]
+    ! (bare-ice fraction changes by the opposite amount, since FR(:,ICE) = 1 - FR(:,SNOW)).
+    ! DHGLC - DHGLCFR is the energy change at fixed fractions, to compare with the surface fluxes.
+    if(associated(DHGLCFR)) then
+       DHGLCFR = DHGLCFR * DASNOW / DT
+    endif
+
     if(associated(GHTSKIN )) GHTSKIN = ghflxsno*FR(:,SNOW) + ghflxice*FR(:,ICE)
     if(associated(ACCUM )) ACCUM      = ACCUM + PRECIP
     if(associated(EMISS )) EMISS      = LANDICEEMISS
 
-    if(associated(SNOWMASS)) SNOWMASS   = sum(WESN,dim=2)
-    if(associated(SNOMAS))   SNOMAS     = sum(WESN,dim=2)
-    if(associated(SNOWDP))   SNOWDP     = sum(SNDZ,dim=2)
-    if(associated(ASNOW))    ASNOW      = FR(:,SNOW)
-    if(associated(SMELT ))   SMELT      = PERC
-    if(associated(RAINRFZ )) RAINRFZ    = FR(:,ICE)  * RAINRF
-    if(associated(MELTWTR )) MELTWTR    = MELTWTR + MLT
-    if(associated(SNOEXP))   SNOEXP     = SNO
-    if(associated(PRECIPEXP)) PRECIPEXP = PRECIP
+    if(associated(SNOWMASS)) SNOWMASS         = sum(WESN,dim=2)
+    if(associated(SNOMAS))   SNOMAS           = sum(WESN,dim=2)
+    if(associated(SNOWDP))   SNOWDP           = sum(SNDZ,dim=2)
+    if(associated(ASNOW))    ASNOW            = FR(:,SNOW)
+    if(associated(SMELT ))   SMELT            = PERC
+    if(associated(RAINRFZ )) RAINRFZ          = FR(:,ICE)  * RAINRF
+    if(associated(MELTWTR )) MELTWTR          = MELTWTR + MLT
+    if(associated(SNOEXP))   SNOEXP           = SNO
+    if(associated(PRECIPEXP)) PRECIPEXP       = PRECIP
+    if(associated(RUNOFFGLCEXP)) RUNOFFGLCEXP = RUNOFF   ! glacier runoff export 
+    if(associated(RAINONSNOW)) RAINONSNOW = (PRECIP-SNO)*FR(:,SNOW)
 
     ! Calculate surface mass balance (SMB) for ISSM
     if(associated(ICESMB)) ICESMB    = ACCUM - RUNOFF
@@ -3993,6 +4099,14 @@ end if
        WEREP =  WESNREPAR / DT
     end if
 
+    if(associated(WEREPT )) then
+       WEREPT =  sum(WESNREPAR,dim=2) / DT
+    end if
+
+    if(associated(DHREPT )) then
+       DHREPT =  sum(HTSNREPAR,dim=2) / DT 
+    end if
+
     if(associated(WEBOT )) then
        WEBOT =  WESNBOT / DT
     end if
@@ -4035,18 +4149,19 @@ end if
        end do
     end if
 
-    if(allocated (MLT)) deallocate(MLT , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DTS)) deallocate(DTS , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DQS)) deallocate(DQS , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SHF)) deallocate(SHF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (LHF)) deallocate(LHF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SHD)) deallocate(SHD , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (LHD)) deallocate(LHD , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (CFT)) deallocate(CFT , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (CFQ)) deallocate(CFQ , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (SWN)) deallocate(SWN , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (DIF)) deallocate(DIF , STAT=STATUS); VERIFY_(STATUS)
-    if(allocated (ULW)) deallocate(ULW , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (MLT  )) deallocate(MLT  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DTS  )) deallocate(DTS  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CLIPF)) deallocate(CLIPF, STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DQS  )) deallocate(DQS  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SHF  )) deallocate(SHF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (LHF  )) deallocate(LHF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SHD  )) deallocate(SHD  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (LHD  )) deallocate(LHD  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CFT  )) deallocate(CFT  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (CFQ  )) deallocate(CFQ  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (SWN  )) deallocate(SWN  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (DIF  )) deallocate(DIF  , STAT=STATUS); VERIFY_(STATUS)
+    if(allocated (ULW  )) deallocate(ULW  , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (PRECIP  )) deallocate(PRECIP  , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (RAIN    )) deallocate(RAIN    , STAT=STATUS); VERIFY_(STATUS)
     if(allocated (RAINRF  )) deallocate(RAINRF  , STAT=STATUS); VERIFY_(STATUS)
@@ -4121,7 +4236,7 @@ end if
                               lhturb,hlwtc,hsturb,raddn,             &
                               dlhdtc,dhsdtc,dhlwtc,rain,rainrf,      &
                               lhflux,shflux,hlwout,evapout,          &
-                              condsno, fhgnd, sndz, ghflxice      )
+                              condsno, fhgnd, sndz, ghflxice,clipflx  )
 
      implicit none
 
@@ -4141,12 +4256,13 @@ end if
      real, optional, intent(out) ::  rainrf
      real, optional, intent(out) ::  lhflux,shflux,hlwout,evapout
      real, optional, intent(out) ::  ghflxice
+     real, optional, intent(out) ::  clipflx                      ! flux change from clipping top layer at 0 C [W m-2]
      !  UPPER_BND == 1
      real, optional, intent(in ) ::  condsno, fhgnd, sndz
 
      ! Locals
      real :: melti,frrain,dtr,tsx,mass,snowd,rainf,denom,alhv,hcorr,            &
-           enew,eold,tdum,fnew,tnew,icedens,densfac,hnew
+           enew,eold,tdum,fnew,tnew,icedens,densfac,hnew,exc,dflx
      integer  ::  i
      real, dimension(size(TICE)  ) :: tpsn
      real, dimension(size(TICE)  ) :: dtc,q,cl,cd,cr
@@ -4159,7 +4275,7 @@ end if
       fhsn   = 0.
 
       MELT   = 0.
-
+      if(present(clipflx)) clipflx = 0.
 
       if(UPPER_BND == 0) then
          rainrf = 0.0
@@ -4221,6 +4337,16 @@ end if
        do i=1,NICE
           if(tpsn(i)+dtc(i) > 0.) then
              melti  = (tpsn(i)+dtc(i))*cpw*MAPL_RHOWTR*ICEDZ(i)/MAPL_ALHF
+     
+             if(i == 1 .and. UPPER_BND == 0) then  !This block does not change the physics, but simply tracks energy loss due to model assumptions. lca 12/21/26
+                ! The exported fluxes below are re-evaluated at the clipped dtc(1), which is lower by 'exc'
+                ! than the dtc(1) the implicit solve used. The surface energy input therefore exceeds what
+                ! the layer took up by dflx = (dlhdtc+dhsdtc+dhlwtc)*exc [W m-2]. Exported (tile mean) as SPICEGLC.
+                exc  = tpsn(i)+dtc(i)
+                dflx = (dlhdtc + dhsdtc + dhlwtc)*exc
+                if(present(clipflx)) clipflx = dflx
+             endif
+
              MELT   = MELT   + melti
              if(UPPER_BND == 0) then
                 RUNOFF = RUNOFF  + melti

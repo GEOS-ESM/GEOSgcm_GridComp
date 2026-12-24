@@ -1,16 +1,12 @@
-import dataclasses
-from typing import get_args
-
 import numpy as np
 from f90nml import Namelist
 from ndsl import StencilFactory
 from ndsl.dsl.typing import Int
-from ndsl.optional_imports import cupy
 from ndsl.stencils.testing.grid import Grid
 from ndsl.stencils.testing.savepoint import DataLoader
 from ndsl.stencils.testing.translate import TranslateFortranData2Py
 
-from pyMoist import GFDL1M, GFDL1MConfig, GFDL1MState
+from pyMoist import GFDL1M, GFDL1MConfig
 
 
 class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
@@ -368,28 +364,10 @@ class TranslateGFDLMPV3_Config(TranslateFortranData2Py):
 
         # Construct the runtime only to materialize its MPV3 config objects;
         # this config test deliberately executes no microphysics process.
-        state = GFDL1MState.full(self.quantity_factory, np.nan)
-
-        # The config savepoint has no State fields, so clear all optional
-        # quantities marked by the NaN initializer before runtime construction.
-        state_groups_to_check = [state]
-        while state_groups_to_check:
-            current_state_group = state_groups_to_check.pop()
-            for state_field in dataclasses.fields(current_state_group):
-                quantity = getattr(current_state_group, state_field.name)
-                if dataclasses.is_dataclass(quantity):
-                    state_groups_to_check.append(quantity)
-                elif quantity is not None and type(None) in get_args(state_field.type) and hasattr(quantity, "field"):
-                    field = quantity.field[:]
-                    array_module = cupy if cupy is not None and isinstance(field, cupy.ndarray) else np
-                    if array_module.isnan(field).all().item():
-                        setattr(current_state_group, state_field.name, None)
-
         code = GFDL1M(
             stencil_factory=self.stencil_factory,
             quantity_factory=self.quantity_factory,
             config=config,
-            state=state,
         )
 
         # Map saved names to initialized runtime values. Entries are grouped
