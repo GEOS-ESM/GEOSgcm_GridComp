@@ -1,4 +1,3 @@
-
 import dataclasses
 
 from ndsl import Local, LocalState
@@ -9,6 +8,7 @@ from ndsl.dsl.typing import Float
 @dataclasses.dataclass
 class SHOCMFLocals(LocalState):
     """Working fields used in SHOCMF"""
+
     @dataclasses.dataclass
     class SHOC:
         zi: Local = dataclasses.field(

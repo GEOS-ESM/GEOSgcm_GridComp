@@ -68,7 +68,7 @@ class SHOCGEOSInterface(UserCode):
 
         assert self._managed_state  # type: ignore[unreachable]
         self._managed_state.register_2D("shoc.sensible_heat_flux", "SH", import_repository)
-        self._managed_state.register_2D("shoc.monin_obukhov_length", "LOBUKHOV", export_repository, alloc=True) #alloc=True only if DO_SHOC/=0
+        self._managed_state.register_2D("shoc.monin_obukhov_length", "LOBUKHOV", export_repository, alloc=True)  # alloc=True only if DO_SHOC/=0
         self._managed_state.register_K_interface("shoc.p_interface", "PLE", import_repository)
         self._managed_state.register_K_interface("shoc.z_interface", "ZLE", import_repository)
         self._managed_state.register("shoc.u", "U", import_repository)
@@ -100,7 +100,7 @@ class SHOCGEOSInterface(UserCode):
         self._managed_state.register("shoc.dissipation_length_term1", "LSHOC1", export_repository)
         self._managed_state.register("shoc.dissipation_length_term2", "LSHOC2", export_repository)
         self._managed_state.register("shoc.dissipation_length_term3", "LSHOC3", export_repository)
-        self._managed_state.register("shoc.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True) #alloc=True only if PDFSHAPE>=5
+        self._managed_state.register("shoc.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True)  # alloc=True only if PDFSHAPE>=5
         self._managed_state.register_K_interface("shoc.richardson_number", "RI", export_repository, alloc=True)
         self._managed_state.register_K_interface("shoc.prandtl_number", "SHOCPRNUM", export_repository)
 

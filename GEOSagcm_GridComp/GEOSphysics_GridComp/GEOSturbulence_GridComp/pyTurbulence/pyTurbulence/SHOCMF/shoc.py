@@ -212,8 +212,8 @@ def setup_derived_inputs(
         wrk = 1.0 / prsl
         qv = max(qwv, 0.0)
         thv = tabs * (1.0 + constants.EPSV * qv - qcl - qci)
-        qpl = 0.0 
-        qpi = 0.0  
+        qpl = 0.0
+        qpi = 0.0
         total_water = qcl + qci + qv
         prespot = (constants.MAPL_P00 * wrk) ** constants.KAPA
         bet = constants.GGR / (tabs * prespot)
@@ -725,7 +725,9 @@ def solve_tke(
         wrk = (DTN * Cee) / smixt
         wrk1 = wtke + DTN * (a_prod_sh + a_prod_bu)
 
-        wrk2 = constants.MIN_TKE * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (mass_flux_vertical_velocity_on_edges.at(K=k_end - K + 1) + mass_flux_vertical_velocity_on_edges.at(K=k_end - K))
+        wrk2 = constants.MIN_TKE * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (
+            mass_flux_vertical_velocity_on_edges.at(K=k_end - K + 1) + mass_flux_vertical_velocity_on_edges.at(K=k_end - K)
+        )
 
         itr = 1
         while itr <= constants.NITR:

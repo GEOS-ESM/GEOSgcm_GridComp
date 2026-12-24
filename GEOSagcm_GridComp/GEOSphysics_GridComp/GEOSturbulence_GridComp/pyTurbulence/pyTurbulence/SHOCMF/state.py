@@ -163,7 +163,7 @@ class SHOCMFState(State):
                 "dtype": Float,
             }
         )
-    
+
         buoyancy_flux: Quantity = dataclasses.field(
             metadata={
                 "name": "buoyancy_flux",
@@ -340,6 +340,4 @@ class SHOCMFState(State):
             }
         )
 
-
     shoc: SHOC
-
