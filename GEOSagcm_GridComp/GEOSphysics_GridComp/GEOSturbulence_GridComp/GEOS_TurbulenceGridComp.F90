@@ -365,36 +365,6 @@ contains
                                                         RC=STATUS  )
       VERIFY_(STATUS)
 
-      call MAPL_AddInternalSpec(GC,                                 &
-         SHORT_NAME = 'DSL__BUOYF',                                       &
-         LONG_NAME  = 'DSL__BUOYF',                       &
-         UNITS      = '',                                         &
-         DIMS       =  MAPL_DimsHorzVert,                          &
-         VLOCATION  =  MAPL_VLocationCenter,                         &
-         RESTART    = MAPL_RestartSkip,                           &
-                                                        RC=STATUS  )
-      VERIFY_(STATUS)
-
-      call MAPL_AddInternalSpec(GC,                                 &
-         SHORT_NAME = 'DSL__MFTKE',                                       &
-         LONG_NAME  = 'DSL__MFTKE',                       &
-         UNITS      = '',                                         &
-         DIMS       =  MAPL_DimsHorzVert,                          &
-         VLOCATION  =  MAPL_VLocationEdge,                         &
-         RESTART    = MAPL_RestartSkip,                           &
-                                                        RC=STATUS  )
-      VERIFY_(STATUS)
-
-      call MAPL_AddInternalSpec(GC,                                 &
-         SHORT_NAME = 'DSL__DRYCBLH',                                       &
-         LONG_NAME  = 'DSL__DRYCBLH',                       &
-         UNITS      = '',                                         &
-         DIMS       =  MAPL_DimsHorzOnly,                          &
-         VLOCATION  = MAPL_VLocationNone,                  &
-         RESTART    = MAPL_RestartSkip,                           &
-                                                        RC=STATUS  )
-      VERIFY_(STATUS)
-
      call MAPL_AddImportSpec(GC,                                  &
         SHORT_NAME = 'TH',                                        &
         LONG_NAME  = 'potential_temperature',                     &
