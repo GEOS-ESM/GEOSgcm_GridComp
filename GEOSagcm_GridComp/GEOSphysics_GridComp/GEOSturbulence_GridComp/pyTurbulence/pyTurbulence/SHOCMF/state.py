@@ -7,8 +7,7 @@ from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM, Float
 @dataclasses.dataclass
 class SHOCMFState(State):
     @dataclasses.dataclass
-    class SHOC:
-
+    class SHOC(State):
         p_interface: Quantity = dataclasses.field(
             metadata={
                 "name": "p_interface",

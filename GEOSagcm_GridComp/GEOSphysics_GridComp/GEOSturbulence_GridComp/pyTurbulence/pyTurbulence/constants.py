@@ -1,20 +1,17 @@
 """File containing MAPL constants and other constants used in pyTurbulence"""
 
-from ndsl.dsl.typing import Float, Int
-
-_f32 = Float
-_f64 = Int
+from ndsl.dsl.typing import Float32, Float, Float64, Int
 
 # MAPL_UNDEF is set to 1E15 in the Fortran
 # We keep it as is for now to match 11.5.2 GEOS
 MAPL_UNDEF = Float(1e15)
 
 # Math Constants
-MAPL_PI_R8 = _f64(3.14159265358979323846e0)
-MAPL_PI = _f32(MAPL_PI_R8)
-MAPL_DEGREES_TO_RADIANS_R8 = MAPL_PI_R8 / _f64(180.0e0)
-MAPL_DEGREES_TO_RADIANS = _f32(MAPL_PI / Float(180.0))
-MAPL_RADIANS_TO_DEGREES = _f64(_f64(180.0e0) / MAPL_PI_R8)
+MAPL_PI_R8 = Float64(3.14159265358979323846e0)
+MAPL_PI = Float32(MAPL_PI_R8)
+MAPL_DEGREES_TO_RADIANS_R8 = MAPL_PI_R8 / Float64(180.0e0)
+MAPL_DEGREES_TO_RADIANS = Float32(MAPL_PI / Float(180.0))
+MAPL_RADIANS_TO_DEGREES = Float64(Float64(180.0e0) / MAPL_PI_R8)
 
 # Following taken from PhysicalConstants.F90
 # Universal Constants
@@ -29,16 +26,16 @@ else:
     MAPL_RUNIV = Float(8314.47)  # J/(Kmole K)
 
 # Earth Constants
-MAPL_PSDRY = _f64(98305)  # Pa
+MAPL_PSDRY = Float64(98305)  # Pa
 MAPL_SECONDS_PER_SIDEREAL_DAY = Float(86164.0)  # s
 MAPL_GRAV = Float(9.80665)  # m^2/s
 MAPL_RADIUS = Float(6371.0e3)  # m
-MAPL_OMEGA_R8 = _f64(_f64(2.0) * MAPL_PI_R8 / MAPL_SECONDS_PER_SIDEREAL_DAY)  # 1/s
-MAPL_OMEGA = _f32(Float(2.0) * MAPL_PI / MAPL_SECONDS_PER_SIDEREAL_DAY)  # 1/s
-MAPL_EARTH_ECCENTRICITY = _f64(8.181919084262200e-2)  # --
-MAPL_EARTH_SEMIMAJOR_AXIS = _f64(6378137)  # m
-MAPL_KM_PER_DEG = _f64(_f64(1.0) / (MAPL_RADIUS / _f64(1000))) * MAPL_RADIANS_TO_DEGREES
-MAPL_DEG_PER_KM = _f64((MAPL_RADIUS / _f64(1000)) * MAPL_DEGREES_TO_RADIANS_R8)
+MAPL_OMEGA_R8 = Float64(Float64(2.0) * MAPL_PI_R8 / MAPL_SECONDS_PER_SIDEREAL_DAY)  # 1/s
+MAPL_OMEGA = Float32(Float(2.0) * MAPL_PI / MAPL_SECONDS_PER_SIDEREAL_DAY)  # 1/s
+MAPL_EARTH_ECCENTRICITY = Float64(8.181919084262200e-2)  # --
+MAPL_EARTH_SEMIMAJOR_AXIS = Float64(6378137)  # m
+MAPL_KM_PER_DEG = Float64(Float64(1.0) / (MAPL_RADIUS / Float64(1000))) * MAPL_RADIANS_TO_DEGREES
+MAPL_DEG_PER_KM = Float64((MAPL_RADIUS / Float64(1000)) * MAPL_DEGREES_TO_RADIANS_R8)
 
 # Physical Properties
 MAPL_LATENT_HEAT_VAPORIZATION = Float(2.4665e6)  # J/kg @15C @1atm

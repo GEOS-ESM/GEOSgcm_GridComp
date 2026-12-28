@@ -1,14 +1,16 @@
 import pyTurbulence.constants as constants
-from ndsl import NDSLRuntime, QuantityFactory, StencilFactory
+from ndsl import NDSLRuntime, QuantityFactory, StencilFactory, State
 from ndsl.constants import I_DIM, J_DIM, K_DIM, K_INTERFACE_DIM
 from ndsl.dsl.gt4py import FORWARD, PARALLEL, K, computation, exp, interval, sqrt, tanh
 from ndsl.dsl.typing import Float, FloatField, FloatFieldIJ
 from ndsl.stencils.basic_operations import set_value
 from pyMoist.saturation_tables import GlobalTable_saturation_tables, get_saturation_vapor_pressure_table
-from pyMoist.saturation_tables.saturation_specific_humidity_functions import saturation_specific_humidity_frozen_surface, saturation_specific_humidity_liquid_surface
+from pyMoist.saturation_tables.saturation_specific_humidity_functions import (
+    saturation_specific_humidity_frozen_surface,
+    saturation_specific_humidity_liquid_surface,
+)
 from pyTurbulence.SHOCMF.config import SHOCMFConfiguration
 from pyTurbulence.SHOCMF.locals import SHOCMFLocals
-from pyTurbulence.SHOCMF.state import SHOCMFState
 
 
 def setup_preliminary_inputs(
@@ -463,14 +465,28 @@ def eddy_length2(
             * betdz
             * (
                 bbb * (hl.at(K=kc) - hl.at(K=kb))
-                + (bbb * lstarn - (1.0 + lstarn * dqsat) * tabs) * (total_water.at(K=kc) - total_water.at(K=kb))
-                + (bbb * constants.FAC_COND - (1.0 + constants.FAC_COND * dqsat) * tabs) * (qpl.at(K=kc) - qpl.at(K=kb))
-                + (bbb * constants.FAC_SUB - (1.0 + constants.FAC_SUB * dqsat) * tabs) * (qpi.at(K=kc) - qpi.at(K=kb))
+                + (bbb * lstarn - (1.0 + lstarn * dqsat) * tabs)
+                * (total_water.at(K=kc) - total_water.at(K=kb))
+                + (bbb * constants.FAC_COND - (1.0 + constants.FAC_COND * dqsat) * tabs)
+                * (qpl.at(K=kc) - qpl.at(K=kb))
+                + (bbb * constants.FAC_SUB - (1.0 + constants.FAC_SUB * dqsat) * tabs)
+                * (qpi.at(K=kc) - qpi.at(K=kb))
             )
         )
 
     with computation(PARALLEL), interval(1, None):
-        bbb = 0.5 * (bbb + (1.0 + constants.EPSV * qsatt - wrk - qpl[0, 0, -1] - qpi[0, 0, -1] + 1.61 * tabs[0, 0, -1] * dqsat) / (1.0 + lstarn * dqsat))
+        bbb = 0.5 * (
+            bbb
+            + (
+                1.0
+                + constants.EPSV * qsatt
+                - wrk
+                - qpl[0, 0, -1]
+                - qpi[0, 0, -1]
+                + 1.61 * tabs[0, 0, -1] * dqsat
+            )
+            / (1.0 + lstarn * dqsat)
+        )
         brunt_edge = (
             0.5
             * (cld_sgs + cld_sgs[0, 0, -1])
@@ -478,7 +494,8 @@ def eddy_length2(
             * (
                 bbb * (hl - hl[0, 0, -1])
                 + (bbb * lstarn - (1.0 + lstarn * dqsat) * tabs) * (total_water - total_water[0, 0, -1])
-                + (bbb * constants.FAC_COND - (1.0 + constants.FAC_COND * dqsat) * tabs) * (qpl - qpl[0, 0, -1])
+                + (bbb * constants.FAC_COND - (1.0 + constants.FAC_COND * dqsat) * tabs)
+                * (qpl - qpl[0, 0, -1])
                 + (bbb * constants.FAC_SUB - (1.0 + constants.FAC_SUB * dqsat) * tabs) * (qpi - qpi[0, 0, -1])
             )
         )
@@ -557,7 +574,10 @@ def eddy_length3(
         kk = kk - 1
 
         if abs(thv.at(K=kk + 1) - thv.at(K=kk)) > 0.01:
-            l_par = zl.at(K=kk) + max(0.0, (wrk - thv.at(K=kk)) * (zl.at(K=kk + 1) - zl.at(K=kk)) / (thv.at(K=kk + 1) - thv.at(K=kk)))
+            l_par = zl.at(K=kk) + max(
+                0.0,
+                (wrk - thv.at(K=kk)) * (zl.at(K=kk + 1) - zl.at(K=kk)) / (thv.at(K=kk + 1) - thv.at(K=kk)),
+            )
         else:
             l_par = zl.at(K=kk)
 
@@ -571,7 +591,16 @@ def eddy_length3(
         kk = kk + 1
 
         if abs(thv.at(K=kk + 1) - thv.at(K=kk)) > 0.01:
-            l_par = l_par - zl.at(K=kk) + max(0.0, (thv.at(K=kk) - wrk) * (zl.at(K=kk + 1) - zl.at(K=kk)) / (thv.at(K=kk + 1) - thv.at(K=kk)))
+            l_par = (
+                l_par
+                - zl.at(K=kk)
+                + max(
+                    0.0,
+                    (thv.at(K=kk) - wrk)
+                    * (zl.at(K=kk + 1) - zl.at(K=kk))
+                    / (thv.at(K=kk + 1) - thv.at(K=kk)),
+                )
+            )
         else:
             l_par = l_par - zl.at(K=kk)
 
@@ -622,7 +651,9 @@ def eddy_length3(
             wrk2 = 1.0 / (400.0 * tkes)
             wrk3 = sqrt(brunt2) / (0.7 * tkes)
             wrk1 = 1.0 / (wrk2 + wrk3)
-            smixt = 3.3 * LENFAC1 * (wrk1 + (constants.VONK * zl - wrk1) * exp(-zl / (0.1 * dry_mass_flux_depth)))
+            smixt = (
+                3.3 * LENFAC1 * (wrk1 + (constants.VONK * zl - wrk1) * exp(-zl / (0.1 * dry_mass_flux_depth)))
+            )
             smixt1 = 3.3 * LENFAC1 / wrk2
             smixt2 = 3.3 * LENFAC1 / wrk3
             smixt3 = 3.3 * LENFAC1 * constants.VONK * zl
@@ -726,7 +757,8 @@ def solve_tke(
         wrk1 = wtke + DTN * (a_prod_sh + a_prod_bu)
 
         wrk2 = constants.MIN_TKE * (1.0 + 9.0 * exp(-zl / 100.0)) + 0.5 * (
-            mass_flux_vertical_velocity_on_edges.at(K=k_end - K + 1) + mass_flux_vertical_velocity_on_edges.at(K=k_end - K)
+            mass_flux_vertical_velocity_on_edges.at(K=k_end - K + 1)
+            + mass_flux_vertical_velocity_on_edges.at(K=k_end - K)
         )
 
         itr = 1
@@ -780,7 +812,13 @@ def environmental_tke(
         if brunt_edge <= 1e-5:
             isotropy = max(30.0, min(constants.MAX_EDDY_DISSIPATION_TIME_SCALE, wrk))
         else:
-            isotropy = max(30.0, min(constants.MAX_EDDY_DISSIPATION_TIME_SCALE, wrk / max((1.0 + SHOC_LAMBDA * lambda_zfac * brunt_edge * wrk * wrk), 1.0e-10)))
+            isotropy = max(
+                30.0,
+                min(
+                    constants.MAX_EDDY_DISSIPATION_TIME_SCALE,
+                    wrk / max((1.0 + SHOC_LAMBDA * lambda_zfac * brunt_edge * wrk * wrk), 1.0e-10),
+                ),
+            )
 
         wrk1 = CK / max(prnum, 1.0e-10)
         tkh_tmp = wrk1 * isotropy * 0.5 * (tke + tke[0, 0, -1])
@@ -956,7 +994,9 @@ class RUN_SHOC(NDSLRuntime):
             compute_dims=[I_DIM, J_DIM, K_DIM],
         )
 
-        self._calc_numbers = self._stencil_factory.from_dims_halo(func=calc_numbers, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"PRNUMBER": config.PRNUMBER})
+        self._calc_numbers = self._stencil_factory.from_dims_halo(
+            func=calc_numbers, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"PRNUMBER": config.PRNUMBER}
+        )
 
         self._reset_tke = self._stencil_factory.from_dims_halo(
             func=reset_tke,
@@ -971,17 +1011,30 @@ class RUN_SHOC(NDSLRuntime):
         self._eddy_length3 = self._stencil_factory.from_dims_halo(
             func=eddy_length3,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"LENOPT": config.LENOPT, "LENFAC1": config.LENFAC1, "LENFAC2": config.LENFAC2, "LENFAC3": config.LENFAC3},
+            externals={
+                "LENOPT": config.LENOPT,
+                "LENFAC1": config.LENFAC1,
+                "LENFAC2": config.LENFAC2,
+                "LENFAC3": config.LENFAC3,
+            },
         )
 
         self._solve_tke = self._stencil_factory.from_dims_halo(
             func=solve_tke,
             compute_dims=[I_DIM, J_DIM, K_DIM],
-            externals={"BUOYOPT": config.BUOYOPT, "DTN": config.DTN, "CEFAC": config.CEFAC, "CESFAC": config.CESFAC, "CK": config.CK},
+            externals={
+                "BUOYOPT": config.BUOYOPT,
+                "DTN": config.DTN,
+                "CEFAC": config.CEFAC,
+                "CESFAC": config.CESFAC,
+                "CK": config.CK,
+            },
         )
 
         self._environmental_tke = self._stencil_factory.from_dims_halo(
-            func=environmental_tke, compute_dims=[I_DIM, J_DIM, K_DIM], externals={"SHOC_LAMBDA": config.SHOC_LAMBDA, "CK": config.CK}
+            func=environmental_tke,
+            compute_dims=[I_DIM, J_DIM, K_DIM],
+            externals={"SHOC_LAMBDA": config.SHOC_LAMBDA, "CK": config.CK},
         )
 
         self._flip_and_export = self._stencil_factory.from_dims_halo(
@@ -1027,7 +1080,7 @@ class RUN_SHOC(NDSLRuntime):
 
     def __call__(
         self,
-        state: SHOCMFState,
+        state: State,
     ):
         """
         NDSL implementation of the Simplified High Order Closure (SHOC) scheme
