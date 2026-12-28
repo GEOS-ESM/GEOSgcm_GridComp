@@ -1080,7 +1080,7 @@ class RUN_SHOC(NDSLRuntime):
 
     def __call__(
         self,
-        state: State,
+        shoc: State,
     ):
         """
         NDSL implementation of the Simplified High Order Closure (SHOC) scheme
@@ -1143,19 +1143,19 @@ class RUN_SHOC(NDSLRuntime):
         self._set_value_3d(self._locals.shoc.plo, Float(0.0))
 
         self._setup_preliminary_inputs(
-            z_interface=state.shoc.z_interface,
+            z_interface=shoc.z_interface,
             zl0=self._locals.shoc.zl0,
-            frozen_condensate=state.shoc.liquid_condensate,
-            suspended_rain=state.shoc.suspended_rain,
+            frozen_condensate=shoc.liquid_condensate,
+            suspended_rain=shoc.suspended_rain,
             ql=self._locals.shoc.ql,
             qi=self._locals.shoc.qi,
-            liquid_condensate=state.shoc.frozen_condensate,
-            suspended_snow=state.shoc.suspended_snow,
-            suspended_graupel=state.shoc.suspended_graupel,
+            liquid_condensate=shoc.frozen_condensate,
+            suspended_snow=shoc.suspended_snow,
+            suspended_graupel=shoc.suspended_graupel,
             qa=self._locals.shoc.qa,
-            cloud_fraction=state.shoc.cloud_fraction,
+            cloud_fraction=shoc.cloud_fraction,
             z=self._locals.shoc.z,
-            p_interface=state.shoc.p_interface,
+            p_interface=shoc.p_interface,
             plo=self._locals.shoc.plo,
         )
 
@@ -1169,19 +1169,19 @@ class RUN_SHOC(NDSLRuntime):
             phil_inv=self._locals.shoc.z,
             phii_inv=self._locals.shoc.zl0,
             tkh=self._locals.shoc.tkh,
-            tkh_inv=state.shoc.turbulent_diffusivity,
+            tkh_inv=shoc.turbulent_diffusivity,
             prsl=self._locals.shoc.prsl,
             prsl_inv=self._locals.shoc.plo,
             u=self._locals.shoc.u,
             v=self._locals.shoc.v,
-            u_inv=state.shoc.u,
-            v_inv=state.shoc.v,
+            u_inv=shoc.u,
+            v_inv=shoc.v,
             omega=self._locals.shoc.omega,
-            omega_inv=state.shoc.omega,
+            omega_inv=shoc.omega,
             tabs=self._locals.shoc.tabs,
-            tabs_inv=state.shoc.t,
+            tabs_inv=shoc.t,
             qwv=self._locals.shoc.qwv,
-            qwv_inv=state.shoc.vapor,
+            qwv_inv=shoc.vapor,
             qcl=self._locals.shoc.qcl,
             qc_inv=self._locals.shoc.ql,
             qci=self._locals.shoc.qci,
@@ -1189,11 +1189,11 @@ class RUN_SHOC(NDSLRuntime):
             cld_sgs=self._locals.shoc.cld_sgs,
             cld_sgs_inv=self._locals.shoc.qa,
             tke=self._locals.shoc.tke,
-            tke_inv=state.shoc.turbulent_kinetic_energy,
+            tke_inv=shoc.turbulent_kinetic_energy,
             wthv_sec=self._locals.shoc.wthv_sec,
-            wthv_sec_inv=state.shoc.buoyancy_flux,
+            wthv_sec_inv=shoc.buoyancy_flux,
             wthv_mf=self._locals.shoc.wthv_mf,
-            wthv_mf_inv=state.shoc.updraft_buoyancy_flux,
+            wthv_mf_inv=shoc.updraft_buoyancy_flux,
         )
 
         self._setup_derived_inputs(
@@ -1204,7 +1204,7 @@ class RUN_SHOC(NDSLRuntime):
             tabs=self._locals.shoc.tabs,
             qcl=self._locals.shoc.qcl,
             qci=self._locals.shoc.qci,
-            omega=state.shoc.omega,
+            omega=shoc.omega,
             qpl=self._locals.shoc.qpl,
             qpi=self._locals.shoc.qpi,
             total_water=self._locals.shoc.total_water,
@@ -1235,7 +1235,7 @@ class RUN_SHOC(NDSLRuntime):
             RI=self._locals.shoc.ri,
             prnum=self._locals.shoc.prnum,
             thv=self._locals.shoc.thv,
-            mass_flux_vertical_velocity_on_edges=state.shoc.mass_flux_vertical_velocity_on_edges,
+            mass_flux_vertical_velocity_on_edges=shoc.mass_flux_vertical_velocity_on_edges,
         )
 
         self._reset_tke(
@@ -1262,7 +1262,7 @@ class RUN_SHOC(NDSLRuntime):
             brunt_edge=self._locals.shoc.brunt_edge,
             qv=self._locals.shoc.qv,
             zl=self._locals.shoc.zl,
-            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
+            dry_mass_flux_depth=shoc.dry_mass_flux_depth,
             frz=self._frz,
             lqu=self._lqu,
             ese=self._ese,
@@ -1273,13 +1273,13 @@ class RUN_SHOC(NDSLRuntime):
             tke=self._locals.shoc.tke,
             thv=self._locals.shoc.thv,
             zl=self._locals.shoc.zl,
-            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
+            dry_mass_flux_depth=shoc.dry_mass_flux_depth,
             brunt2=self._locals.shoc.brunt2,
             smixt=self._locals.shoc.smixt,
             smixt1=self._locals.shoc.smixt1,
             smixt2=self._locals.shoc.smixt2,
             smixt3=self._locals.shoc.smixt3,
-            monin_obukhov_length=state.shoc.monin_obukhov_length,
+            monin_obukhov_length=shoc.monin_obukhov_length,
         )
 
         self._solve_tke(
@@ -1294,7 +1294,7 @@ class RUN_SHOC(NDSLRuntime):
             smixt=self._locals.shoc.smixt,
             def2=self._locals.shoc.def2,
             zl=self._locals.shoc.zl,
-            mass_flux_vertical_velocity_on_edges=state.shoc.mass_flux_vertical_velocity_on_edges,
+            mass_flux_vertical_velocity_on_edges=shoc.mass_flux_vertical_velocity_on_edges,
             tkesbbuoy=self._locals.shoc.tkesbbuoy,
             tkesbshear=self._locals.shoc.tkesbshear,
             tkesbdiss=self._locals.shoc.tkesbdiss,
@@ -1305,7 +1305,7 @@ class RUN_SHOC(NDSLRuntime):
             tscale1=self._locals.shoc.tscale1,
             zl=self._locals.shoc.zl,
             tke=self._locals.shoc.tke,
-            dry_mass_flux_depth=state.shoc.dry_mass_flux_depth,
+            dry_mass_flux_depth=shoc.dry_mass_flux_depth,
             brunt_edge=self._locals.shoc.brunt_edge,
             prnum=self._locals.shoc.prnum,
             tkh=self._locals.shoc.tkh,
@@ -1313,73 +1313,73 @@ class RUN_SHOC(NDSLRuntime):
         )
 
         self._flip_and_export(
-            tkh_inv=state.shoc.turbulent_diffusivity,
-            tkm_inv=state.shoc.momentum_diffusivity,
-            isotropy_inv=state.shoc.isotropy,
-            tke_inv=state.shoc.turbulent_kinetic_energy,
+            tkh_inv=shoc.turbulent_diffusivity,
+            tkm_inv=shoc.momentum_diffusivity,
+            isotropy_inv=shoc.isotropy,
+            tke_inv=shoc.turbulent_kinetic_energy,
             tkesbdiss=self._locals.shoc.tkesbdiss,
             tkh=self._locals.shoc.tkh,
             prnum=self._locals.shoc.prnum,
             isotropy=self._locals.shoc.isotropy,
             tke=self._locals.shoc.tke,
-            tkesbdiss_inv=state.shoc.tke_dissipation,
+            tkesbdiss_inv=shoc.tke_dissipation,
         )
 
-        if state.shoc.tke_buoyancy_tendency is not None:
+        if shoc.tke_buoyancy_tendency is not None:
             self._flip_output(
                 input=self._locals.shoc.tkesbbuoy,
-                output=state.shoc.tke_buoyancy_tendency,
+                output=shoc.tke_buoyancy_tendency,
             )
 
-        if state.shoc.tke_shear_production is not None:
-            self._flip_output(input=self._locals.shoc.tkesbshear, output=state.shoc.tke_shear_production)
+        if shoc.tke_shear_production is not None:
+            self._flip_output(input=self._locals.shoc.tkesbshear, output=shoc.tke_shear_production)
 
-        if state.shoc.eddy_dissipation_length is not None:
+        if shoc.eddy_dissipation_length is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt,
-                output=state.shoc.eddy_dissipation_length,
+                output=shoc.eddy_dissipation_length,
             )
 
-        if state.shoc.dissipation_length_term1 is not None:
+        if shoc.dissipation_length_term1 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt1,
-                output=state.shoc.dissipation_length_term1,
+                output=shoc.dissipation_length_term1,
             )
 
-        if state.shoc.dissipation_length_term2 is not None:
+        if shoc.dissipation_length_term2 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt2,
-                output=state.shoc.dissipation_length_term2,
+                output=shoc.dissipation_length_term2,
             )
 
-        if state.shoc.dissipation_length_term3 is not None:
+        if shoc.dissipation_length_term3 is not None:
             self._flip_output(
                 input=self._locals.shoc.smixt3,
-                output=state.shoc.dissipation_length_term3,
+                output=shoc.dissipation_length_term3,
             )
 
-        if state.shoc.brunt_vaisalla_frequency is not None:
-            self._flip_output(input=self._locals.shoc.brunt, output=state.shoc.brunt_vaisalla_frequency)
+        if shoc.brunt_vaisalla_frequency is not None:
+            self._flip_output(input=self._locals.shoc.brunt, output=shoc.brunt_vaisalla_frequency)
 
-        if state.shoc.prandtl_number is not None:
+        if shoc.prandtl_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.prnum,
-                output=state.shoc.prandtl_number,
+                output=shoc.prandtl_number,
             )
 
-        if state.shoc.richardson_number is not None:
+        if shoc.richardson_number is not None:
             self._flip_output_kinterface(
                 input=self._locals.shoc.ri,
-                output=state.shoc.richardson_number,
+                output=shoc.richardson_number,
             )
 
         self._update_diffusivity(
-            tkh_inv=state.shoc.turbulent_diffusivity,
-            kh=state.shoc.total_scalar_diffusivity,
+            tkh_inv=shoc.turbulent_diffusivity,
+            kh=shoc.total_scalar_diffusivity,
         )
 
-        if state.shoc.tke_dissipation_x is not None:
+        if shoc.tke_dissipation_x is not None:
             self._update_tkedissx(
-                tkedissx=state.shoc.tke_dissipation_x,
-                tkediss=state.shoc.tke_dissipation,
+                tkedissx=shoc.tke_dissipation_x,
+                tkediss=shoc.tke_dissipation,
             )
