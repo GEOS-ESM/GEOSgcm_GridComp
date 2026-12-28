@@ -643,11 +643,8 @@ contains
 !             qsatt =     omn  * qsatw(tabs(i,j,k),prsl(i,j,k))                &
 !                   + (1.-omn) * qsati(tabs(i,j,k),prsl(i,j,k))
 
-            !  Use GEOS_Qsat instead of MAPL_EQsat
-            !  qsatt =     omn  * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqw)     &
-            !        + (1.-omn) * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqi,OverIce=.TRUE.)
-             qsatt =     omn  * GEOS_QsatLqu(tabs(i,j,k),prsl(i,j,k),dtqw)     &
-                   + (1.-omn) * GEOS_QsatIce(tabs(i,j,k),prsl(i,j,k),dtqi)
+             qsatt =     omn  * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqw)     &
+                   + (1.-omn) * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqi,OverIce=.TRUE.)
 
 ! Derivative of saturation mixing ratio over water/ice wrt temp. based on relative water phase content
 !             dqsat =     omn  * dtqsatw(tabs(i,j,k),prsl(i,j,k))             &

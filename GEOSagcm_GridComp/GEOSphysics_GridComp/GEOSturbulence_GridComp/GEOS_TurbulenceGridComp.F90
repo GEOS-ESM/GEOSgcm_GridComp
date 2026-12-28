@@ -4545,9 +4545,9 @@ end if
             do J = 1, JM
                temparray(1:LM+1) = KH(I,J,0:LM)
                do L = LM,2,-1
-                  locmax = maxloc(temparray(1:LM),1)
-                  minlval = max(0.001,0.0001*maxval(temparray(1:LM)))
-                  !if(temparray(locmax-1)<minlval.and.temparray(locmax+1)<minlval) temparray(locmax) = minlval
+                  locmax = maxloc(temparray,1)
+                  minlval = max(0.001,0.0001*maxval(temparray))
+                  if(temparray(locmax-1)<minlval.and.temparray(locmax+1)<minlval) temparray(locmax) = minlval
                enddo
                maxkh = temparray(LM)
                do L = LM-1,2,-1
