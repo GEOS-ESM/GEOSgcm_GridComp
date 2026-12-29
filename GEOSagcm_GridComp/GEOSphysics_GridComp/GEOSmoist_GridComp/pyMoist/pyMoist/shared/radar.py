@@ -300,12 +300,12 @@ class RadarDiagnostics(NDSLRuntime):
         mixing_ratio_rain: Quantity,
         mixing_ratio_snow: Quantity,
         mixing_ratio_vapor: Quantity,
-        radar_height_echo_top: Quantity,
-        radar_rain_number_concentration: Quantity,
-        radar_reflectivity_1km_agl: Quantity,
-        radar_reflectivity_max: Quantity,
-        radar_reflectivity_maximum_composite_10cm: Quantity,
-        radar_reflectivity_minus_10_c: Quantity,
+        radar_height_echo_top: Quantity,  # Optional in host state.
+        radar_rain_number_concentration: Quantity,  # Optional in host state.
+        radar_reflectivity_1km_agl: Quantity,  # Optional in host state.
+        radar_reflectivity_max: Quantity,  # Optional in host state.
+        radar_reflectivity_maximum_composite_10cm: Quantity,  # Optional in host state.
+        radar_reflectivity_minus_10_c: Quantity,  # Optional in host state.
         gfdl_1m_edge_height_above_surface: Quantity,
         gfdl_1m_layer_thickness: Quantity,
         gfdl_1m_p_mb: Quantity,

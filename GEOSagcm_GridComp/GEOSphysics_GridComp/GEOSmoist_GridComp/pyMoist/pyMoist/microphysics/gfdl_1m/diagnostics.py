@@ -98,20 +98,20 @@ class GFDL1MDiagnostics(NDSLRuntime):
         self,
         atmos_t: Quantity,
         atmos_w: Quantity,
-        cloud_ice_water_path: Quantity,
-        cloud_large_scale_rainwater_source: Quantity,
-        cloud_liquid_water_path: Quantity,
+        cloud_ice_water_path: Quantity,  # Optional in host state.
+        cloud_large_scale_rainwater_source: Quantity,  # Optional in host state.
+        cloud_liquid_water_path: Quantity,  # Optional in host state.
         mass_fraction: MassFraction,
         mixing_ratio: MixingRatio,
-        radar_height_echo_top: Quantity,
-        radar_rain_number_concentration: Quantity,
-        radar_reflectivity_1km_agl: Quantity,
-        radar_reflectivity_max: Quantity,
-        radar_reflectivity_maximum_composite_10cm: Quantity,
-        radar_reflectivity_minus_10_c: Quantity,
+        radar_height_echo_top: Quantity,  # Optional in host state.
+        radar_rain_number_concentration: Quantity,  # Optional in host state.
+        radar_reflectivity_1km_agl: Quantity,  # Optional in host state.
+        radar_reflectivity_max: Quantity,  # Optional in host state.
+        radar_reflectivity_maximum_composite_10cm: Quantity,  # Optional in host state.
+        radar_reflectivity_minus_10_c: Quantity,  # Optional in host state.
         tendencies_drain_dt_macro: Quantity,
         tendencies_drain_dt_micro: Quantity,
-        tendencies_dt_dt_friction_pressure_weighted: Quantity,
+        tendencies_dt_dt_friction_pressure_weighted: Quantity,  # Optional in host state.
         tendencies_du_dt_macro: Quantity,
         tendencies_du_dt_micro: Quantity,
         tendencies_dv_dt_macro: Quantity,
