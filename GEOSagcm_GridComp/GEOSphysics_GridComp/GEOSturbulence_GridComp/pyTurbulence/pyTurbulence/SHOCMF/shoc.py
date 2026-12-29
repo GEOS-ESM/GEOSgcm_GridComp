@@ -618,10 +618,11 @@ def eddy_length3(
 
             smixt2 = sqrt(l_par * 400.0 * tkes) * LENFAC2
 
-            if zl < 0.75 * dry_mass_flux_depth or zl < 500.0:
-                smixt3 = max(0.05, tkes) * 2.0 * LENFAC3 / (sqrt(brunt2))
-            else:
-                smixt3 = max(0.05, tkes) * LENFAC3 / (sqrt(brunt2))
+            z_target = max(500.0, 0.75 * dry_mass_flux_depth)
+            z_transition_width = 100.0
+            kludge_weight = 0.5 * (1.0 - tanh((zl - z_target) / z_transition_width))
+            kludge_factor = 1.0 + 3.0 * kludge_weight
+            smixt3 = max(0.05, tkes) * kludge_factor * LENFAC3 / (sqrt(brunt2))
 
     with computation(PARALLEL), interval(0, -1):
         if LENOPT < 4:
