@@ -71,9 +71,9 @@ def negative_adjustment(
     """
 
     with computation(FORWARD), interval(0, 1):
-        n_solid_fix = 0
-        n_liquid_fix = 0
-        n_vapor_col = 0
+        n_solid_fix: FloatFieldIJ = 0
+        n_liquid_fix: FloatFieldIJ = 0
+        n_vapor_col: FloatFieldIJ = 0
 
     with computation(PARALLEL), interval(...):
         if ice < 0.0 and snow > 0.0:
