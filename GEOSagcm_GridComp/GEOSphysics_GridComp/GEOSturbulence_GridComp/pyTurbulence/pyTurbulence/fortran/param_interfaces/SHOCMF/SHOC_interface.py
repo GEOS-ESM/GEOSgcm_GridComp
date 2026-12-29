@@ -69,9 +69,7 @@ class SHOCGEOSInterface(UserCode):
 
         assert self._managed_state  # type: ignore[unreachable]
         self._managed_state.register_2D("shoc.sensible_heat_flux", "SH", import_repository)
-        self._managed_state.register_2D(
-            "shoc.monin_obukhov_length", "LOBUKHOV", export_repository, alloc=True
-        )  # alloc=True only if DO_SHOC/=0
+        self._managed_state.register_2D("shoc.monin_obukhov_length", "LOBUKHOV", export_repository, alloc=True)  # alloc=True only if DO_SHOC/=0
         self._managed_state.register_K_interface("shoc.p_interface", "PLE", import_repository)
         self._managed_state.register_K_interface("shoc.z_interface", "ZLE", import_repository)
         self._managed_state.register("shoc.u", "U", import_repository)
@@ -86,24 +84,14 @@ class SHOCGEOSInterface(UserCode):
         self._managed_state.register("shoc.suspended_rain", "QRTOT", import_repository)
         self._managed_state.register("shoc.buoyancy_flux", "WTHV2", import_repository)
         self._managed_state.register("shoc.cloud_fraction", "FCLD", import_repository)
-        self._managed_state.register(
-            "shoc.updraft_buoyancy_flux", "DSL__BUOYF", internal_repository, alloc=True
-        )
-        self._managed_state.register_K_interface(
-            "shoc.mass_flux_vertical_velocity_on_edges", "DSL__MFTKE", internal_repository, alloc=True
-        )
-        self._managed_state.register_2D(
-            "shoc.dry_mass_flux_depth", "DSL__DRYCBLH", internal_repository, alloc=True
-        )
+        self._managed_state.register("shoc.updraft_buoyancy_flux", "DSL__BUOYF", internal_repository, alloc=True)
+        self._managed_state.register_K_interface("shoc.mass_flux_vertical_velocity_on_edges", "DSL__MFTKE", internal_repository, alloc=True)
+        self._managed_state.register_2D("shoc.dry_mass_flux_depth", "DSL__DRYCBLH", internal_repository, alloc=True)
 
         self._managed_state.register("shoc.turbulent_kinetic_energy", "TKESHOC", internal_repository)
         self._managed_state.register_K_interface("shoc.turbulent_diffusivity", "TKH", internal_repository)
-        self._managed_state.register_K_interface(
-            "shoc.total_scalar_diffusivity", "KH", export_repository, alloc=True
-        )
-        self._managed_state.register_K_interface(
-            "shoc.momentum_diffusivity", "KM", export_repository, alloc=True
-        )
+        self._managed_state.register_K_interface("shoc.total_scalar_diffusivity", "KH", export_repository, alloc=True)
+        self._managed_state.register_K_interface("shoc.momentum_diffusivity", "KM", export_repository, alloc=True)
         self._managed_state.register_K_interface("shoc.isotropy", "ISOTROPY", export_repository, alloc=True)
         self._managed_state.register("shoc.tke_dissipation", "TKEDISS", internal_repository)
         self._managed_state.register("shoc.tke_dissipation_x", "TKEDISS", export_repository)
@@ -113,12 +101,8 @@ class SHOCGEOSInterface(UserCode):
         self._managed_state.register("shoc.dissipation_length_term1", "LSHOC1", export_repository)
         self._managed_state.register("shoc.dissipation_length_term2", "LSHOC2", export_repository)
         self._managed_state.register("shoc.dissipation_length_term3", "LSHOC3", export_repository)
-        self._managed_state.register(
-            "shoc.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True
-        )  # alloc=True only if PDFSHAPE>=5
-        self._managed_state.register_K_interface(
-            "shoc.richardson_number", "RI", export_repository, alloc=True
-        )
+        self._managed_state.register("shoc.brunt_vaisalla_frequency", "BRUNTSHOC", export_repository, alloc=True)  # alloc=True only if PDFSHAPE>=5
+        self._managed_state.register_K_interface("shoc.richardson_number", "RI", export_repository, alloc=True)
         self._managed_state.register_K_interface("shoc.prandtl_number", "SHOCPRNUM", export_repository)
 
         if self._shoc is None:

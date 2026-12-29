@@ -1,7 +1,7 @@
 """File containing MAPL constants and other constants used in pyTurbulence"""
 
-from ndsl.dsl.typing import Float, Int
 import pyMoist.constants as constants
+from ndsl.dsl.typing import Float, Int
 
 # Constants used in SHOCMF
 GGR = constants.MAPL_GRAV
