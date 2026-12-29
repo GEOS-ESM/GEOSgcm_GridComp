@@ -23,6 +23,7 @@ module shoc
  use MAPL,              only: MAPL_UNDEF
 
  use MAPL_SatVaporMod,  only: MAPL_EQsat
+ use GEOS_UtilsMod,     only: GEOS_QsatIce, GEOS_QsatLqu
 
  implicit none
 
@@ -598,7 +599,8 @@ contains
       enddo
     enddo
 
-!Calculate length scale outside of cloud, Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
+!Calculate length scale outside of cloud, Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation
+    
     do k=1,nzm
 
       kb = k-1
@@ -640,6 +642,7 @@ contains
 ! Saturation mixing ratio over water/ice wrt temp  based on relative water phase content
 !             qsatt =     omn  * qsatw(tabs(i,j,k),prsl(i,j,k))                &
 !                   + (1.-omn) * qsati(tabs(i,j,k),prsl(i,j,k))
+
              qsatt =     omn  * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqw)     &
                    + (1.-omn) * MAPL_EQsat(tabs(i,j,k),prsl(i,j,k),dtqi,OverIce=.TRUE.)
 
@@ -650,7 +653,6 @@ contains
 
              bbb = (1. + epsv*qsatt-wrk-qpl(i,j,k)-qpi(i,j,k)                &
                  + 1.61*tabs(i,j,k)*dqsat) / (1.+lstarn*dqsat)
-
 ! Calculate Brunt-Vaisalla frequency using centered differences in the vertical
 
              brunt(i,j,k) = cld_sgs(i,j,k)*betdz*(bbb*(hl(i,j,kc)-hl(i,j,kb))               &
@@ -705,8 +707,7 @@ contains
       brunt_edge(:,:,nz) = brunt_edge(:,:,nzm)
       brunt2(:,:,1) = brunt2(:,:,2)
       brunt2(:,:,nzm) = brunt2(:,:,nzm-1)
-
-
+ 
       !=========== Length scale calculations ===========
       ! Based on Eq. 10 in BK13 (Eq. 4.12 in Pete's dissertation)
       do k=1,nzm-1
