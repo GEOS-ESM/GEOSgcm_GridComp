@@ -1979,6 +1979,15 @@ module GEOS_SurfaceGridCompMod
   VERIFY_(STATUS)
 
   call MAPL_AddExportSpec(GC,                    &
+    SHORT_NAME         = 'SOILHEATTOP3M',             &
+    LONG_NAME          = 'Soil_heat_content_in_top_3m', &
+    UNITS              = 'J m-2',                     &
+    DIMS               = MAPL_DimsHorzOnly,           &
+    VLOCATION          = MAPL_VLocationNone,          &
+                                           RC=STATUS  )
+  VERIFY_(STATUS)
+
+  call MAPL_AddExportSpec(GC,                    &
     SHORT_NAME         = 'DWLAND',                    &
     LONG_NAME          = 'rate_of_change_of_total_land_water',&
     UNITS              = 'kg m-2 s-1',                &
@@ -5693,6 +5702,7 @@ module GEOS_SurfaceGridCompMod
     real, pointer, dimension(:,:) :: TELAND       => NULL()
     real, pointer, dimension(:,:) :: TSLAND       => NULL()
     real, pointer, dimension(:,:) :: SNOWHEATLAND => NULL()
+    real, pointer, dimension(:,:) :: SOILHEATTOP3M=> NULL()
     real, pointer, dimension(:,:) :: DWLAND       => NULL()
     real, pointer, dimension(:,:) :: DHLAND       => NULL()
     real, pointer, dimension(:,:) :: SPLAND       => NULL()
@@ -6014,6 +6024,7 @@ module GEOS_SurfaceGridCompMod
     real, pointer, dimension(:) :: TELANDTILE       => NULL()
     real, pointer, dimension(:) :: TSLANDTILE       => NULL()
     real, pointer, dimension(:) :: SNOWHEATLANDTILE => NULL()
+    real, pointer, dimension(:) :: SOILHEATTOP3MTILE=> NULL()
     real, pointer, dimension(:) :: DWLANDTILE       => NULL()
     real, pointer, dimension(:) :: DHLANDTILE       => NULL()
     real, pointer, dimension(:) :: SPLANDTILE       => NULL()
@@ -6948,6 +6959,7 @@ module GEOS_SurfaceGridCompMod
     call MAPL_GetPointer(EXPORT  , TELAND  , 'TELAND' ,  RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT  , TSLAND  , 'TSLAND' ,  RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT  , SNOWHEATLAND, 'SNOWHEATLAND',  RC=STATUS); VERIFY_(STATUS)
+    call MAPL_GetPointer(EXPORT  , SOILHEATTOP3M,'SOILHEATTOP3M', RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT  , DWLAND  , 'DWLAND' ,  RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT  , DHLAND  , 'DHLAND' ,  RC=STATUS); VERIFY_(STATUS)
     call MAPL_GetPointer(EXPORT  , SPLAND  , 'SPLAND' ,  RC=STATUS); VERIFY_(STATUS)
@@ -7585,6 +7597,7 @@ module GEOS_SurfaceGridCompMod
     call MKTILE(TELAND  ,TELANDTILE  ,NT,RC=STATUS); VERIFY_(STATUS)
     call MKTILE(TSLAND  ,TSLANDTILE  ,NT,RC=STATUS); VERIFY_(STATUS)
     call MKTILE(SNOWHEATLAND, SNOWHEATLANDTILE, NT,RC=STATUS); VERIFY_(STATUS)
+    call MKTILE(SOILHEATTOP3M,SOILHEATTOP3MTILE,NT,RC=STATUS); VERIFY_(STATUS)
     call MKTILE(DWLAND  ,DWLANDTILE  ,NT,RC=STATUS); VERIFY_(STATUS)
     call MKTILE(DHLAND  ,DHLANDTILE  ,NT,RC=STATUS); VERIFY_(STATUS)
     call MKTILE(SPLAND  ,SPLANDTILE  ,NT,RC=STATUS); VERIFY_(STATUS)
@@ -8484,6 +8497,10 @@ module GEOS_SurfaceGridCompMod
        call MAPL_LocStreamTransform( LOCSTREAM,SNOWHEATLAND,SNOWHEATLANDTILE, RC=STATUS)
        VERIFY_(STATUS)
     endif    
+    if(associated(SOILHEATTOP3M)) then
+       call MAPL_LocStreamTransform( LOCSTREAM,SOILHEATTOP3M,SOILHEATTOP3MTILE, RC=STATUS)
+       VERIFY_(STATUS)
+    endif    
     if(associated(DWLAND)) then
        call MAPL_LocStreamTransform( LOCSTREAM,DWLAND,DWLANDTILE, RC=STATUS)
        VERIFY_(STATUS)
@@ -9174,6 +9191,7 @@ module GEOS_SurfaceGridCompMod
     if(associated(TELANDTILE  )) deallocate(TELANDTILE  )
     if(associated(TSLANDTILE  )) deallocate(TSLANDTILE  )
     if(associated(SNOWHEATLANDTILE  )) deallocate(SNOWHEATLANDTILE  )
+    if(associated(SOILHEATTOP3MTILE )) deallocate(SOILHEATTOP3MTILE )
     if(associated(DWLANDTILE  )) deallocate(DWLANDTILE  )
     if(associated(DHLANDTILE  )) deallocate(DHLANDTILE  )
     if(associated(SPLANDTILE  )) deallocate(SPLANDTILE  )
@@ -9501,7 +9519,9 @@ module GEOS_SurfaceGridCompMod
       VERIFY_(STATUS)
       call MAPL_GetPointer(GEX(type), dum, 'TSLAND'  , ALLOC=associated(TSLANDTILE  ), notFoundOK=.true., RC=STATUS)
       VERIFY_(STATUS)
-      call MAPL_GetPointer(GEX(type), dum, 'SNOWHEAT', ALLOC=associated(SNOWHEATTILE), notFoundOK=.true., RC=STATUS)
+      call MAPL_GetPointer(GEX(type), dum, 'SNOWHEATLAND', ALLOC=associated(SNOWHEATLANDTILE), notFoundOK=.true., RC=STATUS)
+      VERIFY_(STATUS)
+      call MAPL_GetPointer(GEX(type), dum, 'SOILHEATTOP3M',ALLOC=associated(SOILHEATTOP3MTILE),notFoundOK=.true., RC=STATUS)
       VERIFY_(STATUS)
       call MAPL_GetPointer(GEX(type), dum, 'DWLAND'  , ALLOC=associated(DWLANDTILE  ), notFoundOK=.true., RC=STATUS)
       VERIFY_(STATUS)
@@ -10191,8 +10211,12 @@ module GEOS_SurfaceGridCompMod
          call FILLOUT_TILE(GEX(type), 'TSLAND',   TSLANDTILE, XFORM, RC=STATUS)
          VERIFY_(STATUS)
       end if
-      if(associated(SNOWHEATTILE)) then
-         call FILLOUT_TILE(GEX(type), 'SNOWHEAT', SNOWHEATTILE, XFORM, RC=STATUS)
+      if(associated(SNOWHEATLANDTILE)) then
+         call FILLOUT_TILE(GEX(type), 'SNOWHEATLAND', SNOWHEATLANDTILE, XFORM, RC=STATUS)
+         VERIFY_(STATUS)
+      end if
+      if(associated(SOILHEATTOP3MTILE)) then
+         call FILLOUT_TILE(GEX(type), 'SOILHEATTOP3M', SOILHEATTOP3MTILE, XFORM, RC=STATUS)
          VERIFY_(STATUS)
       end if
       if(associated(DWLANDTILE)) then

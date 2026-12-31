@@ -2589,6 +2589,15 @@ subroutine SetServices ( GC, RC )
   VERIFY_(STATUS)
   
   call MAPL_AddExportSpec(GC,                    &
+    LONG_NAME          = 'soil_heat_content_in_top_3m' ,&
+    UNITS              = 'J m-2'                     ,&
+    SHORT_NAME         = 'SOILHEATTOP3M'              ,&
+    DIMS               = MAPL_DimsTileOnly           ,&
+    VLOCATION          = MAPL_VLocationNone          ,&
+                                           RC=STATUS  ) 
+  VERIFY_(STATUS)
+  
+  call MAPL_AddExportSpec(GC,                    &
     SHORT_NAME         = 'DWLAND',                    &
     LONG_NAME          = 'rate_of_change_of_total_land_water',&
     UNITS              = 'kg m-2 s-1',                &
@@ -4260,6 +4269,7 @@ subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
         real, dimension(:),   pointer :: TELAND
         real, dimension(:),   pointer :: TSLAND
         real, dimension(:),   pointer :: SNOWHEATLAND
+        real, dimension(:),   pointer :: SOILHEATTOP3M
         real, dimension(:),   pointer :: DWLAND
         real, dimension(:),   pointer :: DHLAND
         real, dimension(:),   pointer :: SPLAND
@@ -4829,6 +4839,7 @@ subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
         call MAPL_GetPointer(EXPORT,TELAND, 'TELAND' ,             RC=STATUS); VERIFY_(STATUS)
         call MAPL_GetPointer(EXPORT,TSLAND, 'TSLAND' ,             RC=STATUS); VERIFY_(STATUS)
         call MAPL_GetPointer(EXPORT,SNOWHEATLAND, 'SNOWHEATLAND' , RC=STATUS); VERIFY_(STATUS)
+        call MAPL_GetPointer(EXPORT,SOILHEATTOP3M,'SOILHEATTOP3M' ,RC=STATUS); VERIFY_(STATUS)
         call MAPL_GetPointer(EXPORT,DWLAND, 'DWLAND' ,             RC=STATUS); VERIFY_(STATUS)
         call MAPL_GetPointer(EXPORT,DHLAND, 'DHLAND' ,             RC=STATUS); VERIFY_(STATUS)
         call MAPL_GetPointer(EXPORT,SPLAND, 'SPLAND' ,             RC=STATUS); VERIFY_(STATUS)
@@ -6294,8 +6305,8 @@ subroutine RUN2 ( GC, IMPORT, EXPORT, CLOCK, RC )
         if(associated(SMLAND)) SMLAND = SMELT
         if(associated(TWLAND)) TWLAND = WTOT
         if(associated(TELAND)) TELAND = ENTOT
-        if(associated(TSLAND))       TSLAND       = WESNN(1,:) + WESNN(2,:) + WESNN(3,:)
-        if(associated(SNOWHEATLAND)) SNOWHEATLAND = HTSNN(1,:) + HTSNN(2,:) + HTSNN(3,:)
+        if(associated(TSLAND))       TSLAND       = WESNN( 1,:) + WESNN( 2,:) + WESNN( 3,:)
+        if(associated(SNOWHEATLAND)) SNOWHEATLAND = HTSNNN(1,:) + HTSNNN(2,:) + HTSNNN(3,:)
         if(associated(DWLAND)) DWLAND = WCHANGE
         if(associated(DHLAND)) DHLAND = ECHANGE
         if(associated(SPSNOW)) SPSNOW = HSNACC
